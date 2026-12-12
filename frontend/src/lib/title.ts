@@ -246,15 +246,61 @@ const asEpisode = (entry: Progress): Episode | undefined =>
 // "S2 · E4"
 export const episodeCode = (episode: Episode) => `S${episode.season} · E${episode.episode}`;
 
+// Season and episode numbers carried by an episode's video id: either
+// "<contentId>:<season>:<episode>" or a standard cross-catalog episode id
+// ("tt1694423:3:4", "tmdb:40290:3:4", "tvdb:12345:3:4"). Two-part anime ids
+// like "kitsu:9:2" (series:episode, no season) and unknown prefixes are left
+// alone so a series id is never misread as a season number.
+export function episodeNumbersFromId(
+  videoId: string,
+  contentId?: string,
+): { season: number; episode: number } | undefined {
+  if (contentId && videoId.startsWith(`${contentId}:`)) {
+    const rest = /^(\d+):(\d+)$/.exec(videoId.slice(contentId.length + 1));
+    if (rest) return { season: Number(rest[1]), episode: Number(rest[2]) };
+  }
+  const standard = /^(?:tt\d+|(?:tmdb|tvdb):\d+):(\d+):(\d+)$/.exec(videoId);
+  if (standard) return { season: Number(standard[1]), episode: Number(standard[2]) };
+  return undefined;
+}
+
+// Finds an episode in meta.videos: by its exact id first, else by season and
+// episode numbers when the videoId comes from another addon's id namespace
+// (e.g. a "tt…:3:4" videoId opened against a meta whose videos use "tmdb:…:3:4").
+export function findEpisode(
+  meta: Meta | undefined,
+  videoId: string,
+  contentId?: string,
+  known?: { season?: number | null | undefined; episode?: number | null | undefined },
+): Episode | undefined {
+  const videos = meta?.videos;
+  if (!videos) return undefined;
+  const exact = videos.find((candidate) => candidate.id === videoId);
+  if (exact && isEpisode(exact)) return exact;
+  const numbers =
+    episodeNumbersFromId(videoId, contentId ?? meta.id) ??
+    (known?.season != null && known?.episode != null
+      ? { season: known.season, episode: known.episode }
+      : undefined);
+  if (!numbers) return undefined;
+  return videos.find(
+    (candidate): candidate is Episode =>
+      isEpisode(candidate) &&
+      candidate.season === numbers.season &&
+      candidate.episode === numbers.episode,
+  );
+}
+
 // The player's heading (#61): the title's name, and for an episode
 // "S2 · E4 · Its name" under it. Without the details, the picker's heading.
 export function playerHeading(
   meta: Meta | undefined,
   videoId: string,
   fallback: string,
+  known?: { season?: number | null | undefined; episode?: number | null | undefined },
 ): { title: string; episode?: string } {
-  const video = meta?.videos?.find((candidate) => candidate.id === videoId);
-  if (!meta || !video || !isEpisode(video)) return { title: meta?.name ?? fallback };
+  const video = findEpisode(meta, videoId, undefined, known);
+  if (!meta || !video) return { title: meta?.name ?? fallback };
   const code = episodeCode(video);
   return { title: meta.name, episode: video.title ? `${code} · ${video.title}` : code };
 }
@@ -262,7 +308,8 @@ export function playerHeading(
 // What the player reports progress for (#64): the film or episode, named
 // as Nuvio names progress and watched items. An episode's season and number
 // come from the title's details, else from progress kept for it, else from
-// its id ("tt0903747:2:4"); the watched item takes the episode's name.
+// its id ("tt0903747:2:4") or the caller's own numbers; the watched item
+// takes the episode's name.
 export function watchingFor(
   profileId: number,
   target: PlayTarget,
@@ -280,8 +327,8 @@ export function watchingFor(
     ...trackingNames(name, meta),
   };
   if (!isSeriesType(target.type)) return watching;
-  const video = meta?.videos?.find((candidate) => candidate.id === videoId);
-  if (video && isEpisode(video)) {
+  const video = findEpisode(meta, videoId, target.id, target);
+  if (video) {
     return {
       ...watching,
       season: video.season,
@@ -293,9 +340,13 @@ export function watchingFor(
     (candidate) => candidate.videoId === videoId && candidate.season != null,
   );
   if (entry) return { ...watching, season: entry.season ?? null, episode: entry.episode ?? null };
-  const numbers = /:(\d+):(\d+)$/.exec(videoId);
-  if (!numbers || !videoId.startsWith(`${target.id}:`)) return watching;
-  return { ...watching, season: Number(numbers[1]), episode: Number(numbers[2]) };
+  const numbers =
+    episodeNumbersFromId(videoId, target.id) ??
+    (target.season != null && target.episode != null
+      ? { season: target.season, episode: target.episode }
+      : undefined);
+  if (!numbers) return watching;
+  return { ...watching, season: numbers.season, episode: numbers.episode };
 }
 
 // The meta fields SIMKL and AniList are told about (#73, #105), by their

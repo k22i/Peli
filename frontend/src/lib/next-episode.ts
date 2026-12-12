@@ -13,7 +13,7 @@ import { attempts, resolvePick, type Resolved } from "@/lib/resolve";
 import { deviceSettingsQuery } from "@/lib/settings";
 import { useConnection } from "@/lib/sync";
 import { rankingPrefs, useRankedStreams, useStreamAddons, useStreams } from "@/lib/streams";
-import { episodes, mainEpisodes, type Episode } from "@/lib/title";
+import { episodeNumbersFromId, episodes, mainEpisodes, type Episode } from "@/lib/title";
 import { tmdbRef, useTmdbAliases } from "@/lib/tmdb";
 
 // The next episode (#65, F22): once the episode playing counts as watched
@@ -27,9 +27,26 @@ import { tmdbRef, useTmdbAliases } from "@/lib/tmdb";
 // The episode after videoId: the next one out, in order, outside Specials
 // (as Play on the title page goes). None after the last, for a special, or
 // for a film.
-export function nextEpisode(meta: Meta, videoId: string, now = Date.now()): Episode | undefined {
+export function nextEpisode(
+  meta: Meta,
+  videoId: string,
+  now = Date.now(),
+  known?: { season?: number | null | undefined; episode?: number | null | undefined },
+): Episode | undefined {
   const list = mainEpisodes(episodes(meta), now);
-  const index = list.findIndex((episode) => episode.id === videoId);
+  let index = list.findIndex((episode) => episode.id === videoId);
+  if (index < 0) {
+    const numbers =
+      episodeNumbersFromId(videoId, meta.id) ??
+      (known?.season != null && known?.episode != null
+        ? { season: known.season, episode: known.episode }
+        : undefined);
+    if (numbers) {
+      index = list.findIndex(
+        (episode) => episode.season === numbers.season && episode.episode === numbers.episode,
+      );
+    }
+  }
   return index < 0 ? undefined : list[index + 1];
 }
 

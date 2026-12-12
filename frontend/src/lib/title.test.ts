@@ -260,6 +260,64 @@ describe("watchingFor", () => {
     expect(watchingFor(1, { ...episode, videoId: "other:1:2" }, undefined, [])).not.toHaveProperty(
       "season",
     );
+    // Two-part anime ids ("kitsu:<series>:<episode>") must not read series id as season.
+    expect(
+      watchingFor(
+        1,
+        { type: "series", id: "kitsu:9", title: "Anime", videoId: "kitsu:9:2" },
+        undefined,
+        [],
+      ),
+    ).not.toHaveProperty("season");
+  });
+
+  it("matches episodes across differing catalog id namespaces (e.g. tmdb: contentId with tt videoId)", () => {
+    const tmdbMeta: Meta = {
+      id: "tmdb:40290",
+      type: "series",
+      name: "Cooking Show",
+      videos: [{ id: "tmdb:40290:3:4", title: "Mystery Box", season: 3, episode: 4 }],
+    };
+    const crossTarget = {
+      type: "series" as const,
+      id: "tmdb:40290",
+      title: "Cooking Show",
+      videoId: "tt1694423:3:4",
+    };
+    // Matches meta.videos by (season, episode) even when videoId prefix differs.
+    expect(watchingFor(1, crossTarget, tmdbMeta, [])).toMatchObject({
+      contentId: "tmdb:40290",
+      videoId: "tt1694423:3:4",
+      season: 3,
+      episode: 4,
+      title: "Mystery Box",
+    });
+    // Still recovers season/episode when meta is missing altogether.
+    expect(watchingFor(1, crossTarget, undefined, [])).toMatchObject({
+      season: 3,
+      episode: 4,
+    });
+    // Also uses explicit season/episode carried on PlayTarget (e.g. from a watch party).
+    expect(
+      watchingFor(
+        1,
+        {
+          type: "series",
+          id: "kitsu:9",
+          title: "Anime",
+          videoId: "kitsu:9:2",
+          season: 1,
+          episode: 2,
+        },
+        undefined,
+        [],
+      ),
+    ).toMatchObject({ season: 1, episode: 2 });
+    // Heading finds the episode across differing videoId namespaces too.
+    expect(playerHeading(tmdbMeta, "tt1694423:3:4", "Cooking Show")).toEqual({
+      title: "Cooking Show",
+      episode: "S3 · E4 · Mystery Box",
+    });
   });
 });
 

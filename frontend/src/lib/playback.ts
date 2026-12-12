@@ -34,6 +34,11 @@ export type PlayTarget = {
   // The episode (or a film's video) to play. A film without one plays its
   // own id.
   videoId?: string | undefined;
+  // Season and episode numbers when the caller already knows them (e.g. a
+  // watch party's media), so playback keeps them even if the local metadata
+  // addon uses different episode video ids or hasn't answered.
+  season?: number | undefined;
+  episode?: number | undefined;
   // Where to resume, in milliseconds.
   resumeAt?: number | undefined;
   // Play from the beginning whatever progress is stored ("Play from start").

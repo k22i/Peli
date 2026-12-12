@@ -99,6 +99,7 @@ import {
   noticeText,
   Party,
   partyMedia,
+  samePartyEpisode,
   sharedStream,
   useParty,
   usePartyChat,
@@ -118,6 +119,7 @@ import {
   useWindowHeight,
 } from "@/lib/subtitle-position";
 import { keepWindowClear, repaintWindow } from "@/lib/theme";
+import { tmdbRef, useTmdbId, useTmdbImdbId } from "@/lib/tmdb";
 import {
   formatTime,
   latestOnly,
@@ -641,7 +643,8 @@ function PlayerFile({
     ...(series &&
       cachedTitleMeta(queryClient, browsing.addons, series.contentType, series.contentId)),
   }).data?.meta;
-  const afterThis = meta && series ? nextEpisode(meta, series.videoId) : undefined;
+  const afterThis =
+    meta && series ? nextEpisode(meta, series.videoId, undefined, series) : undefined;
   // Offline, only a downloaded next episode is offered: with none there is
   // no card or countdown, and the file just ends.
   const offline = useConnection() === Connection.Offline;
@@ -688,13 +691,40 @@ function PlayerFile({
   const dockStyle: CSSProperties & Record<`--${string}`, string> = {
     "--party-dock-w": dockShown ? partyDockWidth : "0px",
   };
-  const media = watching ? partyMedia(watching, heading, meta, playing?.stream) : undefined;
+  // Cross-catalog id bridge for watch parties: only hits TMDB (from cache or
+  // API when a key is set) if a tmdb: title lacks an IMDb id, or an active
+  // party uses a tmdb: id while this player has only an IMDb id.
+  const bridgeRef = watching ? tmdbRef(watching.contentType, watching.contentId, meta) : undefined;
+  const needImdb =
+    watching !== undefined &&
+    bridgeRef !== undefined &&
+    "tmdb" in bridgeRef &&
+    !watching.ids?.["imdb"] &&
+    meta?.["imdb_id"] === undefined &&
+    !/^tt\d+(?::|$)/i.test(watching.videoId);
+  const resolvedImdb = useTmdbImdbId(needImdb ? bridgeRef : undefined);
+  const needTmdb =
+    watching !== undefined &&
+    party !== undefined &&
+    /^tmdb:\d+$/i.test(party.media.id) &&
+    bridgeRef !== undefined &&
+    "imdb" in bridgeRef &&
+    !watching.ids?.["tmdb"];
+  const resolvedTmdb = useTmdbId(needTmdb ? bridgeRef : undefined);
+  const media = watching
+    ? partyMedia(watching, heading, meta, playing?.stream, {
+        party,
+        imdbId: resolvedImdb,
+        tmdbId: resolvedTmdb?.tmdb,
+      })
+    : undefined;
   const shared =
     playing?.source && !torrent ? sharedStream(playing.source, playing.stream) : undefined;
   const mediaKey = media
     ? [
         media.type,
         media.id,
+        media.videoId,
         media.season,
         media.episode,
         media.source?.infoHash,
@@ -724,8 +754,10 @@ function PlayerFile({
     partyElsewhere !== undefined &&
     meta !== undefined &&
     next !== undefined &&
-    partyElsewhere.id === meta.id &&
-    partyElsewhere.videoId === next.id;
+    samePartyEpisode(partyElsewhere, meta, next, {
+      imdbId: resolvedImdb,
+      tmdbId: resolvedTmdb?.tmdb,
+    });
   const startNext = () => setStarting(true);
   // While the next episode opens, the file ending or failing is expected.
   const switching = useRef(false);

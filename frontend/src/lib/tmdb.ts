@@ -597,3 +597,20 @@ export const tmdbImdbQuery = (key: string, media: Media, tmdb: number) =>
     retry: 1,
     meta: { persist: true },
   });
+
+// A TMDB title's IMDb id, read from the cache or looked up with the user's
+// TMDB key only when enabled. Returns null when no key or mapping exists.
+export function useTmdbImdbId(
+  ref: { tmdb: number; media: Media } | undefined,
+): string | null | undefined {
+  const key = useQuery({ ...tmdbKeyQuery, enabled: Boolean(ref) }).data;
+  const found = useQuery({
+    ...tmdbImdbQuery(key ?? "", ref?.media ?? "movie", ref?.tmdb ?? 0),
+    enabled: Boolean(key && ref),
+  });
+  if (!ref) return null;
+  if (key === undefined) return undefined;
+  if (!key) return null;
+  if (found.isPending) return undefined;
+  return found.data ?? null;
+}

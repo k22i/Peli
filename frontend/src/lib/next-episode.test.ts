@@ -30,6 +30,11 @@ describe("nextEpisode", () => {
     expect(nextEpisode(show, "tt1:9:9", now)).toBeUndefined();
     expect(nextEpisode({ id: "tt2", type: "movie", name: "Film" }, "tt2", now)).toBeUndefined();
   });
+
+  it("finds the next episode when videoId uses another catalog's id prefix", () => {
+    expect(nextEpisode(show, "tmdb:999:1:1", now)?.id).toBe("tt1:1:2");
+    expect(nextEpisode(show, "tmdb:999:1:2", now)?.id).toBe("tt1:2:1");
+  });
 });
 
 describe("countdownFrom", () => {

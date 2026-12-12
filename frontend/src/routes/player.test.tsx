@@ -2084,6 +2084,46 @@ describe("watch party", () => {
     expect(Party.Create).toHaveBeenCalledExactlyOnceWith(media);
   });
 
+  it("aligns Party.Watch to an active party's catalog id for the same show", async () => {
+    await openPlayer(undefined, source, undefined, {
+      watching: {
+        profileId: 1,
+        contentId: "tt1694423",
+        contentType: "series",
+        videoId: "tt1694423:3:4",
+        season: 3,
+        episode: 4,
+        title: "Top 18 Compete",
+        name: "Cooking Show",
+      },
+    });
+    emit(
+      "party:state",
+      inParty({
+        media: {
+          ...media,
+          type: "series",
+          id: "tmdb:40290",
+          videoId: "tt1694423:3:4",
+          season: 3,
+          episode: 4,
+          title: "Cooking Show",
+        },
+      }),
+    );
+    await waitFor(() =>
+      expect(Party.Watch).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          type: "series",
+          id: "tmdb:40290",
+          season: 3,
+          episode: 4,
+        }),
+        expect.objectContaining({ url: source.url }),
+      ),
+    );
+  });
+
   // The reactions (ADR-0051's addendum) are the player's chrome now: a row of
   // emoji above the seek bar, so reacting is a click on the picture rather
   // than a trip to the sheet's chat.

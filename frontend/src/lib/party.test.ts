@@ -14,7 +14,9 @@ import {
   noticeText,
   normalizeCode,
   partyMedia,
+  partyTarget,
   partyWatches,
+  samePartyEpisode,
   reactionEvent,
   reactionName,
   REACTIONS,
@@ -154,10 +156,188 @@ describe("partyMedia", () => {
     expect(media).toMatchObject({ videoId: "", season: null, episode: null, source: null });
     expect(mediaLabel(media)).toBe("The Shawshank Redemption");
   });
+
+  it("canonicalizes tmdb:/tvdb: series and movies to their IMDb id when known", () => {
+    // Mixed addon: tmdb: contentId with tt videoId and no imdb_id on meta.
+    const seriesFromVideo = partyMedia(
+      {
+        profileId: 1,
+        contentId: "tmdb:40290",
+        contentType: "series",
+        videoId: "tt1694423:3:4",
+        season: 3,
+        episode: 4,
+        title: "Top 18 Compete",
+        name: "Cooking Show",
+      },
+      { title: "Cooking Show" },
+      { id: "tmdb:40290", type: "series", name: "Cooking Show" },
+      undefined,
+    );
+    expect(seriesFromVideo).toMatchObject({
+      type: "series",
+      id: "tt1694423",
+      videoId: "tt1694423:3:4",
+      season: 3,
+      episode: 4,
+    });
+
+    // TMDB meta with tmdb: videoId and imdb_id on meta: rewrites both id and videoId.
+    const seriesFromMeta = partyMedia(
+      {
+        profileId: 1,
+        contentId: "tmdb:40290",
+        contentType: "series",
+        videoId: "tmdb:40290:3:4",
+        season: 3,
+        episode: 4,
+        title: "Top 18 Compete",
+        name: "Cooking Show",
+      },
+      { title: "Cooking Show" },
+      { id: "tmdb:40290", type: "series", name: "Cooking Show", imdb_id: "tt1694423" },
+      undefined,
+    );
+    expect(seriesFromMeta).toMatchObject({
+      type: "series",
+      id: "tt1694423",
+      videoId: "tt1694423:3:4",
+      season: 3,
+      episode: 4,
+    });
+
+    // Movie with tmdb: contentId and tt videoId (or imdb_id): canonicalizes to IMDb id.
+    const film = partyMedia(
+      {
+        profileId: 1,
+        contentId: "tmdb:101299",
+        contentType: "movie",
+        videoId: "tt1951264",
+        name: "Catching Fire",
+      },
+      { title: "Catching Fire" },
+      undefined,
+      undefined,
+    );
+    expect(film).toMatchObject({
+      type: "movie",
+      id: "tt1951264",
+      videoId: "",
+      season: null,
+      episode: null,
+    });
+
+    // Anime ids (kitsu:) keep their own id so episode numbering never drifts.
+    const anime = partyMedia(
+      {
+        profileId: 1,
+        contentId: "kitsu:46474",
+        contentType: "series",
+        videoId: "kitsu:46474:5",
+        season: 1,
+        episode: 5,
+        ids: { imdb: "tt22248376" },
+      },
+      { title: "Frieren" },
+      { id: "kitsu:46474", type: "series", name: "Frieren", imdb_id: "tt22248376" },
+      undefined,
+    );
+    expect(anime).toMatchObject({ id: "kitsu:46474", videoId: "kitsu:46474:5" });
+  });
+
+  it("aligns to an active party's id when watching the same title via another catalog id", () => {
+    // Party hosted by Nuvio or an older client under tmdb:40290.
+    const tmdbParty = partyState(
+      {},
+      { type: "series", id: "tmdb:40290", videoId: "tt1694423:3:4", season: 3, episode: 4 },
+    ).party;
+    const localImdb: Watching = {
+      profileId: 2,
+      contentId: "tt1694423",
+      contentType: "series",
+      videoId: "tt1694423:3:4",
+      season: 3,
+      episode: 4,
+      name: "Cooking Show",
+    };
+    expect(
+      partyMedia(localImdb, { title: "Cooking Show" }, undefined, undefined, { party: tmdbParty }),
+    ).toMatchObject({
+      type: "series",
+      id: "tmdb:40290",
+      season: 3,
+      episode: 4,
+    });
+
+    // Watching a different episode of the same show keeps its own episode number
+    // so it still reports as watching something else.
+    expect(
+      partyMedia(
+        { ...localImdb, videoId: "tt1694423:3:5", episode: 5 },
+        { title: "Cooking Show" },
+        undefined,
+        undefined,
+        { party: tmdbParty },
+      ),
+    ).toMatchObject({
+      id: "tmdb:40290",
+      season: 3,
+      episode: 5,
+    });
+
+    // Movie party under tmdb:101299, joined via IMDb id + moviedb_id on meta.
+    const filmParty = partyState({}, { type: "movie", id: "tmdb:101299", videoId: "" }).party;
+    expect(
+      partyMedia(
+        {
+          profileId: 2,
+          contentId: "tt1951264",
+          contentType: "movie",
+          videoId: "tt1951264",
+          ids: { tmdb: "101299" },
+        },
+        { title: "Catching Fire" },
+        undefined,
+        undefined,
+        { party: filmParty },
+      ),
+    ).toMatchObject({ type: "movie", id: "tmdb:101299", videoId: "" });
+  });
+});
+
+describe("partyTarget", () => {
+  it("carries season and episode for series so the picker never loses them", () => {
+    expect(
+      partyTarget({
+        type: "series",
+        id: "tmdb:40290",
+        videoId: "tt1694423:3:4",
+        season: 3,
+        episode: 4,
+        title: "Cooking Show",
+        episodeTitle: "",
+        description: "",
+        poster: "",
+        background: "",
+        logo: "",
+        source: null,
+      }),
+    ).toEqual({
+      type: "series",
+      id: "tmdb:40290",
+      videoId: "tt1694423:3:4",
+      season: 3,
+      episode: 4,
+      title: "Cooking Show",
+    });
+  });
 });
 
 describe("partyWatches", () => {
-  const party = partyState({}, { type: "series", id: "tt1", videoId: "tt1:1:2" }).party;
+  const party = partyState(
+    {},
+    { type: "series", id: "tt1", videoId: "tt1:1:2", season: 1, episode: 2 },
+  ).party;
   it("is the same title and episode", () => {
     expect(partyWatches(party, "series", "tt1", "tt1:1:2")).toBe(true);
     expect(partyWatches(party, "series", "tt1", "tt1:1:3")).toBe(false);
@@ -166,6 +346,58 @@ describe("partyWatches", () => {
   it("is the film's own id for a film", () => {
     const film = partyState({}, { type: "movie", id: "tt9", videoId: "" }).party;
     expect(partyWatches(film, "movie", "tt9", "tt9")).toBe(true);
+  });
+  it("matches equivalent tmdb:/IMDb ids for the same episode or movie", () => {
+    const tmdbParty = partyState(
+      {},
+      { type: "series", id: "tmdb:40290", videoId: "tt1694423:3:4", season: 3, episode: 4 },
+    ).party;
+    expect(partyWatches(tmdbParty, "series", "tt1694423", "tt1694423:3:4")).toBe(true);
+    expect(partyWatches(tmdbParty, "series", "tt1694423", "tt1694423:3:5")).toBe(false);
+    const imdbParty = partyState(
+      {},
+      { type: "series", id: "tt1694423", videoId: "tt1694423:3:4", season: 3, episode: 4 },
+    ).party;
+    expect(
+      partyWatches(imdbParty, "series", "tmdb:40290", "tmdb:40290:3:4", {
+        meta: { id: "tmdb:40290", type: "series", name: "Show", imdb_id: "tt1694423" },
+      }),
+    ).toBe(true);
+    const filmParty = partyState({}, { type: "movie", id: "tmdb:101299", videoId: "" }).party;
+    expect(partyWatches(filmParty, "movie", "tt1951264", "tt1951264", { tmdbId: 101299 })).toBe(
+      true,
+    );
+  });
+});
+
+describe("samePartyEpisode", () => {
+  it("matches the next episode across differing catalog id namespaces", () => {
+    const media = partyState(
+      {},
+      { type: "series", id: "tt1694423", videoId: "tt1694423:3:5", season: 3, episode: 5 },
+    ).party!.media;
+    const tmdbMeta = {
+      id: "tmdb:40290",
+      type: "series" as const,
+      name: "Show",
+      imdb_id: "tt1694423",
+    };
+    expect(
+      samePartyEpisode(media, tmdbMeta, {
+        id: "tmdb:40290:3:5",
+        title: "Next",
+        season: 3,
+        episode: 5,
+      }),
+    ).toBe(true);
+    expect(
+      samePartyEpisode(media, tmdbMeta, {
+        id: "tmdb:40290:3:6",
+        title: "Other",
+        season: 3,
+        episode: 6,
+      }),
+    ).toBe(false);
   });
 });
 

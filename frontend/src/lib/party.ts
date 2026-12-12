@@ -27,6 +27,7 @@ import { feature } from "@/lib/features";
 import { errorCode } from "@/lib/error-code";
 import type { PlayTarget } from "@/lib/playback";
 import { streamsPath, streamsSearch } from "@/lib/streams-path";
+import { episodeNumbersFromId, findEpisode, isSeriesType, type Episode } from "@/lib/title";
 
 // Watch parties (ADR-0051): watching with friends on Peli or Nuvio's apps,
 // each from their own streams, in step. Go (internal/party) runs the party
@@ -374,6 +375,104 @@ export function partyTimeline(messages: Message[], entries: ActivityEntry[]): Ti
   return items;
 }
 
+const isStandardTitleId = (id: string) => /^(?:tt\d+|(?:tmdb|tvdb):\d+)$/i.test(id);
+const isCanonicalizableId = (id: string) => /^(?:tmdb|tvdb):\d+$/i.test(id);
+
+function imdbIdOf(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const match = /^(tt\d+)(?::|$)/i.exec(value.trim());
+  return match?.[1]?.toLowerCase();
+}
+
+function prefixedId(prefix: "tmdb" | "tvdb", value: unknown): string | undefined {
+  if (typeof value === "number" && Number.isInteger(value) && value > 0) {
+    return `${prefix}:${value}`;
+  }
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (/^\d+$/.test(trimmed)) return `${prefix}:${trimmed}`;
+  const match = new RegExp(`^(${prefix}:\\d+)(?::|$)`, "i").exec(trimmed);
+  return match?.[1]?.toLowerCase();
+}
+
+function videoTitleId(videoId: string | undefined): string | undefined {
+  if (!videoId) return undefined;
+  return imdbIdOf(videoId) ?? prefixedId("tmdb", videoId) ?? prefixedId("tvdb", videoId);
+}
+
+function normalizeId(id: string): string {
+  return isStandardTitleId(id) ? id.toLowerCase() : id;
+}
+
+function sameContentKind(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase() || (isSeriesType(a) && isSeriesType(b));
+}
+
+function sharesAnyId(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  for (const id of a) {
+    if (b.has(id)) return true;
+  }
+  return false;
+}
+
+type AliasSources = {
+  id?: string | undefined;
+  videoId?: string | undefined;
+  meta?: Meta | undefined;
+  ids?: Record<string, string | undefined> | null | undefined;
+  imdbId?: string | null | undefined;
+  tmdbId?: number | null | undefined;
+};
+
+// Equivalent title ids for a film or series within the standard catalog
+// family (IMDb, TMDB, TVDB). Anime namespaces like kitsu: and anilist: are
+// never cross-bridged to IMDb/TMDB because their season/episode numbering
+// can differ from IMDb's.
+function titleIds(sources: AliasSources): Set<string> {
+  const out = new Set<string>();
+  const add = (value: string | undefined) => {
+    if (value) out.add(normalizeId(value));
+  };
+  add(sources.id);
+  const standard =
+    (sources.id !== undefined && isStandardTitleId(sources.id)) ||
+    (sources.meta !== undefined && isStandardTitleId(sources.meta.id)) ||
+    videoTitleId(sources.videoId) !== undefined;
+  if (!standard) {
+    if (sources.meta && sources.meta.id === sources.id) add(sources.meta.id);
+    return out;
+  }
+  if (sources.meta && isStandardTitleId(sources.meta.id)) add(sources.meta.id);
+  add(videoTitleId(sources.videoId));
+  add(imdbIdOf(sources.imdbId));
+  add(imdbIdOf(sources.ids?.["imdb"]));
+  add(imdbIdOf(sources.meta?.["imdb_id"]));
+  add(prefixedId("tmdb", sources.tmdbId));
+  add(prefixedId("tmdb", sources.ids?.["tmdb"]));
+  add(prefixedId("tmdb", sources.meta?.["moviedb_id"]));
+  add(prefixedId("tvdb", sources.ids?.["tvdb"]));
+  add(prefixedId("tvdb", sources.meta?.["tvdb_id"]));
+  return out;
+}
+
+function partyTitleIds(media: Pick<Media, "id" | "videoId">): Set<string> {
+  const out = new Set<string>();
+  if (media.id) out.add(normalizeId(media.id));
+  const fromVideo = videoTitleId(media.videoId);
+  if (fromVideo && isStandardTitleId(media.id)) out.add(fromVideo);
+  return out;
+}
+
+export type PartyMediaOptions = {
+  // The active party, if any: when the player watches the same title under
+  // another catalog's id (e.g. "tt1694423" vs "tmdb:40290"), align id and
+  // type to the party's so Go and Nuvio agree on the wire media_key.
+  party?: PartyInfo | null | undefined;
+  // External ids resolved out-of-band (e.g. via TMDB API).
+  imdbId?: string | null | undefined;
+  tmdbId?: number | null | undefined;
+};
+
 // The party's name for what the player plays: from what its progress is
 // kept as, the heading, the title's details and the addon's stream.
 export function partyMedia(
@@ -381,16 +480,68 @@ export function partyMedia(
   heading: { title: string; episode?: string | undefined },
   meta: Meta | undefined,
   stream: Stream | undefined,
+  options?: PartyMediaOptions,
 ): Media {
   const description = (meta?.description ?? "").slice(0, 600);
-  return {
-    type: watching.contentType,
+  const localIds = titleIds({
     id: watching.contentId,
-    videoId: watching.videoId === watching.contentId ? "" : watching.videoId,
-    season: watching.season ?? null,
-    episode: watching.episode ?? null,
+    videoId: watching.videoId,
+    meta,
+    ids: watching.ids,
+    imdbId: options?.imdbId,
+    tmdbId: options?.tmdbId,
+  });
+  const active = options?.party?.media;
+  const alignedToParty =
+    active !== undefined &&
+    sameContentKind(active.type, watching.contentType) &&
+    sharesAnyId(partyTitleIds(active), localIds);
+
+  const imdb =
+    imdbIdOf(options?.imdbId) ??
+    imdbIdOf(watching.ids?.["imdb"]) ??
+    imdbIdOf(meta?.["imdb_id"]) ??
+    imdbIdOf(watching.videoId);
+
+  let type = watching.contentType;
+  let id = watching.contentId;
+  let videoId = watching.videoId === watching.contentId ? "" : watching.videoId;
+  let season = watching.season ?? null;
+  let episode = watching.episode ?? null;
+
+  if (alignedToParty) {
+    type = active.type;
+    id = active.id;
+    if (!isSeriesType(type)) {
+      videoId = "";
+    } else if (
+      season == null &&
+      episode == null &&
+      active.videoId !== "" &&
+      watching.videoId === active.videoId &&
+      active.season != null &&
+      active.episode != null
+    ) {
+      season = active.season;
+      episode = active.episode;
+    }
+  } else if (isCanonicalizableId(id) && imdb) {
+    id = imdb;
+    if (!isSeriesType(type)) {
+      videoId = "";
+    } else if (!imdbIdOf(videoId) && season != null && episode != null) {
+      videoId = `${imdb}:${season}:${episode}`;
+    }
+  }
+
+  return {
+    type,
+    id,
+    videoId,
+    season,
+    episode,
     title: watching.name || heading.title,
-    episodeTitle: watching.season != null ? (watching.title ?? "") : "",
+    episodeTitle: season != null ? (watching.title ?? "") : "",
     description,
     poster: meta?.poster ?? "",
     background: meta?.background ?? "",
@@ -452,19 +603,80 @@ export function matchesPartySource(stream: Stream, source: PartySource | null): 
   return name !== "" && source.addonId !== "" && (stream.name ?? "").trim().toLowerCase() === name;
 }
 
-// Whether the party watches what target plays.
+export type PartyWatchContext = {
+  meta?: Meta | undefined;
+  season?: number | null | undefined;
+  episode?: number | null | undefined;
+  imdbId?: string | null | undefined;
+  tmdbId?: number | null | undefined;
+};
+
+// Whether the party watches what target plays, allowing different catalog
+// namespaces (e.g. "tmdb:40290" and "tt1694423") for the same title and
+// episode.
 export function partyWatches(
   party: PartyInfo | null | undefined,
   type: string,
   id: string,
   video: string,
+  context?: PartyWatchContext,
 ): boolean {
   if (!party) return false;
-  return (
+  if (
     party.media.type.toLowerCase() === type.toLowerCase() &&
     party.media.id === id &&
     (party.media.videoId || party.media.id) === video
+  ) {
+    return true;
+  }
+  if (!sameContentKind(party.media.type, type)) return false;
+  const localIds = titleIds({
+    id,
+    videoId: video,
+    meta: context?.meta,
+    imdbId: context?.imdbId,
+    tmdbId: context?.tmdbId,
+  });
+  if (!sharesAnyId(partyTitleIds(party.media), localIds)) return false;
+  if (!isSeriesType(party.media.type)) return true;
+  if (party.media.videoId && party.media.videoId === video) return true;
+  const localEpisode =
+    findEpisode(context?.meta, video, id, context) ??
+    episodeNumbersFromId(video, id) ??
+    (context?.season != null && context?.episode != null
+      ? { season: context.season, episode: context.episode }
+      : undefined);
+  const partyEpisode =
+    party.media.season != null && party.media.episode != null
+      ? { season: party.media.season, episode: party.media.episode }
+      : episodeNumbersFromId(party.media.videoId, party.media.id);
+  return (
+    localEpisode !== undefined &&
+    partyEpisode !== undefined &&
+    localEpisode.season === partyEpisode.season &&
+    localEpisode.episode === partyEpisode.episode
   );
+}
+
+// Whether partyMedia names the given episode of meta, even across catalog
+// id namespaces (used for the player's "Play it" next-episode prompt).
+export function samePartyEpisode(
+  media: Media,
+  meta: Meta,
+  episode: Episode,
+  extra?: { imdbId?: string | null | undefined; tmdbId?: number | null | undefined },
+): boolean {
+  if (!isSeriesType(media.type)) return false;
+  const localIds = titleIds({
+    id: meta.id,
+    videoId: episode.id,
+    meta,
+    imdbId: extra?.imdbId,
+    tmdbId: extra?.tmdbId,
+  });
+  if (!sharesAnyId(partyTitleIds(media), localIds)) return false;
+  if (media.videoId && media.videoId === episode.id) return true;
+  return media.season === episode.season && media.episode === episode.episode;
 }
 
 // The picker for what the party watches, to watch it with them.
@@ -474,6 +686,8 @@ export function partyTarget(media: Media): PlayTarget {
     id: media.id,
     title: media.title,
     ...(media.videoId && { videoId: media.videoId }),
+    ...(media.season != null && { season: media.season }),
+    ...(media.episode != null && { episode: media.episode }),
   };
 }
 

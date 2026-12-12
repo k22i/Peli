@@ -33,4 +33,10 @@ describe("neighbours", () => {
     expect(neighbours(show, "tt9")).toEqual({});
     expect(neighbours(undefined, "tt1:1:1")).toEqual({});
   });
+
+  it("matches by season and episode when videoId uses another catalog's id prefix", () => {
+    const near = neighbours(show, "tmdb:999:1:2");
+    expect(near.previous?.id).toBe("tt1:1:1");
+    expect(near.next?.id).toBe("tt1:2:1");
+  });
 });

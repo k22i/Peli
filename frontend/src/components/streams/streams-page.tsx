@@ -62,7 +62,7 @@ import type { StreamSource } from "@/lib/streams";
 import { resolutionLabel } from "@/lib/stream-labels";
 import { neighbours, neighbourTarget } from "@/lib/stream-episodes";
 import { subtitleTarget } from "@/lib/subtitles";
-import { tmdbRef, useTmdbArt } from "@/lib/tmdb";
+import { tmdbRef, useTmdbArt, useTmdbImdbId } from "@/lib/tmdb";
 import { Torrents, torrentStatusText } from "@/lib/torrent";
 import {
   episodeCode,
@@ -331,24 +331,47 @@ function Picker({
   // one, nothing resolves ahead either.
   const downloaded = useQuery(playableQuery(profile.id, video));
   const navigate = useNavigate();
+  // The title's backdrop, as its page shows it (TMDB's with a key, else the
+  // addon's), from the cache when the page was seen. It tints the top.
+  const ref = tmdbRef(type, target.id, meta);
+  const art = useTmdbArt(ref);
+  const backdrop = art?.backdrop ?? meta?.background ?? meta?.poster;
   // The watch party, when it watches this (ADR-0051): whatever its members
   // pick is what they each play, and Go keeps everyone in step.
   const partyState = useParty();
-  const forParty = partyWatches(partyState?.party, type, target.id, video)
+  const needImdb =
+    partyState?.party != null &&
+    ref !== undefined &&
+    "tmdb" in ref &&
+    meta?.["imdb_id"] === undefined &&
+    !/^tt\d+(?::|$)/i.test(video);
+  const resolvedImdb = useTmdbImdbId(needImdb ? ref : undefined);
+  const forParty = partyWatches(partyState?.party, type, target.id, video, {
+    meta,
+    season: target.season,
+    episode: target.episode,
+    tmdbId: art?.id,
+    imdbId: resolvedImdb,
+  })
     ? (partyState?.party ?? undefined)
     : undefined;
+  const knownEpisode =
+    target.season != null && target.episode != null
+      ? { season: target.season, episode: target.episode }
+      : forParty?.media.season != null && forParty.media.episode != null
+        ? { season: forParty.media.season, episode: forParty.media.episode }
+        : undefined;
+  const playTarget: PlayTarget = knownEpisode
+    ? { ...target, season: knownEpisode.season, episode: knownEpisode.episode }
+    : target;
   const ahead = usePreResolve(settledTop, {
     enabled:
       device?.preResolve === true && !profile.kids && !downloaded.isPending && !downloaded.data,
     answered,
     refresh,
   });
-  // The title's backdrop, as its page shows it (TMDB's with a key, else the
-  // addon's), from the cache when the page was seen. It tints the top.
-  const art = useTmdbArt(tmdbRef(type, target.id, meta));
-  const backdrop = art?.backdrop ?? meta?.background ?? meta?.poster;
   // The episodes either side: another one's picker, in place of this.
-  const near = neighbours(meta, video);
+  const near = neighbours(meta, video, knownEpisode);
   const goTo = (episode: Episode) => {
     if (!meta) return;
     const picked = neighbourTarget(meta, episode);
@@ -363,7 +386,7 @@ function Picker({
   const headerWith = (eyebrow?: string) => (
     <PageHeader
       title={target.title}
-      episode={playerHeading(meta, video, target.title).episode}
+      episode={playerHeading(meta, video, target.title, knownEpisode).episode}
       backdrop={backdrop}
       steps={{ previous: near.previous, next: near.next, go: goTo }}
       {...(eyebrow && { eyebrow })}
@@ -417,7 +440,7 @@ function Picker({
       const player = await loadDownloaded({
         client,
         profileId: profile.id,
-        target,
+        target: playTarget,
         playable,
         meta,
         settings,
@@ -509,7 +532,17 @@ function Picker({
         .fetchQuery({ ...titleProgressQuery(profile.id, target.id), staleTime: 0 })
         .catch(() => undefined);
       if (controller.signal.aborted) return "cancelled";
-      const watching = watchingFor(profile.id, target, meta, progress ?? []);
+      let watching = watchingFor(profile.id, playTarget, meta, progress ?? []);
+      if ((art?.id && !watching.ids?.["tmdb"]) || (resolvedImdb && !watching.ids?.["imdb"])) {
+        watching = {
+          ...watching,
+          ids: {
+            ...watching.ids,
+            ...(art?.id && !watching.ids?.["tmdb"] ? { tmdb: String(art.id) } : {}),
+            ...(resolvedImdb && !watching.ids?.["imdb"] ? { imdb: resolvedImdb } : {}),
+          },
+        };
+      }
       const partyAt = forParty ? await Party.StartAt(forParty.media).catch(() => -1) : -1;
       if (controller.signal.aborted) return "cancelled";
       const start =
@@ -540,7 +573,7 @@ function Picker({
         state: (state) => ({
           ...state,
           player: playerState({
-            heading: playerHeading(meta, video, target.title),
+            heading: playerHeading(meta, video, target.title, knownEpisode),
             source,
             watching,
             start,
