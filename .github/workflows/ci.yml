@@ -38,8 +38,9 @@ on:
         type: boolean
         default: false
   # #33: the Nuvio contract tests, daily. Only the contract job runs.
-  schedule:
-    - cron: "23 5 * * *"
+  # Commented out for now: save GHA minutes; still runnable via workflow_dispatch (contract: true).
+  # schedule:
+  #   - cron: "23 5 * * *"
 
 concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name }}
