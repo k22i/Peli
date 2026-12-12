@@ -192,14 +192,22 @@ func waitingMembers(presence map[string]presenceState, mediaKey string, ignored 
 	return out
 }
 
-// clock is the server's clock as this device reads it: anchored at the
-// sample with the shortest round trip, half of which it adds, and moved on
-// by the monotonic clock. Before any sample it's the wall clock.
+// clockMaxAge is how long a bestTrip sample stays pinned before a slower
+// sample may replace it, so periodic heartbeats recover from NTP steps or
+// long sessions.
+const clockMaxAge = 90 * time.Second
+
+// clock is the server's clock as this device reads it: an offset from the
+// wall clock anchored at the sample with the shortest round trip (half of
+// which it adds). Using the wall clock rather than Go's monotonic clock
+// keeps the party clock advancing across OS sleep on macOS, iOS and Linux,
+// where the monotonic clock pauses while suspended. Before any sample it's
+// the local wall clock.
 type clock struct {
 	mu        sync.Mutex
 	now       func() time.Time
-	anchorMs  int64
-	anchorAt  time.Time
+	offsetMs  int64
+	sampledAt time.Time
 	bestTrip  time.Duration
 	hasSample bool
 }
@@ -212,7 +220,17 @@ func (c *clock) nowMs() int64 {
 	if !c.hasSample {
 		return c.now().UnixMilli()
 	}
-	return c.anchorMs + c.now().Sub(c.anchorAt).Milliseconds()
+	return c.now().UnixMilli() + c.offsetMs
+}
+
+// reset clears bestTrip so the next sample re-anchors regardless of how
+// fast an earlier sample was (used after waking from suspension or when
+// drift is detected). The previous offset stays in use until a fresh sample
+// arrives.
+func (c *clock) reset() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.bestTrip = math.MaxInt64
 }
 
 // add takes the server's time serverMs, asked for at sentAt.
@@ -221,11 +239,19 @@ func (c *clock) add(serverMs int64, sentAt time.Time) {
 	defer c.mu.Unlock()
 	now := c.now()
 	trip := max(0, now.Sub(sentAt))
-	if trip > c.bestTrip {
+	if wallTrip := time.Duration(now.UnixMilli()-sentAt.UnixMilli()) * time.Millisecond; wallTrip > trip {
+		trip = wallTrip
+	}
+	stale := false
+	if c.hasSample {
+		age := max(now.Sub(c.sampledAt), time.Duration(now.UnixMilli()-c.sampledAt.UnixMilli())*time.Millisecond)
+		stale = age >= clockMaxAge
+	}
+	if !stale && trip > c.bestTrip {
 		return
 	}
 	c.bestTrip = trip
-	c.anchorMs = serverMs + trip.Milliseconds()/2
-	c.anchorAt = now
+	c.offsetMs = serverMs + trip.Milliseconds()/2 - now.UnixMilli()
+	c.sampledAt = now
 	c.hasSample = true
 }

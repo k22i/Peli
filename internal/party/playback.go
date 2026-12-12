@@ -24,6 +24,9 @@ const (
 	// A seek lands late by about the time it takes; up to this is added to
 	// seeks while playing, learned from how far off the last one landed.
 	maxSeekLeadMs = 3000
+	// Drift up to this after a seek updates leadMs (clamped to maxSeekLeadMs)
+	// so slow ≥ 3 s seeks still learn a lead instead of staying at 0 forever.
+	maxMeasuredSeekDriftMs = 10_000
 	// How far behind is shown again only after it moves by this.
 	behindShownStepMs = 1000
 	// A drag of the seek bar holds off corrections this long after its
@@ -44,6 +47,7 @@ type syncState struct {
 	lastStatus       string
 	lastShared       string
 	wasRendered      bool
+	wasLoading       bool
 	publishedInitial bool
 	measureLead      bool
 	wasBehind        bool
@@ -115,7 +119,7 @@ func (s *Service) followPlayer(sess *session) {
 
 	behindGap, haveGap := int64(0), false
 	if pb := sess.playback; pb != nil && sess.behind && partyKey == key && st.Active {
-		behindGap, haveGap = expectedPosition(*pb, sess.clock.nowMs(), durationMs)-positionMs, true
+		behindGap, haveGap = sess.expectedPosition(*pb, now, durationMs)-positionMs, true
 	}
 	var status string
 	switch {
@@ -167,7 +171,7 @@ func (s *Service) followPlayer(sess *session) {
 	if sess.behind {
 		s.clearNudge(sess)
 		sy.mismatchSince = time.Time{}
-		gap := expectedPosition(*pb, sess.clock.nowMs(), durationMs) - positionMs
+		gap := sess.expectedPosition(*pb, now, durationMs) - positionMs
 		if !st.Paused && !loading && gap <= rejoinGapMs {
 			s.setBehind(sess, false)
 		} else {
@@ -186,11 +190,12 @@ func (s *Service) followPlayer(sess *session) {
 		}
 	}
 
-	expected := expectedPosition(*pb, sess.clock.nowMs(), durationMs)
+	expected := sess.expectedPosition(*pb, now, durationMs)
 	identity := pb.MemberID + "|" + itoa(pb.Seq)
 	if identity != sy.lastSeq {
 		forced := sy.lastSeq == ""
 		sy.lastSeq = identity
+		s.clearNudge(sess)
 		if forced || st.Paused != pb.Paused {
 			_ = p.SetPaused(pb.Paused)
 		}
@@ -212,8 +217,17 @@ func (s *Service) followPlayer(sess *session) {
 	}
 
 	if loading || ended || now.Sub(sy.scrubbedAt) < scrubHold {
+		if loading {
+			sy.wasLoading = true
+		}
 		sy.mismatchSince = time.Time{}
 		return
+	}
+	if sy.wasLoading {
+		sy.wasLoading = false
+		// Give the player a full seekSettle window after a seek or buffer
+		// actually finishes, rather than re-seeking on the first frame back.
+		sy.lastSeek = now
 	}
 
 	playing := !st.Paused
@@ -246,7 +260,7 @@ func (s *Service) followPlayer(sess *session) {
 	drift := positionMs - expected
 	if sy.measureLead && !pb.Paused {
 		sy.measureLead = false
-		if abs(drift) < maxSeekLeadMs {
+		if abs(drift) < maxMeasuredSeekDriftMs {
 			sy.leadMs = min(maxSeekLeadMs, max(0, sy.leadMs-drift))
 		}
 	}
@@ -396,7 +410,7 @@ func (g gate) UserSeek(position float64) (float64, bool) {
 		return position, true
 	}
 	if pb := sess.playback; pb != nil {
-		partyMs := expectedPosition(*pb, sess.clock.nowMs(), ms(st.Duration))
+		partyMs := sess.expectedPosition(*pb, s.now(), ms(st.Duration))
 		switch ownSeek(target, partyMs, sess.behind) {
 		case seekBehind:
 			s.setBehind(sess, true)

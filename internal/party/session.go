@@ -51,6 +51,13 @@ type session struct {
 	// startedAt is when the party started, on the party clock: what its
 	// announcement says (announce.go).
 	startedAt int64
+	// When an accepted playing playback arrives with At ahead of our clock,
+	// expectedPosition measures elapsed time from playbackFloorWallMs on our
+	// wall clock so negative (nowMs - At) doesn't clamp to 0 and loop the
+	// player every seekSettle.
+	playbackFloorActive bool
+	playbackFloorWallMs int64
+	lastClockResync     time.Time
 
 	// Watching on alone, behind the party (only-the-host parties).
 	behind   bool
@@ -132,7 +139,7 @@ func (s *Service) begin(snap backend.PartySnapshot, me Me, sentAt time.Time, pla
 	}
 	if playback != nil && (playback.MediaKey == "" || playback.MediaKey == info.Media.Key()) {
 		copied := *playback
-		sess.playback = &copied
+		s.setPlayback(sess, &copied, true)
 	}
 	s.cur = sess
 	s.chatOpen = false
@@ -427,12 +434,16 @@ func (s *Service) onMemberLeft(sess *session, memberID, reason, hostID string) {
 // refreshMembers reads the members again, after someone joined, and
 // announces them.
 func (s *Service) refreshMembers(sess *session, announce string) {
+	sentAt := s.now()
 	snap, err := s.call(sess, func(ctx context.Context) (backend.PartySnapshot, error) {
 		return s.api.Heartbeat(ctx, sess.id, sess.deviceID)
 	})
 	s.locked(sess, func() {
 		if err != nil {
 			return
+		}
+		if snap.ServerTimeMs > 0 {
+			sess.clock.add(snap.ServerTimeMs, sentAt)
 		}
 		s.applySnapshot(sess, snap)
 		if m := sess.member(announce); m != nil && announce != sess.memberID && s.cur == sess {
@@ -503,10 +514,10 @@ func (s *Service) applyMedia(sess *session, media backend.PartyMedia, playback *
 		}
 		return
 	}
-	sess.playback = nil
+	s.setPlayback(sess, nil, false)
 	if playback != nil && (playback.MediaKey == "" || playback.MediaKey == media.Key()) {
 		copied := *playback
-		sess.playback = &copied
+		s.setPlayback(sess, &copied, true)
 	}
 	if sess.shared != nil && sess.shared.MediaKey != media.Key() {
 		sess.shared = nil
@@ -544,7 +555,7 @@ func (s *Service) accept(sess *session, candidate backend.PartyPlayback) {
 			}
 		}
 	}
-	sess.playback = &candidate
+	s.setPlayback(sess, &candidate, candidate.MemberID != sess.memberID)
 	if candidate.MemberID == sess.memberID {
 		return
 	}
@@ -589,7 +600,7 @@ func (s *Service) publish(sess *session, paused bool, positionMs int64, playRate
 	}
 	// What this member did, before the playback that says it is theirs.
 	action := actionOf(current, next)
-	sess.playback = &next
+	s.setPlayback(sess, &next, false)
 	if !waiting && action != "" {
 		s.record(sess, ActivityEntry{
 			ID: "pb:" + sess.memberID + ":" + itoa(next.Seq), Kind: action,
@@ -647,7 +658,7 @@ func (s *Service) publishMedia(sess *session, media Media, positionMs int64) {
 		if sess.playback != nil {
 			next.Seq = sess.playback.Seq + 1
 		}
-		sess.playback = &next
+		s.setPlayback(sess, &next, false)
 		playback = &next
 		sess.ignored = map[string]bool{}
 	} else if sess.playback != nil {
@@ -715,6 +726,7 @@ func (s *Service) heartbeats(sess *session) {
 			return
 		case <-t.C:
 		}
+		sentAt := s.now()
 		snap, err := s.call(sess, func(ctx context.Context) (backend.PartySnapshot, error) {
 			return s.api.Heartbeat(ctx, sess.id, sess.deviceID)
 		})
@@ -723,10 +735,58 @@ func (s *Service) heartbeats(sess *session) {
 			case errors.Is(err, backend.ErrSignedOut):
 				s.finish(sess, NoticeEnded)
 			case err == nil:
+				if snap.ServerTimeMs > 0 {
+					sess.clock.add(snap.ServerTimeMs, sentAt)
+				}
 				s.applySnapshot(sess, snap)
 			}
 		})
 	}
+}
+
+// setPlayback stores pb as the session's playback. When an external playing
+// state arrives with At ahead of our clock (our clock drifted behind or the
+// sender's is fast), it anchors local elapsed time at receipt so
+// expectedPosition advances smoothly instead of clamping at 0 and looping the
+// player. s.mu is held.
+func (s *Service) setPlayback(sess *session, pb *backend.PartyPlayback, external bool) {
+	sess.playback = pb
+	sess.playbackFloorActive = false
+	if pb == nil || pb.Paused || !external {
+		return
+	}
+	now := s.now()
+	nowMs := sess.clock.nowMs()
+	if pb.At > nowMs {
+		sess.playbackFloorActive = true
+		sess.playbackFloorWallMs = now.UnixMilli()
+		if pb.At-nowMs > clockResyncSkewMs {
+			s.resyncClock(sess, now)
+		}
+	}
+}
+
+// resyncClock resets bestTrip and re-samples the server clock, rate-limited
+// so a peer with a permanently fast clock can't flood watch_party_clock.
+// s.mu is held.
+func (s *Service) resyncClock(sess *session, now time.Time) {
+	if !sess.lastClockResync.IsZero() && now.Sub(sess.lastClockResync) < clockResyncEvery {
+		return
+	}
+	sess.lastClockResync = now
+	sess.clock.reset()
+	go s.refineClock(sess)
+}
+
+// expectedPosition is expectedPosition on sess's clock, using the local
+// receive anchor when pb.At arrived ahead of our clock. s.mu is held.
+func (sess *session) expectedPosition(pb backend.PartyPlayback, now time.Time, durationMs int64) int64 {
+	if sess.playbackFloorActive && sess.playback != nil && pb == *sess.playback && !pb.Paused {
+		adjusted := pb
+		adjusted.At = sess.playbackFloorWallMs
+		return expectedPosition(adjusted, now.UnixMilli(), durationMs)
+	}
+	return expectedPosition(pb, sess.clock.nowMs(), durationMs)
 }
 
 // refineClock takes a few more samples of the server's clock, keeping the
@@ -800,7 +860,7 @@ func (s *Service) coordinate(sess *session) {
 	case !pb.Paused:
 		graceOver := sess.resumedAt.IsZero() || now.Sub(sess.resumedAt) > resumeGrace
 		if len(waiting) > 0 && graceOver {
-			position := expectedPosition(*pb, sess.clock.nowMs(), 0)
+			position := sess.expectedPosition(*pb, now, 0)
 			s.publish(sess, true, position, rate(*pb), true)
 			sess.waitStarted = now
 		}

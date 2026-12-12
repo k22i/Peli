@@ -102,7 +102,12 @@ func Back(s *Service) {
 		s.catchUp(s.cur)
 	default:
 		if snap.ServerTimeMs > 0 {
+			// A cold reconnect after suspension is almost always slower
+			// than the initial bestTrip; reset so the fresh server time
+			// isn't discarded, then tighten it again in the background.
+			sess.clock.reset()
 			sess.clock.add(snap.ServerTimeMs, sentAt)
+			go s.refineClock(sess)
 		}
 		s.reopen(sess)
 		s.applySnapshot(sess, snap)

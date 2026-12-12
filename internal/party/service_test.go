@@ -22,6 +22,7 @@ type fakeAPI struct {
 	media    []backend.PartyMedia
 	channels []*fakeChannel
 	clockMs  func() int64
+	onJoin   func()
 	sendErr  error
 	// The account's synced data (announce.go): one row, kept here.
 	settings        backend.SettingsBlob
@@ -58,6 +59,12 @@ func (f *fakeAPI) Create(_ context.Context, _ backend.PartyIdentity, media backe
 }
 func (f *fakeAPI) Join(context.Context, string, backend.PartyIdentity) (backend.PartySnapshot, error) {
 	f.record("join")
+	f.mu.Lock()
+	hook := f.onJoin
+	f.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.answer, nil
@@ -971,5 +978,167 @@ func TestHostSwitchesTheParty(t *testing.T) {
 	g.s.Join("ABCDEF")
 	if err := g.s.SwitchTo(film); err == nil {
 		t.Error("a guest switched the party")
+	}
+}
+
+func TestGuestDoesNotLoopWhenPlaybackAtIsAhead(t *testing.T) {
+	r := newRig(t, false)
+	if err := r.s.Join("ABCDEF"); err != nil {
+		t.Fatal(err)
+	}
+	ch := r.connect(t)
+	r.playing(600)
+
+	// Host pauses for 3 s, then resumes with At 30 s ahead of the guest's
+	// current clock (e.g. after a prior sleep or peer clock skew).
+	ch.broadcast("state", backend.PartyPlayback{
+		Seq: 2, MemberID: "other", Paused: true, PositionMs: 600_000, Rate: 1,
+		At: r.time().Add(30 * time.Second).UnixMilli(), MediaKey: episode.Key(),
+	})
+	r.tick()
+	r.advance(3 * time.Second)
+	ch.broadcast("state", backend.PartyPlayback{
+		Seq: 3, MemberID: "other", Paused: false, PositionMs: 600_000, Rate: 1,
+		At: r.time().Add(30 * time.Second).UnixMilli(), MediaKey: episode.Key(),
+	})
+	r.tick()
+	r.s.mu.Lock()
+	resynced := !r.s.cur.lastClockResync.IsZero()
+	r.s.mu.Unlock()
+	if !resynced {
+		t.Error("expected future pb.At skew > 1 s to trigger clock resync")
+	}
+	r.player.mu.Lock()
+	r.player.calls = nil
+	r.player.mu.Unlock()
+
+	for range 100 { // 25 s of playback
+		r.advance(250 * time.Millisecond)
+		r.tick()
+	}
+	st := r.player.Snapshot()
+	r.player.mu.Lock()
+	seeks := 0
+	for _, c := range r.player.calls {
+		if c == "seek" {
+			seeks++
+		}
+	}
+	r.player.mu.Unlock()
+	if seeks > 0 || st.Position < 624 {
+		t.Errorf("guest looped with future pb.At: seeks=%d, pos=%.2f (want 0 seeks, pos ~625)", seeks, st.Position)
+	}
+}
+
+func TestGuestSlowSeekConverges(t *testing.T) {
+	r := newRig(t, false)
+	if err := r.s.Join("ABCDEF"); err != nil {
+		t.Fatal(err)
+	}
+	ch := r.connect(t)
+	r.playing(600)
+
+	// Wrap fakePlayer to simulate a slow 3.2 s seek (>= maxSeekLeadMs).
+	type slowSeek struct {
+		fakePlayer
+		now      func() time.Time
+		doneAt   time.Time
+		target   float64
+		seekCnt  int
+		latency  time.Duration
+	}
+	sp := &slowSeek{
+		fakePlayer: fakePlayer{st: playback.State{Active: true, Speed: 1, Time: playback.Time{Position: 598, Duration: 3000}}},
+		now:        r.time,
+		latency:    3200 * time.Millisecond,
+	}
+	UsePlayer(r.s, &slowPlayerAdapter{
+		snapshot: func() playback.State {
+			sp.mu.Lock()
+			defer sp.mu.Unlock()
+			return sp.st
+		},
+		setPaused: func(p bool) error { return sp.SetPaused(p) },
+		setSpeed:  func(s float64) error { return sp.SetSpeed(s) },
+		seek: func(pos float64) error {
+			sp.mu.Lock()
+			defer sp.mu.Unlock()
+			sp.seekCnt++
+			sp.st.Seeking = true
+			sp.target = pos
+			sp.doneAt = sp.now().Add(sp.latency)
+			return nil
+		},
+	})
+
+	ch.broadcast("status", presenceState{MemberID: "other", Status: StatusReady, MediaKey: episode.Key()})
+	ch.broadcast("state", backend.PartyPlayback{
+		Seq: 1, MemberID: "other", Paused: false, PositionMs: 600_000, Rate: 1,
+		At: r.time().UnixMilli(), MediaKey: episode.Key(),
+	})
+	for range 80 { // 20 s
+		r.tick()
+		r.nowMu.Lock()
+		r.now = r.now.Add(250 * time.Millisecond)
+		now := r.now
+		r.nowMu.Unlock()
+		sp.mu.Lock()
+		if sp.st.Seeking {
+			if !now.Before(sp.doneAt) {
+				sp.st.Seeking = false
+				sp.st.Position = sp.target
+			}
+		} else if !sp.st.Paused {
+			sp.st.Position += 0.25 * sp.st.Speed
+		}
+		sp.mu.Unlock()
+	}
+
+	sp.mu.Lock()
+	seeks, pos := sp.seekCnt, sp.st.Position
+	sp.mu.Unlock()
+	r.s.mu.Lock()
+	lead := r.s.cur.sync.leadMs
+	r.s.mu.Unlock()
+	if seeks > 3 {
+		t.Errorf("slow seek looped: %d seeks, leadMs=%d, pos=%.2f", seeks, lead, pos)
+	}
+	if lead == 0 {
+		t.Errorf("leadMs stayed 0 after a 3.2 s seek")
+	}
+}
+
+type slowPlayerAdapter struct {
+	snapshot  func() playback.State
+	setPaused func(bool) error
+	seek      func(float64) error
+	setSpeed  func(float64) error
+}
+
+func (a *slowPlayerAdapter) Snapshot() playback.State     { return a.snapshot() }
+func (a *slowPlayerAdapter) SetPaused(p bool) error       { return a.setPaused(p) }
+func (a *slowPlayerAdapter) Seek(pos float64) error       { return a.seek(pos) }
+func (a *slowPlayerAdapter) SetSpeed(speed float64) error { return a.setSpeed(speed) }
+
+func TestNewPlaybackClearsNudge(t *testing.T) {
+	r := newRig(t, false)
+	if err := r.s.Join("ABCDEF"); err != nil {
+		t.Fatal(err)
+	}
+	ch := r.connect(t)
+	r.playing(100)
+	ch.broadcast("state", backend.PartyPlayback{Seq: 1, MemberID: "other", PositionMs: 100_000, Rate: 1, At: r.time().UnixMilli(), MediaKey: episode.Key()})
+	r.tick()
+	r.advance(3 * time.Second)
+	r.player.set(func(st *playback.State) { st.Position += 0.4 })
+	r.tick()
+	if st := r.player.Snapshot(); st.Speed != 0.95 {
+		t.Fatalf("expected nudge 0.95, got %v", st.Speed)
+	}
+	// Host pauses: nudge must clear.
+	ch.broadcast("state", backend.PartyPlayback{Seq: 2, MemberID: "other", Paused: true, PositionMs: 103_000, Rate: 1, At: r.time().UnixMilli(), MediaKey: episode.Key()})
+	r.tick()
+	if st := r.player.Snapshot(); st.Speed != 1 {
+		t.Errorf("speed after pause = %v, want 1", st.Speed)
 	}
 }

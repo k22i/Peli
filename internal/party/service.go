@@ -90,7 +90,11 @@ const (
 	waitAtMost      = 15 * time.Second
 	clockSamples    = 4
 	clockGap        = 400 * time.Millisecond
-	statusAfter     = 250 * time.Millisecond
+	// If a peer's playback arrives further ahead of our clock than this,
+	// re-sample the server clock (at most once per clockResyncEvery).
+	clockResyncSkewMs = 1000
+	clockResyncEvery  = 30 * time.Second
+	statusAfter       = 250 * time.Millisecond
 	// How often the backend's switch is read again.
 	enabledEvery = 10 * time.Minute
 	callWithin   = 15 * time.Second
@@ -610,7 +614,7 @@ func (s *Service) StartAt(media Media) float64 {
 		sess.playback.MediaKey != "" && sess.playback.MediaKey != media.Key() {
 		return -1
 	}
-	return float64(expectedPosition(*sess.playback, sess.clock.nowMs(), 0)) / 1000
+	return float64(sess.expectedPosition(*sess.playback, s.now(), 0)) / 1000
 }
 
 // hosting returns the party while this device hosts it.

@@ -176,6 +176,24 @@ func TestClock(t *testing.T) {
 	if got := c.nowMs(); got != 7_000_000 {
 		t.Errorf("after a quicker sample: %d", got)
 	}
+	// After clockMaxAge, even a slower sample refreshes the anchor (e.g. a
+	// heartbeat after an NTP step or wake from sleep).
+	now = now.Add(clockMaxAge + time.Second)
+	sent = now
+	now = now.Add(400 * time.Millisecond)
+	c.add(9_000_000, sent)
+	if got := c.nowMs(); got != 9_000_200 {
+		t.Errorf("after stale sample: %d, want 9000200", got)
+	}
+	// Explicit reset (e.g. waking from iOS suspension) also lets the next
+	// sample re-anchor regardless of the old bestTrip.
+	c.reset()
+	sent = now
+	now = now.Add(500 * time.Millisecond)
+	c.add(12_000_000, sent)
+	if got := c.nowMs(); got != 12_000_250 {
+		t.Errorf("after reset: %d, want 12000250", got)
+	}
 }
 
 func TestNormalizeCodeAndShareable(t *testing.T) {

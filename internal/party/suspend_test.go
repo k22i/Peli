@@ -190,3 +190,43 @@ func TestRelaunchStartsWithoutAParty(t *testing.T) {
 		t.Errorf("calls %v, channels %d", r.api.calls, r.channels())
 	}
 }
+
+func TestBackReanchorsClockWithSlowerRTT(t *testing.T) {
+	r := newRig(t, false)
+	if err := r.s.Join("ABCDEF"); err != nil {
+		t.Fatal(err)
+	}
+	r.connect(t)
+	r.playing(100)
+
+	// Simulate an initial fast warm sample (bestTrip = 20 ms).
+	r.s.mu.Lock()
+	sent := r.time()
+	r.nowMu.Lock()
+	r.now = r.now.Add(20 * time.Millisecond)
+	r.nowMu.Unlock()
+	r.s.cur.clock.add(r.time().UnixMilli(), sent)
+	r.s.mu.Unlock()
+
+	Away(r.s)
+
+	// Server time moves 30 s ahead of the local clock (simulating clock drift
+	// across suspension), and Back's Join takes 200 ms (> 20 ms bestTrip).
+	serverNow := r.time().Add(30 * time.Second).UnixMilli()
+	r.api.mu.Lock()
+	r.api.answer.ServerTimeMs = serverNow
+	r.api.onJoin = func() {
+		r.nowMu.Lock()
+		r.now = r.now.Add(200 * time.Millisecond)
+		r.nowMu.Unlock()
+	}
+	r.api.mu.Unlock()
+	Back(r.s)
+
+	r.s.mu.Lock()
+	got := r.s.cur.clock.nowMs()
+	r.s.mu.Unlock()
+	if diff := got - serverNow; diff < -500 || diff > 500 {
+		t.Errorf("clock after Back = %d, want near %d (diff %d ms)", got, serverNow, diff)
+	}
+}
