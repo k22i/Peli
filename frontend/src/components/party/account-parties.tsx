@@ -1,7 +1,8 @@
-import { PartyPopper, Users } from "lucide-react";
+import { PartyPopper, RefreshCw, Users } from "lucide-react";
 import { useState } from "react";
 
 import { Artwork } from "@/components/media/artwork";
+import { usePullToRefresh } from "@/components/shell/pull-to-refresh";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
@@ -22,28 +23,34 @@ import {
 // never shown; when the backend can't be reached the list is empty and the
 // code still works.
 export function AccountParties() {
-  const { parties, pending } = useAccountParties();
-  if (pending) {
-    return (
-      <div aria-hidden className="flex flex-col gap-2">
-        <Skeleton className="h-16 rounded-2xl" />
-      </div>
-    );
-  }
-  if (parties.length === 0) {
-    return (
-      <p className="text-small text-muted-foreground">
-        No one on this account is watching together right now. Start something and press W to host
-        one.
-      </p>
-    );
-  }
+  const { parties, pending, fetching, refresh } = useAccountParties();
+  usePullToRefresh(() => refresh());
   return (
-    <ul aria-label="Parties on this account" className="flex flex-col gap-2">
-      {parties.map((party) => (
-        <AccountPartyRow key={party.id} party={party} />
-      ))}
-    </ul>
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-small font-[590] text-muted-foreground">On this account</p>
+        <Button variant="ghost" size="sm" disabled={fetching} onClick={() => void refresh()}>
+          <RefreshCw aria-hidden className={fetching ? "motion-safe:animate-spin" : undefined} />
+          Refresh
+        </Button>
+      </div>
+      {pending ? (
+        <div aria-hidden className="flex flex-col gap-2">
+          <Skeleton className="h-16 rounded-2xl" />
+        </div>
+      ) : parties.length === 0 ? (
+        <p className="text-small text-muted-foreground">
+          No one on this account is watching together right now. Start something and press W to host
+          one.
+        </p>
+      ) : (
+        <ul aria-label="Parties on this account" className="flex flex-col gap-2">
+          {parties.map((party) => (
+            <AccountPartyRow key={party.id} party={party} />
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

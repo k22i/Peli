@@ -105,13 +105,14 @@ export const partyActivityQuery = queryOptions({
 
 // The account's live parties, for the Join page (ADR-0067): what this
 // account's profiles announced in its synced data, confirmed by Go. It is a
-// pull, not a push: it fetches when the page opens and when the window comes
-// back, and no faster than every 30 s.
+// pull, not a push: it fetches every time the page opens, when the window
+// comes back, or when the user refreshes.
 export const accountPartiesQuery = queryOptions({
   queryKey: ["party", "account"],
   queryFn: () => Party.AccountParties(),
   enabled: () => feature("party"),
-  staleTime: 30_000,
+  staleTime: 0,
+  refetchOnMount: "always",
   refetchOnWindowFocus: true,
 });
 
@@ -120,10 +121,16 @@ export function useParty(): State | undefined {
   return useQuery(partyQuery).data;
 }
 
-// The account's live parties, with the query's own loading state.
+// The account's live parties, with loading/refreshing state and a manual
+// refetch.
 export function useAccountParties() {
   const query = useQuery(accountPartiesQuery);
-  return { parties: query.data ?? [], pending: query.isPending };
+  return {
+    parties: query.data ?? [],
+    pending: query.isPending,
+    fetching: query.isFetching,
+    refresh: () => query.refetch(),
+  };
 }
 
 export function usePartyChat(): Chat {
