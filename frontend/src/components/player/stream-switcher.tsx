@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, Download } from "lucide-react";
+import { AlertCircle, Download, Users } from "lucide-react";
 
 import type { Watching } from "@bindings/playback";
 import { Connection } from "@bindings/syncer";
@@ -17,6 +17,7 @@ import { StreamsSummary, usePlayKey } from "@/components/streams/streams-page";
 import { filteredListProps } from "@/components/streams/stream-toolbar";
 import type { Stream } from "@/lib/addon-protocol";
 import { formatBytes, playableQuery, type Playable } from "@/lib/downloads";
+import { sharedStreamLabel, type SharedStream } from "@/lib/party";
 import { cn } from "@/lib/utils";
 import { useConnection } from "@/lib/sync";
 import type { Candidate } from "@/lib/ranking";
@@ -39,9 +40,12 @@ export function StreamSwitcher({
   title,
   playing,
   playingDownload,
+  shared,
+  playingShared = false,
   status,
   onPick,
   onPickDownload,
+  onPickShared,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -52,10 +56,15 @@ export function StreamSwitcher({
   playing: Stream | undefined;
   // Whether it's the downloaded copy playing.
   playingDownload: boolean;
+  // The watch party host's shared link, when one is shared.
+  shared?: SharedStream | undefined;
+  // Whether it's the host's shared link playing.
+  playingShared?: boolean;
   // The stream being opened, or why the last pick couldn't be.
   status: { text: string; failed?: string } | undefined;
   onPick: (candidate: Candidate, names: ReadonlyMap<string, string>, refresh: Refresh) => void;
   onPickDownload: (playable: Playable) => void;
+  onPickShared?: (shared: SharedStream) => void;
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -92,8 +101,11 @@ export function StreamSwitcher({
           title={title}
           playing={playing}
           playingDownload={playingDownload}
+          shared={shared}
+          playingShared={playingShared}
           onPick={onPick}
           onPickDownload={onPickDownload}
+          onPickShared={onPickShared}
         />
       </SheetPopup>
     </Sheet>
@@ -107,20 +119,29 @@ function Choices({
   title,
   playing,
   playingDownload,
+  shared,
+  playingShared,
   onPick,
   onPickDownload,
+  onPickShared,
 }: {
   watching: Watching;
   title: string;
   playing: Stream | undefined;
   playingDownload: boolean;
+  shared?: SharedStream | undefined;
+  playingShared: boolean;
   onPick: (candidate: Candidate, names: ReadonlyMap<string, string>, refresh: Refresh) => void;
   onPickDownload: (playable: Playable) => void;
+  onPickShared?: ((shared: SharedStream) => void) | undefined;
 }) {
   const offline = useConnection() === Connection.Offline;
   const local = useQuery(playableQuery(watching.profileId, watching.videoId)).data;
   return (
     <>
+      {shared && onPickShared && !offline && (
+        <SharedStreamRow shared={shared} playing={playingShared} onPick={onPickShared} />
+      )}
       {local && (
         <DownloadedCopy playable={local} playing={playingDownload} onPick={onPickDownload} />
       )}
@@ -132,6 +153,42 @@ function Choices({
         <Streams watching={watching} title={title} playing={playing} onPick={onPick} />
       )}
     </>
+  );
+}
+
+// The watch party host's shared link, as a row ahead of the list.
+function SharedStreamRow({
+  shared,
+  playing,
+  onPick,
+}: {
+  shared: SharedStream;
+  playing: boolean;
+  onPick: (shared: SharedStream) => void;
+}) {
+  const detail =
+    [shared.name, shared.filename, shared.videoSize > 0 ? formatBytes(shared.videoSize) : ""]
+      .filter(Boolean)
+      .join(" · ") || "Shared by the host";
+  return (
+    <div className="px-6 pb-3">
+      <button
+        type="button"
+        onClick={() => onPick(shared)}
+        aria-current={playing ? "true" : undefined}
+        className={cn(
+          "flex w-full items-center gap-3 rounded-2xl border border-sun/30 bg-sun/10 px-4 py-3 text-left transition-colors hover:bg-sun/15 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+          playing && "border-sun/60",
+        )}
+      >
+        <Users aria-hidden className="size-4 shrink-0 text-sun-ink" />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="font-medium">{sharedStreamLabel(shared)}</span>
+          <span className="truncate text-small text-muted-foreground">{detail}</span>
+        </span>
+        {playing && <span className="text-small text-muted-foreground">Playing</span>}
+      </button>
+    </div>
   );
 }
 

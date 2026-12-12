@@ -101,10 +101,13 @@ import {
   partyMedia,
   samePartyEpisode,
   sharedStream,
+  sharedStreamLabel,
+  sharedToPlayback,
   useParty,
   usePartyChat,
   usePartyNotices,
   useWatchWithParty,
+  type SharedStream,
 } from "@/lib/party";
 import { playableQuery, type Playable } from "@/lib/downloads";
 import { isDownloadSource, loadDownloaded, streamsPath, streamsSearch } from "@/lib/playback";
@@ -719,7 +722,11 @@ function PlayerFile({
       })
     : undefined;
   const shared =
-    playing?.source && !torrent ? sharedStream(playing.source, playing.stream) : undefined;
+    playing?.source && !torrent && !downloaded
+      ? sharedStream(playing.source, playing.stream)
+      : undefined;
+  const partyShared =
+    party && !party.isHost && (party.watching || error) ? (party.shared ?? undefined) : undefined;
   const mediaKey = media
     ? [
         media.type,
@@ -1130,6 +1137,57 @@ function PlayerFile({
     } catch {
       switching.current = false;
       setSwitchStatus({ text: "", failed: "Peli’s player couldn’t start it." });
+    }
+  };
+  // The watch party host's shared link (ADR-0051), from where this one is:
+  // loaded directly without resolving, keeping the current languages.
+  const switchToShared = async (hostStream: SharedStream) => {
+    if (!watching) return;
+    if (!error && playing?.source?.url === hostStream.url) return setSwitcherOpen(false);
+    pickAbort.current?.abort();
+    const label = sharedStreamLabel(hostStream);
+    setSwitchStatus({ text: `Opening ${label}…` });
+    const fail = (description: string) => {
+      switching.current = false;
+      setSwitchStatus({ text: "", failed: description });
+      if (!switcherOpen) {
+        toastManager.add({ type: "error", title: `Can’t play ${label}`, description });
+      }
+    };
+    try {
+      const { source: nextSource, stream } = sharedToPlayback(hostStream);
+      const at = error ? stoppedAt.current : (await Player.Snapshot()).position;
+      switching.current = true;
+      try {
+        await Player.Load(
+          nextSource,
+          loadOptions(at, settings, lastTracks.current, watching, device),
+        );
+      } catch {
+        return fail("Their link didn’t open here. Try another stream.");
+      }
+      if (isTorrentSource(source.current)) Torrents.Release().catch(() => {});
+      void navigate({
+        to: "/player",
+        replace: true,
+        state: (history) => ({
+          ...history,
+          player: {
+            ...(history.player ?? { title: "" }),
+            source: nextSource,
+            stream,
+            subtitles: subtitleTarget(
+              watching.contentType,
+              watching.videoId,
+              stream,
+              hostStream.addonName,
+            ),
+            resumedAt: 0,
+          },
+        }),
+      });
+    } catch {
+      fail("Their link didn’t open here.");
     }
   };
   // The switcher needs the app window: the mini player leaves for it.
@@ -3417,9 +3475,12 @@ function PlayerFile({
           title={playing?.title ?? ""}
           playing={playing?.stream}
           playingDownload={downloaded}
+          shared={partyShared}
+          playingShared={partyShared !== undefined && playing?.source?.url === partyShared.url}
           status={switchStatus}
           onPick={(candidate, names, refresh) => void switchStream(candidate, names, refresh)}
           onPickDownload={(playable) => void switchToDownload(playable)}
+          onPickShared={(hostStream) => void switchToShared(hostStream)}
         />
       )}
       {dockShown && (
@@ -3428,7 +3489,12 @@ function PlayerFile({
           // Just outside the narrowed player, filling the height.
           className="absolute top-0 bottom-0 left-full w-(--party-dock-w)"
         >
-          <PartyDock onClose={() => setPartyOpen(false)} canShare={shared !== undefined} />
+          <PartyDock
+            onClose={() => setPartyOpen(false)}
+            canShare={shared !== undefined}
+            playingUrl={playing?.source?.url}
+            onPlayShared={watching ? (hostStream) => void switchToShared(hostStream) : undefined}
+          />
         </div>
       )}
       <PartySheet
@@ -3437,6 +3503,8 @@ function PlayerFile({
         state={partyState}
         media={media}
         canShare={shared !== undefined}
+        playingUrl={playing?.source?.url}
+        onPlayShared={watching ? (hostStream) => void switchToShared(hostStream) : undefined}
       />
       {party && !mini && <PartyReactionLayer />}
       {!mini && !failure && (

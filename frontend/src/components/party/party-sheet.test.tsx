@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import type { Media, State } from "@bindings/party";
+import type { Media, State, Stream as SharedStream } from "@bindings/party";
 import { Service as Party } from "@bindings/party";
 import type { DeviceSettings } from "@bindings/store";
 import { sheetsOpen } from "@/lib/sheets";
@@ -49,12 +49,25 @@ const media: Media = {
   source: null,
 };
 
-function renderSheet(state?: State) {
+function renderSheet(
+  state?: State,
+  extra?: {
+    playingUrl?: string;
+    onPlayShared?: (shared: NonNullable<NonNullable<State["party"]>["shared"]>) => void;
+  },
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const onOpenChange = vi.fn<(open: boolean) => void>();
   render(
     <QueryClientProvider client={client}>
-      <PartySheet open onOpenChange={onOpenChange} state={state} media={media} canShare={false} />
+      <PartySheet
+        open
+        onOpenChange={onOpenChange}
+        state={state}
+        media={media}
+        canShare={false}
+        {...extra}
+      />
     </QueryClientProvider>,
   );
   return onOpenChange;
@@ -308,5 +321,44 @@ describe("PartySheet", () => {
     expect(
       within(sheet).queryByRole("button", { name: "Keep open beside the video" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("lets a guest switch to the host’s shared stream from the party panel", async () => {
+    const shared: SharedStream = {
+      mediaKey: "movie:tt0111161",
+      url: "https://debrid.example/HOST/file.mkv",
+      headers: {},
+      responseHeaders: {},
+      name: "1080p",
+      description: "",
+      addonName: "",
+      addonId: "",
+      addonLogo: "",
+      filename: "Movie.mkv",
+      videoSize: 0,
+      bingeGroup: "",
+      sharedBy: "Ana",
+    };
+    const state = partyState({
+      isHost: false,
+      hostId: "ana",
+      memberId: "me",
+      shared,
+      members: [
+        partyMember({ id: "ana", name: "Ana", host: true }),
+        partyMember({ id: "me", name: "Kevin", you: true }),
+      ],
+    });
+    vi.mocked(Party.State).mockResolvedValue(state);
+    const onPlayShared = vi.fn<(stream: typeof shared) => void>();
+    const onOpenChange = renderSheet(state, { onPlayShared });
+    const user = userEvent.setup();
+
+    const sheet = await screen.findByRole("dialog", { name: "Watch party" });
+    expect(await within(sheet).findByText("Ana is sharing their stream.")).toBeInTheDocument();
+    await user.click(within(sheet).getByRole("button", { name: "Play Ana’s stream" }));
+
+    expect(onPlayShared).toHaveBeenCalledWith(shared);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 });

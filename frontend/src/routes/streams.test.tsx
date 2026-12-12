@@ -1511,6 +1511,77 @@ describe("with a watch party", () => {
     expect(screen.queryByRole("button", { name: "Play Ana’s stream" })).toBeNull();
     expect(screen.queryByText(/^Finding /)).toBeNull();
   });
+
+  const shared = {
+    mediaKey: "movie:tt0111161",
+    url: "https://debrid.example/HOST/file.mkv",
+    headers: { Authorization: "Bearer host" },
+    responseHeaders: {},
+    name: "1080p",
+    description: "",
+    addonName: "Torrentio",
+    addonId: "",
+    addonLogo: "",
+    filename: "The.Shawshank.Redemption.1994.1080p.mkv",
+    videoSize: 2_000_000_000,
+    bingeGroup: "",
+    sharedBy: "Ana",
+  };
+
+  it("lets a guest play the host’s shared stream straight from the party card", async () => {
+    vi.mocked(Party.State).mockResolvedValueOnce(
+      partyState(
+        {
+          isHost: false,
+          hostId: "ana",
+          memberId: "sam",
+          shared,
+          members: [
+            partyMember({ id: "ana", name: "Ana", host: true }),
+            partyMember({ id: "sam", name: "Sam", you: true }),
+          ],
+        },
+        { source: partySource },
+      ),
+    );
+    vi.mocked(Party.StartAt).mockResolvedValueOnce(125);
+    serve({ [movieStreams("torrentio.strem.fun")]: answer });
+    mocks.addons.mockResolvedValue([cinemeta, torrentio]);
+    const user = userEvent.setup();
+    await renderApp(pickerPath);
+
+    const playShared = await screen.findByRole("button", { name: "Play Ana’s stream" });
+    await user.click(playShared);
+
+    await opensThePlayer();
+    expect(mocks.load).toHaveBeenCalledTimes(1);
+    expect(mocks.resolve).not.toHaveBeenCalled();
+    expect(mocks.load.mock.calls[0]![0]).toMatchObject({
+      url: shared.url,
+      headers: shared.headers,
+      size: shared.videoSize,
+    });
+    expect(mocks.load.mock.calls[0]![1]).toMatchObject({ start: 125 });
+  });
+
+  it("still offers the host’s shared stream when the guest has no addons", async () => {
+    vi.mocked(Party.State).mockResolvedValueOnce(
+      partyState({
+        isHost: false,
+        hostId: "ana",
+        memberId: "sam",
+        shared,
+        members: [
+          partyMember({ id: "ana", name: "Ana", host: true }),
+          partyMember({ id: "sam", name: "Sam", you: true }),
+        ],
+      }),
+    );
+    mocks.addons.mockResolvedValue([cinemeta]);
+    await renderApp(pickerPath);
+
+    expect(await screen.findByRole("button", { name: "Play Ana’s stream" })).toBeInTheDocument();
+  });
 });
 
 // Records whether the list ever mounted, between any two renders: the

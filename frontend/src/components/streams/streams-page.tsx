@@ -54,7 +54,15 @@ import { currentProfileQuery } from "@/lib/profile";
 import { profileSettingsQuery } from "@/lib/settings";
 import { runtimeMinutes, type Candidate } from "@/lib/ranking";
 import { loadOptions, Player } from "@/lib/player";
-import { Party, partyWatches, useParty } from "@/lib/party";
+import {
+  Party,
+  partyWatches,
+  sharedStreamLabel,
+  sharedToPlayback,
+  useParty,
+  type PartyInfo,
+  type SharedStream,
+} from "@/lib/party";
 import { attempts, PlayError, resolvePick } from "@/lib/resolve";
 import { usePreResolve, useSettled } from "@/lib/pre-resolve";
 import { filtersKey } from "@/lib/stream-filters";
@@ -588,6 +596,69 @@ function Picker({
     }
   };
   const pickFromList = (candidate: Candidate) => void pick(candidate);
+  // Plays the link the watch party's host shared (ADR-0051): no resolve,
+  // straight into the player at the party's position.
+  const playShared = async (shared: SharedStream) => {
+    opening.current?.cancel();
+    const controller = new AbortController();
+    const label = sharedStreamLabel(shared);
+    const cancel = () => {
+      controller.abort();
+      out.close();
+      if (opening.current === current) opening.current = null;
+    };
+    const out = toastReport(`Opening ${label}…`, cancel);
+    const current = { cancel };
+    opening.current = current;
+    try {
+      const { source, stream } = sharedToPlayback(shared);
+      let watching = watchingFor(profile.id, playTarget, meta, []);
+      if ((art?.id && !watching.ids?.["tmdb"]) || (resolvedImdb && !watching.ids?.["imdb"])) {
+        watching = {
+          ...watching,
+          ids: {
+            ...watching.ids,
+            ...(art?.id && !watching.ids?.["tmdb"] ? { tmdb: String(art.id) } : {}),
+            ...(resolvedImdb && !watching.ids?.["imdb"] ? { imdb: resolvedImdb } : {}),
+          },
+        };
+      }
+      const partyAt = forParty ? await Party.StartAt(forParty.media).catch(() => -1) : -1;
+      if (controller.signal.aborted) return;
+      const start = Math.max(0, partyAt);
+      try {
+        await Player.Load(source, loadOptions(start, settings, [], watching));
+      } catch {
+        if (controller.signal.aborted) return;
+        out.failed({
+          title: `Can’t play ${label}`,
+          description: "Their link didn’t open here. Choose a stream of your own.",
+        });
+        return;
+      }
+      out.close();
+      void navigate({
+        to: "/player",
+        replace: isIOS(),
+        state: (state) => ({
+          ...state,
+          player: playerState({
+            heading: playerHeading(meta, video, target.title, knownEpisode),
+            source,
+            watching,
+            start,
+            stream,
+            subtitles: subtitleTarget(type, video, stream, shared.addonName),
+          }),
+        }),
+      });
+    } finally {
+      if (opening.current === current) opening.current = null;
+    }
+  };
+  const partyBanner = forParty && (
+    <PartySources party={forParty} onPlayShared={(shared) => void playShared(shared)} />
+  );
 
   // Autoplay (profile setting): once every source has answered, the top
   // pick plays by itself, once per visit, and the list is never shown on
@@ -637,6 +708,7 @@ function Picker({
       return (
         <>
           {header}
+          {partyBanner}
           <Asking />
         </>
       );
@@ -648,6 +720,7 @@ function Picker({
       return (
         <>
           {header}
+          {partyBanner}
           <div className="pt-12">
             <Notice
               icon={Puzzle}
@@ -661,6 +734,7 @@ function Picker({
     return (
       <>
         {header}
+        {partyBanner}
         <div className="pt-12">
           <Notice
             icon={Puzzle}
@@ -680,7 +754,7 @@ function Picker({
   return (
     <>
       {header}
-      {forParty && <PartySources />}
+      {partyBanner}
       <StreamsSummary
         sources={sources}
         loading={loading}
@@ -709,20 +783,37 @@ function Picker({
 const filtersSettle = 1200;
 
 // The watch party's card (ADR-0051): the party watches this, and Peli keeps
-// each member's own pick in step with everyone else's.
-function PartySources() {
+// each member's own pick in step with everyone else's. When the host shares
+// their link, guests can open it straight from here.
+function PartySources({
+  party,
+  onPlayShared,
+}: {
+  party: PartyInfo;
+  onPlayShared: (shared: SharedStream) => void;
+}) {
+  const shared = !party.isHost ? (party.shared ?? undefined) : undefined;
   return (
     <section
       aria-label="Watch party"
-      className="mx-page flex items-center gap-3 rounded-2xl bg-sun/10 px-5 py-4"
+      className="mx-page flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl bg-sun/10 px-5 py-4"
     >
-      <Users aria-hidden className="mt-0.5 size-5 shrink-0 text-sun-ink" />
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <p className="text-body font-[590]">Your watch party is watching this</p>
-        <p className="text-small text-muted-foreground">
-          Pick any stream: Peli keeps it in step with the party.
-        </p>
+      <div className="flex min-w-0 flex-1 items-start gap-3">
+        <Users aria-hidden className="mt-0.5 size-5 shrink-0 text-sun-ink" />
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <p className="text-body font-[590]">Your watch party is watching this</p>
+          <p className="text-small text-muted-foreground">
+            {shared
+              ? `${shared.sharedBy.trim() || "The host"} shared their stream, or pick any of your own.`
+              : "Pick any stream: Peli keeps it in step with the party."}
+          </p>
+        </div>
       </div>
+      {shared && (
+        <Button variant="sun" onClick={() => onPlayShared(shared)}>
+          Play {sharedStreamLabel(shared)}
+        </Button>
+      )}
     </section>
   );
 }

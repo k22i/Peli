@@ -25,6 +25,7 @@ import {
   usePartyChat,
   type Media,
   type PartyInfo,
+  type SharedStream,
   type State,
 } from "@/lib/party";
 import { useCompactShell } from "@/lib/shell-mode";
@@ -42,6 +43,8 @@ export function PartySheet({
   state,
   media,
   canShare,
+  playingUrl,
+  onPlayShared,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -50,6 +53,8 @@ export function PartySheet({
   // film or episode a party can watch.
   media: Media | undefined;
   canShare: boolean;
+  playingUrl?: string | undefined;
+  onPlayShared?: ((shared: SharedStream) => void) | undefined;
 }) {
   const compact = useCompactShell();
   const { available: dockable, docked, setDocked } = usePartyDock();
@@ -77,7 +82,19 @@ export function PartySheet({
       >
         <div className="flex h-full min-h-0 flex-col">
           {party ? (
-            <InParty canShare={canShare} compact />
+            <InParty
+              canShare={canShare}
+              playingUrl={playingUrl}
+              onPlayShared={
+                onPlayShared
+                  ? (shared) => {
+                      onPlayShared(shared);
+                      onOpenChange(false);
+                    }
+                  : undefined
+              }
+              compact
+            />
           ) : (
             <NotInParty state={state} media={media} onJoined={() => onOpenChange(false)} />
           )}
@@ -115,7 +132,18 @@ export function PartySheet({
         </SheetHeader>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pb-6">
           {party ? (
-            <InParty canShare={canShare} />
+            <InParty
+              canShare={canShare}
+              playingUrl={playingUrl}
+              onPlayShared={
+                onPlayShared
+                  ? (shared) => {
+                      onPlayShared(shared);
+                      onOpenChange(false);
+                    }
+                  : undefined
+              }
+            />
           ) : (
             <NotInParty state={state} media={media} onJoined={() => onOpenChange(false)} />
           )}
@@ -125,7 +153,17 @@ export function PartySheet({
   );
 }
 
-function InParty({ canShare, compact = false }: { canShare: boolean; compact?: boolean }) {
+function InParty({
+  canShare,
+  playingUrl,
+  onPlayShared,
+  compact = false,
+}: {
+  canShare: boolean;
+  playingUrl?: string | undefined;
+  onPlayShared?: ((shared: SharedStream) => void) | undefined;
+  compact?: boolean;
+}) {
   const chat = usePartyChat();
   const [tab, setTab] = useState<string>("party");
   // A finger's 44 pt rows in the sheet; the panel's own rows are 34 pt.
@@ -151,7 +189,14 @@ function InParty({ canShare, compact = false }: { canShare: boolean; compact?: b
       </TabsList>
       <TabsPanel value="party">
         <PartyStateGate>
-          {(party) => <PartyPanel party={party} canShare={canShare} />}
+          {(party) => (
+            <PartyPanel
+              party={party}
+              canShare={canShare}
+              playingUrl={playingUrl}
+              onPlayShared={onPlayShared}
+            />
+          )}
         </PartyStateGate>
       </TabsPanel>
       {/* In the sheet the chat takes the room under the two tabs: its list

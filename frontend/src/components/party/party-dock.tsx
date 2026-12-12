@@ -4,7 +4,7 @@ import { PinOff, X } from "lucide-react";
 import { PartyChat } from "@/components/party/party-chat";
 import { PartyPanel } from "@/components/party/party-panel";
 import { Button } from "@/components/ui/button";
-import { useParty } from "@/lib/party";
+import { useParty, type SharedStream } from "@/lib/party";
 import { deviceSettingsQuery, useSaveDeviceSettings } from "@/lib/settings";
 import { useCompactShell } from "@/lib/shell-mode";
 
@@ -45,7 +45,17 @@ export function usePartyDock(): {
 // again; closing hides the panel and the setting stays. canShare comes from
 // the player like the sheet's, so the host's "Share my stream" is only offered
 // when the playing source can be shared.
-export function PartyDock({ onClose, canShare }: { onClose: () => void; canShare?: boolean }) {
+export function PartyDock({
+  onClose,
+  canShare,
+  playingUrl,
+  onPlayShared,
+}: {
+  onClose: () => void;
+  canShare?: boolean;
+  playingUrl?: string | undefined;
+  onPlayShared?: ((shared: SharedStream) => void) | undefined;
+}) {
   const { setDocked } = usePartyDock();
   const party = useParty()?.party ?? undefined;
   return (
@@ -75,7 +85,12 @@ export function PartyDock({ onClose, canShare }: { onClose: () => void; canShare
           {/* The people and the party's controls, up to a little under half
               the dock: the chat keeps the rest of the height. */}
           <div className="max-h-[45%] min-h-0 shrink-0 overflow-y-auto overscroll-contain pt-1">
-            <PartyPanel party={party} {...(canShare !== undefined && { canShare })} />
+            <PartyPanel
+              party={party}
+              {...(canShare !== undefined && { canShare })}
+              playingUrl={playingUrl}
+              onPlayShared={onPlayShared}
+            />
           </div>
           <div className="flex min-h-0 flex-1 flex-col border-t border-white/10 pt-3">
             <PartyChat />

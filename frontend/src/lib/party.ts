@@ -592,6 +592,37 @@ export function sharedStream(source: Source, stream: Stream | undefined): Shared
   };
 }
 
+// What the host's shared link is called in buttons and switcher rows.
+export function sharedStreamLabel(shared: SharedStream): string {
+  const by = shared.sharedBy.trim();
+  return by ? `${by}’s stream` : "Host’s stream";
+}
+
+// Turns the host's shared link into the Source and Stream the player opens.
+export function sharedToPlayback(shared: SharedStream): { source: Source; stream: Stream } {
+  const hints = {
+    ...(shared.filename && { filename: shared.filename }),
+    ...(shared.videoSize > 0 && { videoSize: shared.videoSize }),
+    ...(shared.bingeGroup && { bingeGroup: shared.bingeGroup }),
+  };
+  return {
+    source: {
+      url: shared.url,
+      origin: shared.url,
+      headers: shared.headers ?? {},
+      userAgent: "",
+      contentType: "",
+      size: shared.videoSize,
+    },
+    stream: {
+      name: shared.name || sharedStreamLabel(shared),
+      url: shared.url,
+      ...(shared.description && { description: shared.description }),
+      ...(Object.keys(hints).length > 0 && { behaviorHints: hints }),
+    },
+  };
+}
+
 // Whether stream is the one the party's host plays: the same torrent (and
 // file), else the same file name, else the same name from the same addon.
 export function matchesPartySource(stream: Stream, source: PartySource | null): boolean {

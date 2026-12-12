@@ -1767,6 +1767,54 @@ describe("stream switcher", () => {
       await user.keyboard("s");
       expect(await screen.findByRole("dialog", { name: "Streams" })).toBeInTheDocument();
     });
+
+    it("lets a guest switch to the host’s shared stream from the switcher", async () => {
+      const shared = {
+        mediaKey: "series:tt0903747:tt0903747:1:1",
+        url: "https://debrid.example/HOST/pilot.mkv",
+        headers: { Authorization: "Bearer host" },
+        responseHeaders: {},
+        name: "1080p",
+        description: "",
+        addonName: "Torrentio",
+        addonId: "",
+        addonLogo: "",
+        filename: "Pilot.1080p.mkv",
+        videoSize: 1_500_000_000,
+        bingeGroup: "",
+        sharedBy: "Ana",
+      };
+      const asGuest = partyState(
+        {
+          isHost: false,
+          hostId: "ana",
+          memberId: "me",
+          watching: true,
+          shared,
+          members: [
+            partyMember({ id: "ana", name: "Ana", host: true }),
+            partyMember({ id: "me", name: "Kevin", you: true }),
+          ],
+        },
+        partyMedia,
+      );
+      serve([hd, fullHd]);
+      await openPilot();
+      emit("player:state", playing);
+      emit("party:state", asGuest);
+      const user = userEvent.setup();
+
+      await user.click(await screen.findByRole("button", { name: "Streams" }));
+      const panel = await screen.findByRole("dialog", { name: "Streams" });
+      await user.click(await within(panel).findByRole("button", { name: /Ana’s stream/ }));
+
+      await waitFor(() => expect(mocks.load).toHaveBeenCalledTimes(1));
+      expect(mocks.load.mock.calls[0]![0]).toMatchObject({
+        url: shared.url,
+        headers: shared.headers,
+        size: shared.videoSize,
+      });
+    });
   });
 });
 

@@ -1,4 +1,4 @@
-import { Check, Copy, LogOut, PartyPopper, Power } from "lucide-react";
+import { Check, Copy, LogOut, PartyPopper, Play, Power } from "lucide-react";
 import { useEffect, useId, useState, type FormEvent } from "react";
 
 import { Artwork } from "@/components/media/artwork";
@@ -25,9 +25,11 @@ import {
   normalizeCode,
   Party,
   partyProblem,
+  sharedStreamLabel,
   usePartyActions,
   type PartyInfo,
   type Preview,
+  type SharedStream,
 } from "@/lib/party";
 import { cn } from "@/lib/utils";
 
@@ -39,13 +41,21 @@ const fail = (title: string) => (error: unknown) =>
 export function PartyPanel({
   party,
   canShare,
+  playingUrl,
+  onPlayShared,
 }: {
   party: PartyInfo;
   // Whether the host's stream is one others could open (not a torrent).
   canShare?: boolean;
+  // What this device's player is playing now, to mark the host's shared link.
+  playingUrl?: string | undefined;
+  // Opens the host's shared link in the player (present while in the player).
+  onPlayShared?: ((shared: SharedStream) => void) | undefined;
 }) {
   const { leave, end } = usePartyActions();
   const [ending, setEnding] = useState(false);
+  const shared = !party.isHost ? (party.shared ?? undefined) : undefined;
+  const playingShared = shared !== undefined && playingUrl === shared.url;
   return (
     <div className="flex flex-col gap-6">
       <InviteCode code={party.code} />
@@ -80,11 +90,35 @@ export function PartyPanel({
           />
         </section>
       ) : (
-        party.hostOnly && (
-          <p className="rounded-xl bg-foreground/5 px-3 py-2 text-small text-muted-foreground">
-            Only the host can control playback. You can still pause or go back for yourself.
-          </p>
-        )
+        <>
+          {shared && (
+            <div className="flex flex-col gap-2.5 rounded-2xl bg-sun/10 p-3.5">
+              <p className="text-small text-foreground">
+                {playingShared
+                  ? `Playing ${sharedStreamLabel(shared)}.`
+                  : onPlayShared
+                    ? `${shared.sharedBy.trim() || "The host"} is sharing their stream.`
+                    : `${shared.sharedBy.trim() || "The host"} is sharing their stream — choose Watch with the party to play it.`}
+              </p>
+              {onPlayShared && !playingShared && (
+                <Button
+                  variant="sun"
+                  size="sm"
+                  className="w-fit pointer-coarse:min-h-11"
+                  onClick={() => onPlayShared(shared)}
+                >
+                  <Play className="fill-current" />
+                  Play {sharedStreamLabel(shared)}
+                </Button>
+              )}
+            </div>
+          )}
+          {party.hostOnly && (
+            <p className="rounded-xl bg-foreground/5 px-3 py-2 text-small text-muted-foreground">
+              Only the host can control playback. You can still pause or go back for yourself.
+            </p>
+          )}
+        </>
       )}
       <div className="flex flex-wrap gap-2">
         <Button
