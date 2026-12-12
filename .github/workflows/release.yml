@@ -61,6 +61,7 @@ name: release
 
 on:
   push:
+    branches: [main]
     tags: ["v*"]
 
 # A run notarizes twice per architecture and waits on Apple: never cancel it
@@ -176,12 +177,16 @@ jobs:
       # here rather than ship a feed nobody can install.
       - name: The tag matches the bundle's version
         run: |
-          tag=${GITHUB_REF_NAME#v}
           plist=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' build/darwin/Info.plist)
           echo "PELI_VERSION=$plist" >> "$GITHUB_ENV"
-          echo "tag $GITHUB_REF_NAME, build/darwin/Info.plist $plist"
-          [ "$tag" = "$plist" ] ||
-            { echo "::error::tag v$tag but build/darwin/Info.plist says $plist: bump the plist and the build/config.yml versions first"; exit 1; }
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            tag=${GITHUB_REF_NAME#v}
+            echo "tag $GITHUB_REF_NAME, build/darwin/Info.plist $plist"
+            [ "$tag" = "$plist" ] ||
+              { echo "::error::tag v$tag but build/darwin/Info.plist says $plist: bump the plist and the build/config.yml versions first"; exit 1; }
+          else
+            echo "branch $GITHUB_REF_NAME (${GITHUB_SHA::7}), build/darwin/Info.plist $plist"
+          fi
 
       # Neither mode configured: say so now, before 20 minutes of building.
       - name: Which signature
@@ -309,10 +314,15 @@ jobs:
 
       - name: The tag matches the bundle's version
         run: |
-          tag=${GITHUB_REF_NAME#v}
           plist=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' build/darwin/Info.plist)
           echo "PELI_VERSION=$plist" >> "$GITHUB_ENV"
-          [ "$tag" = "$plist" ] || { echo "::error::tag v$tag but the plist says $plist"; exit 1; }
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            tag=${GITHUB_REF_NAME#v}
+            [ "$tag" = "$plist" ] || { echo "::error::tag v$tag but the plist says $plist"; exit 1; }
+            echo "RELEASE_TAG=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
+          else
+            echo "RELEASE_TAG=v$plist-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+          fi
           ls -l bin
 
       # Release notes from the commits since the last tag, for the release and
@@ -322,7 +332,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
-            -f tag_name="$GITHUB_REF_NAME" --jq .body > "$RUNNER_TEMP/notes.md"
+            -f tag_name="$RELEASE_TAG" -f target_commitish="$GITHUB_SHA" --jq .body > "$RUNNER_TEMP/notes.md"
 
       # An ad-hoc release is installable, but the first install from the DMG
       # meets Gatekeeper (ADR-0053:60). Say it at the top, where it's read.
@@ -349,7 +359,7 @@ jobs:
           version=$PELI_VERSION
           # Artifact URLs embed the tag, so a release published between the
           # check and the download can't swap the file (ADR-0054).
-          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/"
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/"
           go run ./tools/updates feed -version "$version" -notes "$RUNNER_TEMP/notes.md" \
             -out bin/peli-update.json -base "$base" \
             darwin/arm64="bin/Peli-$version-arm64.zip"
@@ -366,7 +376,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$PELI_VERSION
-          gh release create "$GITHUB_REF_NAME" --draft \
+          gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --draft \
             --title "Peli $version" --notes-file "$RUNNER_TEMP/notes.md" \
             "bin/Peli-$version-arm64.dmg" \
             "bin/Peli-$version-arm64.zip" \
@@ -375,7 +385,7 @@ jobs:
           # "bin/Peli-$version-x86_64.dmg"
           # "bin/Peli-$version-x86_64.zip"
           cat <<EOF >> "$GITHUB_STEP_SUMMARY"
-          Draft release $GITHUB_REF_NAME is ready. Publishing it turns on
+          Draft release $RELEASE_TAG is ready. Publishing it turns on
           auto-update for installed copies: Peli reads
           /releases/latest/download/peli-update.json, and "latest" skips drafts.
           EOF

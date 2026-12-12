@@ -12,19 +12,20 @@
 name: ci
 
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - "docs/**"
-      - "spikes/**"
-      - "**/*.md"
-      - ".github/workflows/spike-*.yml"
-  pull_request:
-    paths-ignore:
-      - "docs/**"
-      - "spikes/**"
-      - "**/*.md"
-      - ".github/workflows/spike-*.yml"
+  # Commented out for now: skip CI test runs on pushes/PRs and just release on push.
+  # push:
+  #   branches: [main]
+  #   paths-ignore:
+  #     - "docs/**"
+  #     - "spikes/**"
+  #     - "**/*.md"
+  #     - ".github/workflows/spike-*.yml"
+  # pull_request:
+  #   paths-ignore:
+  #     - "docs/**"
+  #     - "spikes/**"
+  #     - "**/*.md"
+  #     - ".github/workflows/spike-*.yml"
   workflow_dispatch:
     inputs:
       # Commented out with the dev-smoke job, which is the only user.

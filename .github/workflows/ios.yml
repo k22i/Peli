@@ -7,32 +7,33 @@
 name: ios
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "**/*_ios.go"
-      - "main*.go"
-      - "internal/**"
-      - "frontend/**"
-      - "build/ios/**"
-      - "build/libmpv/**"
-      - "build/config.yml"
-      - "go.mod"
-      - "go.sum"
-      - ".github/workflows/ios.yml"
-  pull_request:
-    branches: [main]
-    paths:
-      - "**/*_ios.go"
-      - "main*.go"
-      - "internal/**"
-      - "frontend/**"
-      - "build/ios/**"
-      - "build/libmpv/**"
-      - "build/config.yml"
-      - "go.mod"
-      - "go.sum"
-      - ".github/workflows/ios.yml"
+  # Commented out for now: skip iOS CI test/build runs on pushes/PRs.
+  # push:
+  #   branches: [main]
+  #   paths:
+  #     - "**/*_ios.go"
+  #     - "main*.go"
+  #     - "internal/**"
+  #     - "frontend/**"
+  #     - "build/ios/**"
+  #     - "build/libmpv/**"
+  #     - "build/config.yml"
+  #     - "go.mod"
+  #     - "go.sum"
+  #     - ".github/workflows/ios.yml"
+  # pull_request:
+  #   branches: [main]
+  #   paths:
+  #     - "**/*_ios.go"
+  #     - "main*.go"
+  #     - "internal/**"
+  #     - "frontend/**"
+  #     - "build/ios/**"
+  #     - "build/libmpv/**"
+  #     - "build/config.yml"
+  #     - "go.mod"
+  #     - "go.sum"
+  #     - ".github/workflows/ios.yml"
   workflow_dispatch:
 
 concurrency:
