@@ -308,6 +308,19 @@ describe("pressing a control", () => {
     const downloading = { ...downloadsOf([partial]), actions };
     pressDownload(downloadState(downloading, series, "cinemeta", episodes[1]), downloading);
     expect(actions.remove).toHaveBeenCalledWith([partial.id]);
+
+    // When `inspect` is passed (the Title hero), tapping a running download
+    // inspects it in the tray instead of cancelling it.
+    actions.remove.mockClear();
+    const inspect = vi.fn<(download: Download) => void>();
+    pressDownload(
+      downloadState(downloading, series, "cinemeta", episodes[1]),
+      downloading,
+      ask,
+      inspect,
+    );
+    expect(inspect).toHaveBeenCalledWith(partial);
+    expect(actions.remove).not.toHaveBeenCalled();
   });
 });
 

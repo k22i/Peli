@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { Artwork } from "@/components/media/artwork";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { findingText, usePendingDownloadJobs, type QueuedDownloadJob } from "@/lib/download-pick";
 import {
   downloadLabel,
   formatBytes,
@@ -91,6 +92,7 @@ export function DownloadTrayList({
   onNavigate: () => void;
 }): ReactNode {
   const downloads = useDownloads(profileId);
+  const { jobs: pendingJobs, cancel: cancelPending } = usePendingDownloadJobs(profileId);
   const actions = useDownloadActions(profileId);
   const play = usePlay();
   const open = useOpenTitle();
@@ -130,7 +132,7 @@ export function DownloadTrayList({
     navigate: onNavigate,
   };
 
-  if (rows.length === 0) {
+  if (rows.length === 0 && pendingJobs.length === 0) {
     return (
       <div data-slot="download-tray" className="flex flex-col gap-2 p-3">
         <Header summary={null} touch={touch} onNavigate={onNavigate} />
@@ -146,9 +148,21 @@ export function DownloadTrayList({
 
   return (
     <div data-slot="download-tray" className="flex flex-col gap-2 p-3">
-      <Header summary={summaryText(rows)} touch={touch} onNavigate={onNavigate} />
+      <Header
+        summary={summaryText(rows, pendingJobs.length)}
+        touch={touch}
+        onNavigate={onNavigate}
+      />
       {/* Six rows of a 24rem popover: past that the list scrolls. */}
       <ul className="flex max-h-[60vh] flex-col gap-0.5 overflow-y-auto">
+        {pendingJobs.map((job) => (
+          <PendingRow
+            key={job.key}
+            job={job}
+            touch={touch}
+            onCancel={() => cancelPending(job.key)}
+          />
+        ))}
         {rows.map((download) => (
           <Row key={download.id} download={download} touch={touch} handlers={handlers} />
         ))}
@@ -204,15 +218,66 @@ function Header({
 
 // "2 downloading · 3.1 GB of 7.8 GB": how many are on their way and the share
 // of their sizes the totals are known for; "All done" when nothing is.
-function summaryText(list: readonly Download[]): string {
+function summaryText(list: readonly Download[], pendingCount = 0): string {
   const unfinished = list.filter((download) => statusOf(download) !== "done");
-  if (unfinished.length === 0) return "All done";
+  const totalCount = unfinished.length + pendingCount;
+  if (totalCount === 0) return "All done";
   const counted = unfinished.filter((download) => download.total > 0);
   const total = counted.reduce((sum, download) => sum + download.total, 0);
-  const count = `${unfinished.length} downloading`;
+  const count = `${totalCount} downloading`;
   if (total <= 0) return count;
   const bytes = counted.reduce((sum, download) => sum + download.bytes, 0);
   return `${count} · ${formatBytes(bytes)} of ${formatBytes(total)}`;
+}
+
+// A queued stream-ranking job not yet handed to Go ("Finding a stream…").
+function PendingRow({
+  job,
+  touch,
+  onCancel,
+}: {
+  job: QueuedDownloadJob;
+  touch: boolean;
+  onCancel: () => void;
+}) {
+  const { meta, video } = job.target;
+  const episodeCode =
+    video?.season != null && video.season > 0 && video.episode != null
+      ? `S${video.season} · E${video.episode}`
+      : undefined;
+  const label = episodeCode ? `${meta.name} · ${episodeCode}` : meta.name;
+  return (
+    <li
+      data-pending-download={job.key}
+      className={cn(
+        "flex items-start gap-3 rounded-xl p-2",
+        touch ? "min-h-11" : "hover:bg-accent/40",
+      )}
+    >
+      <span className="relative aspect-[2/3] w-11 shrink-0 overflow-hidden rounded-md shadow-card">
+        <Artwork src={meta.poster} use="poster" title={meta.name} />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="block truncate type-item text-foreground">{meta.name}</span>
+        {episodeCode && (
+          <span className="truncate text-small text-muted-foreground">
+            <span className="tnum">{episodeCode}</span>
+            {video?.title ? ` · ${video.title}` : ""}
+          </span>
+        )}
+        <span className="truncate text-small text-muted-foreground">{findingText}</span>
+      </div>
+      <Button
+        variant="ghost"
+        size="icon"
+        className={cn(touch && "size-11")}
+        aria-label={`Cancel ${label}`}
+        onClick={onCancel}
+      >
+        <Trash2 aria-hidden />
+      </Button>
+    </li>
+  );
 }
 
 // One download: its poster, what it is, how far along, and what can be done

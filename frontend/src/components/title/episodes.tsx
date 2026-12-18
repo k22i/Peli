@@ -9,6 +9,15 @@ import {
   type EpisodeDownloads,
   type SpoilerGuard,
 } from "@/components/title/episode-list";
+import {
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogPopup,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { ResponsiveMenu, ResponsiveMenuItem } from "@/components/ui/responsive-menu";
 import {
@@ -19,7 +28,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { downloadSeason, downloadTarget, type TitleDownloads } from "@/lib/download-pick";
-import { downloadFor } from "@/lib/downloads";
+import { downloadFor, formatBytes, statusOf } from "@/lib/downloads";
 import { haptic } from "@/lib/haptics";
 import type { Meta } from "@/lib/addon-protocol";
 import { useCompactShell } from "@/lib/shell-mode";
@@ -95,7 +104,16 @@ export function Episodes({
     void navigate({ to: ".", search: { season: picked }, replace: true, resetScroll: false });
 
   // The season's downloads (#85): what's already downloaded, what's left to
-  // queue, and each row's own.
+  // queue, and each row's own. Deleting any finished file asks first.
+  const [removingDownloads, setRemovingDownloads] = useState<readonly Download[] | undefined>();
+  const requestRemove = (entries: readonly Download[]) => {
+    if (!download || entries.length === 0) return;
+    if (entries.some((entry) => statusOf(entry) === "done")) {
+      setRemovingDownloads(entries);
+      return;
+    }
+    void download.downloads.actions.remove(entries.map((entry) => entry.id));
+  };
   const seasonDownloads: Download[] = download
     ? shown.flatMap((episode) => {
         const entry = downloadFor(download.downloads.list, episode.id);
@@ -110,7 +128,7 @@ export function Episodes({
     finding: (episode: Episode) => download.downloads.queue.finding(episode.id),
     download: (episode: Episode) =>
       download.downloads.queue.download(downloadTarget(meta, download.metaAddon, episode)),
-    remove: (entry: Download) => void download.downloads.actions.remove([entry.id]),
+    remove: (entry: Download) => requestRemove([entry]),
     resume: (entry: Download) => void download.downloads.actions.resume(entry.id),
   };
 
@@ -190,6 +208,7 @@ export function Episodes({
                   meta={meta}
                   toDownload={toDownload}
                   seasonDownloads={seasonDownloads}
+                  onRemove={requestRemove}
                 />
               )}
             </ResponsiveMenu>
@@ -210,6 +229,7 @@ export function Episodes({
                   meta={meta}
                   toDownload={toDownload}
                   seasonDownloads={seasonDownloads}
+                  onRemove={requestRemove}
                 />
               )}
             </div>
@@ -253,6 +273,14 @@ export function Episodes({
             const main = mainEpisodes(list);
             onMark(episodeMarks(meta, main.slice(0, main.indexOf(episode) + 1)), watched);
           },
+        }}
+      />
+      <RemoveDownloadsDialog
+        items={removingDownloads}
+        onCancel={() => setRemovingDownloads(undefined)}
+        onConfirm={(items) => {
+          setRemovingDownloads(undefined);
+          if (download) void download.downloads.actions.remove(items.map((entry) => entry.id));
         }}
       />
     </section>
@@ -326,6 +354,7 @@ function SeasonDownloadItems({
   meta,
   seasonDownloads,
   toDownload,
+  onRemove,
 }: SeasonActions) {
   return (
     <>
@@ -337,7 +366,7 @@ function SeasonDownloadItems({
         Download season
       </ResponsiveMenuItem>
       {seasonDownloads.length > 0 && (
-        <ResponsiveMenuItem onClick={() => removeSeason(download, seasonDownloads)}>
+        <ResponsiveMenuItem onClick={() => onRemove(seasonDownloads)}>
           <Trash2 />
           Remove season downloads
         </ResponsiveMenuItem>
@@ -353,6 +382,7 @@ function SeasonDownloadButtons({
   meta,
   seasonDownloads,
   toDownload,
+  onRemove,
 }: SeasonActions) {
   return (
     <>
@@ -365,7 +395,7 @@ function SeasonDownloadButtons({
         Download season
       </Button>
       {seasonDownloads.length > 0 && (
-        <Button variant="ghost" onClick={() => removeSeason(download, seasonDownloads)}>
+        <Button variant="ghost" onClick={() => onRemove(seasonDownloads)}>
           <Trash2 />
           Remove season downloads
         </Button>
@@ -382,10 +412,47 @@ type SeasonActions = {
   // The aired episodes with no download yet.
   toDownload: readonly Episode[];
   seasonDownloads: readonly Download[];
+  onRemove: (entries: readonly Download[]) => void;
 };
 
-// One call for the whole season: a season's episode at a time, or all at
-// once, through Go's own queue.
-function removeSeason({ downloads }: EpisodesDownload, entries: readonly Download[]) {
-  void downloads.actions.remove(entries.map((entry) => entry.id));
+function RemoveDownloadsDialog({
+  items,
+  onCancel,
+  onConfirm,
+}: {
+  items: readonly Download[] | undefined;
+  onCancel: () => void;
+  onConfirm: (items: readonly Download[]) => void;
+}) {
+  const count = items?.length ?? 0;
+  const totalBytes = (items ?? []).reduce(
+    (sum, item) => sum + (item.total > 0 ? item.total : item.bytes),
+    0,
+  );
+  const title = count <= 1 ? "Remove the download?" : `Remove ${count} downloads?`;
+  const detail =
+    totalBytes > 0
+      ? `Frees ${formatBytes(totalBytes)}. You’ll need a connection to download ${count <= 1 ? "it" : "them"} again.`
+      : `You’ll need a connection to download ${count <= 1 ? "it" : "them"} again.`;
+  return (
+    <AlertDialog open={items !== undefined} onOpenChange={(open) => !open && onCancel()}>
+      <AlertDialogPopup>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{detail}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogClose render={<Button variant="outline" />}>Cancel</AlertDialogClose>
+          <Button
+            variant="destructive"
+            onClick={() => {
+              if (items) onConfirm(items);
+            }}
+          >
+            Remove
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogPopup>
+    </AlertDialog>
+  );
 }

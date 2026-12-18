@@ -18,6 +18,7 @@ import {
   useSessionEndedRedirect,
   useUnlockedProfiles,
 } from "@/lib/account";
+import { DownloadQueueRunner } from "@/lib/download-pick";
 import { useDownloadEvents } from "@/lib/downloads";
 import { useLiveTVEvents } from "@/lib/livetv";
 import { usePartyEvents, usePartyToasts } from "@/lib/party";
@@ -106,11 +107,17 @@ function RootLayout() {
   if (beforeProfile.has(location.pathname)) {
     return (
       <AppShell>
+        <DownloadQueueRunner />
         <Outlet />
       </AppShell>
     );
   }
-  return <ProfileGate />;
+  return (
+    <>
+      <DownloadQueueRunner />
+      <ProfileGate />
+    </>
+  );
 }
 
 // A PIN-locked profile can't be used until it's unlocked this run (#25).

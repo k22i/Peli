@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import type { Download, Profile } from "@bindings/store";
+import type { Download, Profile, WatchedItem } from "@bindings/store";
 import { onCompactIOS } from "@/test/ios";
 import { renderApp } from "@/test/render-app";
 
@@ -11,6 +11,7 @@ import { renderApp } from "@/test/render-app";
 const mocks = vi.hoisted(() => ({
   current: vi.fn<() => Promise<Profile>>(),
   list: vi.fn<(profileId: number) => Promise<Download[]>>(),
+  watched: vi.fn<() => Promise<WatchedItem[]>>(),
   usage: vi.fn<() => Promise<{ used: number; cap: number; free: number; dir: string }>>(),
   pause: vi.fn<(profileId: number, id: string) => Promise<void>>(),
   resume: vi.fn<(profileId: number, id: string) => Promise<void>>(),
@@ -43,6 +44,7 @@ vi.mock("@bindings/store", () => ({
     Addons: () => Promise.resolve([]),
     VisibleAddons: () => Promise.resolve([]),
     Library: () => Promise.resolve([]),
+    Watched: mocks.watched,
     LastWatched: () => Promise.resolve({}),
     ContinueWatching: () => Promise.resolve([]),
     SaveLibraryItem: () => Promise.resolve(),
@@ -208,6 +210,7 @@ let restore: (() => void) | undefined;
 beforeEach(() => {
   mocks.current.mockResolvedValue(kevin);
   mocks.list.mockResolvedValue([]);
+  mocks.watched.mockResolvedValue([]);
   mocks.usage.mockResolvedValue({
     used: 12_300_000_000,
     cap: 50_000_000_000,
@@ -377,5 +380,33 @@ describe("downloads view", () => {
     const dialog = await screen.findByRole("alertdialog", { name: "Delete Heat?" });
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith(kevin.id, [film.id]));
+  });
+
+  it("groups a series' downloaded episodes in ascending S/E order and offers Delete watched", async () => {
+    const ep1 = download({ id: "ep1", videoId: "tt0903747:1:1", episode: 1, doneAt: 100 });
+    const ep2 = download({ id: "ep2", videoId: "tt0903747:1:2", episode: 2, doneAt: 200 });
+    const ep3 = download({ id: "ep3", videoId: "tt0903747:1:3", episode: 3, doneAt: 300 });
+    mocks.list.mockResolvedValue([ep3, ep2, ep1]);
+    mocks.watched.mockResolvedValue([
+      { contentId: "tt0903747", contentType: "series", season: 1, episode: 1, watchedAt: 500 },
+    ]);
+
+    const user = userEvent.setup();
+    await renderApp("/library?view=downloads");
+
+    const plays = await screen.findAllByRole("button", { name: /^Play / });
+    expect(plays.map((button) => button.getAttribute("aria-label"))).toEqual([
+      "Play Breaking Bad · S1 E1",
+      "Play Breaking Bad · S1 E2",
+      "Play Breaking Bad · S1 E3",
+    ]);
+    expect(await rowOf("Breaking Bad · S1 E1")).toHaveTextContent("Watched");
+
+    await user.click(screen.getByRole("button", { name: "Delete watched" }));
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Delete Breaking Bad · S1 E1?",
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith(kevin.id, ["ep1"]));
   });
 });

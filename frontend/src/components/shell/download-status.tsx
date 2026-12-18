@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 import { DownloadTrayList, overallPercent } from "@/components/downloads/tray-list";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { toastManager } from "@/components/ui/toast";
+import { usePendingDownloadJobs } from "@/lib/download-pick";
 import { setDownloadTrayOpen, useDownloadTrayOpen } from "@/lib/download-tray";
 import {
   downloadLabel,
@@ -171,6 +172,7 @@ function StatusIcon({
 export function DownloadStatus() {
   const profileId = useQuery(currentProfileQuery).data?.id;
   const downloads = useDownloads(profileId);
+  const { jobs: pendingJobs } = usePendingDownloadJobs(profileId);
   const open = useDownloadTrayOpen();
   // The iPhone gets a sheet (it can't be a popover there); the desktop and
   // the iPad a popover anchored to the button.
@@ -186,17 +188,18 @@ export function DownloadStatus() {
   useFinishedToasts(downloads, sheet, play);
 
   const running = downloads.filter((download) => statusOf(download) !== "done");
+  const activeCount = running.length + pendingJobs.length;
   const finished = downloads.filter((download) => statusOf(download) === "done");
   const unseen = finished.some(
     (download) => download.doneAt > seenAt && download.doneAt > startedAt,
   );
   // Nothing to report and nowhere to go: the bar keeps the profile alone. The
   // tray itself stays mounted so closing it can still animate out.
-  const shown = running.length > 0 || unseen || open;
+  const shown = activeCount > 0 || unseen || open;
 
   const percent = overallPercent(downloads);
-  const name = downloadsName(running.length, finished.length, percent);
-  const icon = <StatusIcon checked={running.length === 0} unseen={unseen} percent={percent} />;
+  const name = downloadsName(activeCount, finished.length, percent);
+  const icon = <StatusIcon checked={activeCount === 0} unseen={unseen} percent={percent} />;
 
   if (sheet) {
     return (

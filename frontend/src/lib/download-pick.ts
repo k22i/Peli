@@ -1,11 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   createElement,
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactElement,
 } from "react";
 
@@ -162,8 +164,168 @@ export function downloadRows(state: DownloadState, label: string): DownloadRows 
 
 // --- The queue ----------------------------------------------------------------
 
-// One thing to rank and add.
-type Job = { key: string; target: DownloadTarget };
+// One thing to rank and add. Lives in a module-level store mounted at the app
+// root (`DownloadQueueRunner`) so navigating away after clicking "Download
+// season" or a card's Download action never drops pending episodes.
+export type QueuedDownloadJob = {
+  key: string;
+  profileId: number;
+  target: DownloadTarget;
+  silent?: boolean | undefined;
+};
+
+type StreamJob = {
+  key: string;
+  profileId: number;
+  target: DownloadTarget;
+  candidate: Candidate;
+  addonName: string;
+};
+
+type QueueSnapshot = {
+  jobs: readonly QueuedDownloadJob[];
+  streamJobs: readonly StreamJob[];
+  rootMounted: boolean;
+};
+
+let queueState: QueueSnapshot = { jobs: [], streamJobs: [], rootMounted: false };
+let nextJobId = 0;
+let rootRunnerCount = 0;
+const queueListeners = new Set<() => void>();
+
+function emitQueue() {
+  for (const listener of queueListeners) listener();
+}
+
+function subscribeQueue(listener: () => void) {
+  queueListeners.add(listener);
+  return () => queueListeners.delete(listener);
+}
+
+const getQueueSnapshot = () => queueState;
+
+function updateQueue(patch: Partial<QueueSnapshot>) {
+  queueState = { ...queueState, ...patch };
+  emitQueue();
+}
+
+// Clears all queued jobs (used by tests between runs).
+export function resetDownloadQueue() {
+  queueState = { jobs: [], streamJobs: [], rootMounted: rootRunnerCount > 0 };
+  emitQueue();
+}
+
+function enqueueTargets(profileId: number, targets: readonly DownloadTarget[], silent = false) {
+  if (targets.length === 0) return;
+  const fresh = targets.filter(
+    (target) =>
+      !queueState.jobs.some(
+        (job) =>
+          job.profileId === profileId &&
+          downloadVideoId(job.target.meta, job.target.video) ===
+            downloadVideoId(target.meta, target.video),
+      ),
+  );
+  if (fresh.length === 0) return;
+  updateQueue({
+    jobs: [
+      ...queueState.jobs,
+      ...fresh.map((target) => ({
+        key: `download-${nextJobId++}`,
+        profileId,
+        target,
+        silent: silent || undefined,
+      })),
+    ],
+  });
+}
+
+function removeJob(key: string) {
+  const next = queueState.jobs.filter((job) => job.key !== key);
+  if (next.length !== queueState.jobs.length) updateQueue({ jobs: next });
+}
+
+function clearProfileJobs(profileId: number) {
+  const next = queueState.jobs.filter((job) => job.profileId !== profileId);
+  if (next.length !== queueState.jobs.length) updateQueue({ jobs: next });
+}
+
+function enqueueStreamJob(profileId: number, target: DownloadTarget, candidate: Candidate) {
+  if (
+    queueState.streamJobs.some(
+      (job) => job.profileId === profileId && job.candidate.key === candidate.key,
+    )
+  ) {
+    return;
+  }
+  updateQueue({
+    streamJobs: [
+      ...queueState.streamJobs,
+      { key: `stream-${nextJobId++}`, profileId, target, candidate, addonName: "" },
+    ],
+  });
+}
+
+function removeStreamJob(key: string) {
+  const next = queueState.streamJobs.filter((job) => job.key !== key);
+  if (next.length !== queueState.streamJobs.length) updateQueue({ streamJobs: next });
+}
+
+// Pending stream-ranking jobs for one profile: surfaced in the Downloads tray,
+// top-bar status ring, and Library › Downloads so users can see and cancel
+// them from anywhere.
+export function usePendingDownloadJobs(profileId: number | undefined) {
+  const snap = useSyncExternalStore(subscribeQueue, getQueueSnapshot, getQueueSnapshot);
+  const jobs = useMemo(
+    () => (profileId === undefined ? [] : snap.jobs.filter((job) => job.profileId === profileId)),
+    [profileId, snap.jobs],
+  );
+  const cancel = useCallback((key: string) => removeJob(key), []);
+  const cancelAll = useCallback(() => {
+    if (profileId !== undefined) clearProfileJobs(profileId);
+  }, [profileId]);
+  return { jobs, cancel, cancelAll };
+}
+
+// Mounted once at the app root (`routes/__root.tsx`): drives queued stream
+// ranking and direct stream adds across route navigations.
+export function DownloadQueueRunner(): ReactElement | null {
+  const snap = useSyncExternalStore(subscribeQueue, getQueueSnapshot, getQueueSnapshot);
+  useEffect(() => {
+    rootRunnerCount++;
+    if (rootRunnerCount === 1) updateQueue({ rootMounted: true });
+    return () => {
+      rootRunnerCount = Math.max(0, rootRunnerCount - 1);
+      if (rootRunnerCount === 0) updateQueue({ rootMounted: false });
+    };
+  }, []);
+
+  const head = snap.jobs[0];
+  const streamHead = snap.streamJobs[0];
+  if (!head && !streamHead) return null;
+  return createElement(
+    Fragment,
+    null,
+    head
+      ? createElement(DownloadRunner, {
+          key: head.key,
+          job: head,
+          profileId: head.profileId,
+          onDone: removeJob,
+        })
+      : null,
+    streamHead
+      ? createElement(DownloadAdder, {
+          key: streamHead.key,
+          profileId: streamHead.profileId,
+          target: streamHead.target,
+          candidate: streamHead.candidate,
+          addonName: streamHead.addonName,
+          onDone: () => removeStreamJob(streamHead.key),
+        })
+      : null,
+  );
+}
 
 // Everything a title's download controls work with: the profile's records,
 // the queue that ranks and adds, and the actions on a record.
@@ -238,14 +400,15 @@ export function downloadState(
 }
 
 // What pressing a control does, from what it shows: it starts the download or
-// resumes a stopped one, and otherwise it takes the record away. A finished
-// download is what the user keeps, so a caller that passes `remove` is asked
-// first; a partial one — queued, running, waiting — is only in the way and
-// goes at once.
+// resumes a stopped one. A finished download asks before deleting when `remove`
+// is provided; a running/queued download opens the tray when `inspect` is
+// provided (so tapping a 75 % progress button never accidentally cancels it),
+// otherwise removes the partial record.
 export function pressDownload(
   state: DownloadState,
   downloads: TitleDownloads,
   remove?: (download: Download) => void,
+  inspect?: (download: Download) => void,
 ): void {
   const { control, download } = state;
   if (control.action === "download") {
@@ -259,6 +422,10 @@ export function pressDownload(
   }
   if (control.action === "remove" && remove) {
     remove(download);
+    return;
+  }
+  if (control.action === "none" && inspect) {
+    inspect(download);
     return;
   }
   void downloads.actions.remove([download.id]);
@@ -277,7 +444,10 @@ export function downloadSeason(
     (episode) => !downloadFor(downloads.list, episode.id) && !downloads.queue.finding(episode.id),
   );
   if (todo.length === 0) return 0;
-  downloads.queue.downloadMany(todo.map((episode) => downloadTarget(meta, metaAddon, episode)));
+  downloads.queue.downloadMany(
+    todo.map((episode) => downloadTarget(meta, metaAddon, episode)),
+    { silent: true },
+  );
   toastManager.add({
     type: "success",
     title: `Downloading ${todo.length} ${todo.length === 1 ? "episode" : "episodes"}`,
@@ -292,56 +462,41 @@ export type DownloadQueue = {
   // Queue one film or episode: rank its streams, then add the best one.
   download: (target: DownloadTarget) => void;
   // Queue several, in order, one after another.
-  downloadMany: (targets: readonly DownloadTarget[]) => void;
+  downloadMany: (targets: readonly DownloadTarget[], options?: { silent?: boolean }) => void;
   // Drop what is left of the queue; what was added stays.
   stop: () => void;
   // Whether anything is still to do.
   running: boolean;
   // Whether this video's streams are being ranked now ("Finding a stream…").
   finding: (videoId: string | undefined) => boolean;
-  // Render once beside the control: the ranking and the fetch. It draws
-  // nothing.
+  // Render once beside the control: null when `DownloadQueueRunner` is mounted
+  // at the app root, else runs inline for standalone component tests.
   runner: ReactElement | null;
 };
 
 // Downloads a title's films and episodes, one at a time, from wherever the
-// control is. `profileId` may be unset while the profile loads: the queue
-// stays empty until it is known.
+// control is. Backed by the shared root queue so navigating away never drops
+// queued episodes.
 export function useDownloadQueue(profileId: number | undefined): DownloadQueue {
-  const [jobs, setJobs] = useState<readonly Job[]>([]);
-  const next = useRef(0);
+  const snap = useSyncExternalStore(subscribeQueue, getQueueSnapshot, getQueueSnapshot);
+  const jobs = useMemo(
+    () => (profileId === undefined ? [] : snap.jobs.filter((job) => job.profileId === profileId)),
+    [profileId, snap.jobs],
+  );
 
   const enqueue = useCallback(
-    (targets: readonly DownloadTarget[]) => {
+    (targets: readonly DownloadTarget[], options?: { silent?: boolean }) => {
       if (profileId === undefined || targets.length === 0) return;
-      setJobs((current) => {
-        // One job per video: a second press while it runs does nothing.
-        const fresh = targets.filter(
-          (target) =>
-            !current.some(
-              (job) =>
-                downloadVideoId(job.target.meta, job.target.video) ===
-                downloadVideoId(target.meta, target.video),
-            ),
-        );
-        if (fresh.length === 0) return current;
-        return [
-          ...current,
-          ...fresh.map((target) => ({ key: `download-${next.current++}`, target })),
-        ];
-      });
+      enqueueTargets(profileId, targets, options?.silent === true);
     },
     [profileId],
   );
 
   const download = useCallback((target: DownloadTarget) => enqueue([target]), [enqueue]);
 
-  const stop = useCallback(() => setJobs([]), []);
-
-  // A finished job leaves the queue, so the next one mounts.
-  const settle = useCallback((key: string) => {
-    setJobs((current) => current.filter((job) => job.key !== key));
-  }, []);
+  const stop = useCallback(() => {
+    if (profileId !== undefined) clearProfileJobs(profileId);
+  }, [profileId]);
 
   const finding = useCallback(
     (videoId: string | undefined) =>
@@ -352,8 +507,8 @@ export function useDownloadQueue(profileId: number | undefined): DownloadQueue {
 
   const head = jobs[0];
   const runner =
-    head && profileId !== undefined
-      ? createElement(DownloadRunner, { key: head.key, job: head, profileId, onDone: settle })
+    !snap.rootMounted && head && profileId !== undefined
+      ? createElement(DownloadRunner, { key: head.key, job: head, profileId, onDone: removeJob })
       : null;
 
   return useMemo(
@@ -370,7 +525,7 @@ function DownloadRunner({
   profileId,
   onDone,
 }: {
-  job: Job;
+  job: QueuedDownloadJob;
   profileId: number;
   onDone: (key: string) => void;
 }) {
@@ -431,6 +586,7 @@ function DownloadRunner({
         target: job.target,
         candidate,
         addonName: addons.find((addon) => addon.url === candidate.source)?.manifest.name ?? "",
+        silent: job.silent,
         onDone: () => onDone(job.key),
       })
     : null;
@@ -444,6 +600,7 @@ function DownloadAdder({
   target,
   candidate,
   addonName,
+  silent,
   onDone,
 }: {
   profileId: number;
@@ -451,6 +608,7 @@ function DownloadAdder({
   candidate: Candidate;
   // The addon that sent the stream, for the stream's own subtitles.
   addonName: string;
+  silent?: boolean | undefined;
   onDone: () => void;
 }) {
   const { meta, video, metaAddon } = target;
@@ -494,8 +652,8 @@ function DownloadAdder({
   useEffect(() => {
     if (sent.current || !loaded) return;
     sent.current = true;
-    void actions.add(request).then(onDone);
-  }, [actions, loaded, onDone, request]);
+    void actions.add(request, silent ? { silent: true } : undefined).then(onDone);
+  }, [actions, loaded, onDone, request, silent]);
 
   return null;
 }
@@ -545,24 +703,37 @@ export function useStreamDownloads(
   target: DownloadTarget | undefined,
   list: readonly Download[],
 ): StreamDownloads {
-  const [picked, setPicked] = useState<Candidate | null>(null);
+  const snap = useSyncExternalStore(subscribeQueue, getQueueSnapshot, getQueueSnapshot);
   const videoId = target ? downloadVideoId(target.meta, target.video) : undefined;
-  const save = useCallback((candidate: Candidate) => setPicked(candidate), []);
+  const jobs = useMemo(
+    () =>
+      profileId === undefined ? [] : snap.streamJobs.filter((job) => job.profileId === profileId),
+    [profileId, snap.streamJobs],
+  );
+  const save = useCallback(
+    (candidate: Candidate) => {
+      if (profileId !== undefined && target) enqueueStreamJob(profileId, target, candidate);
+    },
+    [profileId, target],
+  );
   const download = useCallback(
     (candidate: Candidate) => downloadOf(list, videoId, candidate),
     [list, videoId],
   );
-  const pending = useCallback((candidate: Candidate) => pendingOf(picked, candidate), [picked]);
-  const done = useCallback(() => setPicked(null), []);
+  const pending = useCallback(
+    (candidate: Candidate) => jobs.some((job) => pendingOf(job.candidate, candidate)),
+    [jobs],
+  );
+  const head = jobs[0];
   const runner =
-    picked && target && profileId !== undefined
+    !snap.rootMounted && head && profileId !== undefined
       ? createElement(DownloadAdder, {
-          key: picked.key,
+          key: head.key,
           profileId,
-          target,
-          candidate: picked,
-          addonName: "",
-          onDone: done,
+          target: head.target,
+          candidate: head.candidate,
+          addonName: head.addonName,
+          onDone: () => removeStreamJob(head.key),
         })
       : null;
   return useMemo(
@@ -570,10 +741,10 @@ export function useStreamDownloads(
       profileId,
       downloadOf: download,
       save,
-      saving: picked !== null,
+      saving: jobs.length > 0,
       pending,
       runner,
     }),
-    [download, pending, picked, profileId, runner, save],
+    [download, jobs.length, pending, profileId, runner, save],
   );
 }

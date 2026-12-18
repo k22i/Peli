@@ -19,6 +19,7 @@ import cinemetaSeries from "@/lib/addon-protocol/fixtures/cinemeta/meta-series.j
 import peerflixManifest from "@/lib/addon-protocol/fixtures/peerflix/manifest.json";
 import torrentioManifest from "@/lib/addon-protocol/fixtures/torrentio/manifest.json";
 import { defaultQuality } from "@/lib/quality";
+import { resetDownloadQueue } from "@/lib/download-pick";
 import { defaultAudio } from "@/lib/sound";
 import { profileSettings as settingsOf } from "@/test/fixtures";
 import { renderApp } from "@/test/render-app";
@@ -278,6 +279,7 @@ const shownStreams = () =>
 const topPick = () => shownStreams()[0]!;
 
 beforeEach(() => {
+  resetDownloadQueue();
   mocks.current.mockResolvedValue(kevin);
   mocks.addons.mockResolvedValue([cinemeta, torrentio]);
   mocks.visible.mockResolvedValue([cinemeta, torrentio]);
@@ -392,6 +394,50 @@ describe("downloading a season", () => {
       "tt0903747:1:4",
     ]);
     expect(mocks.add.mock.calls.map(([request]) => request.season)).toEqual([1, 1, 1]);
+  });
+
+  it("keeps queuing a season download after navigating away from the title page", async () => {
+    serve({
+      [seriesStreams("torrentio.strem.fun", "tt0903747:1:1")]: {
+        streams: [debrid(episodeFile(1, 1))],
+      },
+      [seriesStreams("torrentio.strem.fun", "tt0903747:1:2")]: {
+        streams: [debrid(episodeFile(1, 2))],
+      },
+      [seriesStreams("torrentio.strem.fun", "tt0903747:1:3")]: {
+        streams: [debrid(episodeFile(1, 3))],
+      },
+      [seriesStreams("torrentio.strem.fun", "tt0903747:1:4")]: {
+        streams: [debrid(episodeFile(1, 4))],
+      },
+    });
+
+    const user = userEvent.setup();
+    const { router } = await renderApp(seriesPath);
+    await user.click(await screen.findByRole("button", { name: "Download season" }));
+    expect(await screen.findByText("Downloading 4 episodes")).toBeInTheDocument();
+
+    // Navigate away immediately while the queue is still ranking episodes.
+    await router.navigate({ to: "/" });
+    await waitFor(() => expect(mocks.add).toHaveBeenCalledTimes(4), { timeout: 10_000 });
+  });
+
+  it("asks confirmation before removing finished season downloads", async () => {
+    mocks.list.mockResolvedValue([episodeRecord(1, 1), episodeRecord(1, 2)]);
+
+    const user = userEvent.setup();
+    await renderApp(seriesPath);
+    await user.click(await screen.findByRole("button", { name: "Remove season downloads" }));
+
+    const dialog = await screen.findByRole("alertdialog", { name: "Remove 2 downloads?" });
+    expect(mocks.remove).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Remove" }));
+    await waitFor(() =>
+      expect(mocks.remove).toHaveBeenCalledWith(1, [
+        "0123456789abcdef0123456789abcdef",
+        "0123456789abcdef0123456789abcdef",
+      ]),
+    );
   });
 });
 

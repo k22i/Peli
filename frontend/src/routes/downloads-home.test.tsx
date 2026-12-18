@@ -266,4 +266,27 @@ describe("Home's downloaded row", () => {
 
     expect(await downloaded()).toBeInTheDocument();
   });
+
+  it("deduplicates a downloaded season to one card on the first unwatched episode", async () => {
+    const ep = (n: number, doneAt: number) =>
+      film({
+        id: `ep-${n}`,
+        contentId: "tt11280740",
+        contentType: "series",
+        videoId: `tt11280740:1:${n}`,
+        season: 1,
+        episode: n,
+        name: "Severance",
+        doneAt,
+      });
+    listed([ep(1, 1000), ep(2, 2000), ep(3, 3000), film({ id: "film-1", doneAt: 500 })]);
+
+    await renderApp("/");
+    const row = await downloaded();
+    const buttons = within(row).getAllByRole("button");
+    // One card for Severance (pointing to S1 · E1, not 3 duplicate cards) plus Dune.
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0]).toHaveAccessibleName(/Severance.*S1 · E1/);
+    expect(buttons[1]).toHaveAccessibleName(/Dune/);
+  });
 });

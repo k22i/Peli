@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
+  Check,
   Download as DownloadIcon,
   EllipsisVertical,
   Pause,
@@ -28,6 +29,7 @@ import {
   ResponsiveMenuSeparator,
 } from "@/components/ui/responsive-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { findingText, usePendingDownloadJobs, type QueuedDownloadJob } from "@/lib/download-pick";
 import {
   downloadLabel,
   downloadsQuery,
@@ -42,13 +44,15 @@ import {
   type Usage,
 } from "@/lib/downloads";
 import { useFeature } from "@/lib/features";
+import { continueWatchingQuery, timeLeft, watchedFraction } from "@/lib/library";
 import { usePlay } from "@/lib/playback";
 import { clickKind, selectRange, toggleKey } from "@/lib/selection";
 import { useCompactShell } from "@/lib/shell-mode";
+import { allWatchedQuery } from "@/lib/surprise";
 import { revealPx, slopPx, swipeEnd, swipeOffset } from "@/lib/swipe-row";
 import { useOpenTitle } from "@/lib/title";
 import { cn } from "@/lib/utils";
-import type { Profile } from "@bindings/store";
+import type { Profile, Progress, WatchedItem } from "@bindings/store";
 
 // The Library's Downloads view (#85, ADR-0064): what this profile has
 // downloaded and what is on its way, under a line saying how much room the
@@ -66,6 +70,9 @@ import type { Profile } from "@bindings/store";
 
 export function Downloads({ profile }: { profile: Profile }) {
   const list = useQuery(downloadsQuery(profile.id));
+  const watchedMarks = useQuery(allWatchedQuery(profile.id)).data ?? [];
+  const inProgress = useQuery(continueWatchingQuery(profile.id)).data ?? [];
+  const { jobs: pendingJobs, cancel: cancelPending } = usePendingDownloadJobs(profile.id);
   const usage = useDownloadUsage();
   const actions = useDownloadActions(profile.id);
   const compact = useCompactShell();
@@ -170,7 +177,7 @@ export function Downloads({ profile }: { profile: Profile }) {
     );
   }
   // Kids profiles see this too: a kids profile downloads what it may watch.
-  if (downloads.length === 0) {
+  if (downloads.length === 0 && pendingJobs.length === 0) {
     return (
       <LibraryNotice
         icon={DownloadIcon}
@@ -181,13 +188,27 @@ export function Downloads({ profile }: { profile: Profile }) {
   }
 
   const { active, done } = groupDownloads(downloads);
-  const row = (download: Download) =>
-    compact ? (
-      <CompactRow key={download.id} download={download} handlers={handlers} />
+  const watchedSet = watchedKeysOf(watchedMarks);
+  const progressByVideo = new Map(inProgress.map((entry) => [entry.videoId, entry]));
+  const watchedDone = done.filter((download) => isDownloadWatched(download, watchedSet));
+  const row = (download: Download) => {
+    const doneRow = statusOf(download) === "done";
+    const watched = doneRow && isDownloadWatched(download, watchedSet);
+    const entry = doneRow ? progressByVideo.get(download.videoId) : undefined;
+    return compact ? (
+      <CompactRow
+        key={download.id}
+        download={download}
+        watched={watched}
+        progress={entry}
+        handlers={handlers}
+      />
     ) : (
       <DesktopRow
         key={download.id}
         download={download}
+        watched={watched}
+        progress={entry}
         selected={selected.has(download.id)}
         multi={multi}
         selecting={selecting}
@@ -195,12 +216,39 @@ export function Downloads({ profile }: { profile: Profile }) {
         handlers={handlers}
       />
     );
+  };
 
   return (
     <>
       <div className={cn("flex flex-col px-page", compact ? "gap-4" : "max-w-4xl gap-8")}>
-        {active.length > 0 && <Group title="Downloading">{active.map(row)}</Group>}
-        {done.length > 0 && <Group title="Downloaded">{done.map(row)}</Group>}
+        {(pendingJobs.length > 0 || active.length > 0) && (
+          <Group title="Downloading">
+            {pendingJobs.map((job) => (
+              <PendingDownloadRow
+                key={job.key}
+                job={job}
+                compact={compact}
+                onCancel={() => cancelPending(job.key)}
+              />
+            ))}
+            {active.map(row)}
+          </Group>
+        )}
+        {done.length > 0 && (
+          <Group
+            title="Downloaded"
+            action={
+              watchedDone.length > 0 ? (
+                <Button variant="ghost" size="sm" onClick={() => ask(watchedDone)}>
+                  <Trash2 aria-hidden />
+                  Delete watched
+                </Button>
+              ) : undefined
+            }
+          >
+            {done.map(row)}
+          </Group>
+        )}
         <StorageLine usage={usage} />
       </div>
       {selecting && !compact && (
@@ -227,34 +275,145 @@ type RowHandlers = {
   remove: (download: Download) => void;
 };
 
+// Builds a fast lookup set for watched films and episodes.
+export function watchedKeysOf(marks: readonly WatchedItem[]): Set<string> {
+  const keys = new Set<string>();
+  for (const mark of marks) {
+    const ep = mark.season != null && mark.episode != null ? `${mark.season}:${mark.episode}` : "";
+    keys.add(`${mark.contentId}|${ep}`);
+  }
+  return keys;
+}
+
+// Whether a finished download has been marked watched.
+export function isDownloadWatched(download: Download, watchedKeys: ReadonlySet<string>): boolean {
+  const ep = download.season > 0 ? `${download.season}:${download.episode}` : "";
+  return watchedKeys.has(`${download.contentId}|${ep}`);
+}
+
 // The list, as the view shows it: what hasn't finished (the queue, in the
-// order Go runs it) and then what has, most recently downloaded first.
-function groupDownloads(list: readonly Download[]): { active: Download[]; done: Download[] } {
-  return {
-    active: list.filter((download) => statusOf(download) !== "done"),
-    done: list
-      .filter((download) => statusOf(download) === "done")
-      .toSorted((a, b) => (b.doneAt || b.updatedAt) - (a.doneAt || a.updatedAt)),
-  };
+// order Go runs it) and then what has — grouped by show (most recently
+// finished title first) with each series' episodes in ascending S/E order
+// instead of backwards.
+export function groupDownloads(list: readonly Download[]): {
+  active: Download[];
+  done: Download[];
+} {
+  const active = list.filter((download) => statusOf(download) !== "done");
+  const finished = list.filter((download) => statusOf(download) === "done");
+  const byTitle = new Map<string, { items: Download[]; latestAt: number }>();
+  for (const download of finished) {
+    const key = download.season > 0 ? `series:${download.contentId}` : `item:${download.id}`;
+    const at = download.doneAt || download.updatedAt;
+    const group = byTitle.get(key);
+    if (group) {
+      group.items.push(download);
+      if (at > group.latestAt) group.latestAt = at;
+    } else {
+      byTitle.set(key, { items: [download], latestAt: at });
+    }
+  }
+  const done = [...byTitle.values()]
+    .toSorted((a, b) => b.latestAt - a.latestAt)
+    .flatMap(({ items }) =>
+      items.length === 1
+        ? items
+        : items.toSorted(
+            (a, b) => a.season - b.season || a.episode - b.episode || a.createdAt - b.createdAt,
+          ),
+    );
+  return { active, done };
 }
 
 // A group of rows under its heading: the desktop's display-serif one, or the
 // iPhone's 13 pt uppercase label (#132), as Upcoming's days are.
-function Group({ title, children }: { title: string; children: ReactNode }) {
+function Group({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
   const compact = useCompactShell();
   return (
     <section aria-label={title} className="flex flex-col gap-1">
-      <h2
-        className={
-          compact
-            ? "flex min-h-9 items-center text-[0.8125rem] font-[590] tracking-[0.06em] text-muted-foreground uppercase"
-            : "flex items-baseline gap-3 py-2.5 font-display text-[1.75rem] leading-none"
-        }
-      >
-        {title}
-      </h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2
+          className={
+            compact
+              ? "flex min-h-9 items-center text-[0.8125rem] font-[590] tracking-[0.06em] text-muted-foreground uppercase"
+              : "flex items-baseline gap-3 py-2.5 font-display text-[1.75rem] leading-none"
+          }
+        >
+          {title}
+        </h2>
+        {action}
+      </div>
       <ul className="flex flex-col">{children}</ul>
     </section>
+  );
+}
+
+// A stream-ranking job still finding a stream before Go's queue takes it.
+function PendingDownloadRow({
+  job,
+  compact,
+  onCancel,
+}: {
+  job: QueuedDownloadJob;
+  compact: boolean;
+  onCancel: () => void;
+}) {
+  const { meta, video } = job.target;
+  const code =
+    video?.season != null && video.season > 0 && video.episode != null
+      ? `S${video.season} · E${video.episode}`
+      : undefined;
+  const label = code ? `${meta.name} · ${code}` : meta.name;
+  return (
+    <li
+      data-pending-download={job.key}
+      className={cn(
+        "flex items-center gap-3",
+        compact ? "px-3 py-2.5" : "rounded-2xl p-3 hover:bg-accent/40",
+      )}
+    >
+      <span
+        className={cn(
+          "relative aspect-[2/3] shrink-0 overflow-hidden rounded-lg shadow-card",
+          compact ? "w-14" : "w-24",
+        )}
+      >
+        <Artwork src={meta.poster} use="poster" title={meta.name} showTitle />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span
+          className={cn(
+            "truncate text-foreground",
+            compact ? "text-[0.9375rem] leading-[1.25] font-semibold" : "type-item",
+          )}
+        >
+          {meta.name}
+        </span>
+        {code && (
+          <span
+            className={cn(
+              "truncate text-muted-foreground",
+              compact ? "text-[0.8125rem] leading-[1.3]" : "text-body",
+            )}
+          >
+            <span className="tnum text-small">{code}</span>
+            {video?.title ? ` · ${video.title}` : ""}
+          </span>
+        )}
+        <span className="truncate text-small text-muted-foreground">{findingText}</span>
+      </span>
+      <Button variant="ghost" size="icon-sm" aria-label={`Cancel ${label}`} onClick={onCancel}>
+        <Trash2 aria-hidden />
+      </Button>
+    </li>
   );
 }
 
@@ -263,6 +422,8 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 // that apply to its state.
 function DesktopRow({
   download,
+  watched,
+  progress,
   selected,
   multi,
   selecting,
@@ -270,6 +431,8 @@ function DesktopRow({
   handlers,
 }: {
   download: Download;
+  watched: boolean;
+  progress: Progress | undefined;
   selected: boolean;
   multi: boolean;
   selecting: boolean;
@@ -315,7 +478,7 @@ function DesktopRow({
         <span className="relative aspect-[2/3] w-24 shrink-0 overflow-hidden rounded-lg shadow-card">
           <Artwork src={download.poster} use="poster" title={download.name} showTitle />
         </span>
-        <RowText download={download} />
+        <RowText download={download} watched={watched} progress={progress} />
       </button>
       <div className="flex shrink-0 items-center gap-1">
         {done ? (
@@ -374,7 +537,17 @@ function DesktopRow({
 // end (a sheet, #134), and a swipe left on the row itself to delete it, as a
 // recent search is deleted (#137, lib/swipe-row). The handlers are on the row's
 // button, the one element a finger lands on, and the menu moves with it.
-function CompactRow({ download, handlers }: { download: Download; handlers: RowHandlers }) {
+function CompactRow({
+  download,
+  watched,
+  progress,
+  handlers,
+}: {
+  download: Download;
+  watched: boolean;
+  progress: Progress | undefined;
+  handlers: RowHandlers;
+}) {
   const status = statusOf(download);
   const done = status === "done";
   const failed = status === "failed";
@@ -473,7 +646,7 @@ function CompactRow({ download, handlers }: { download: Download; handlers: RowH
           <span className="relative h-[4.125rem] w-11 shrink-0 overflow-hidden rounded-md shadow-card">
             <Artwork src={download.poster} use="poster" title={download.name} showTitle />
           </span>
-          <RowText download={download} compact />
+          <RowText download={download} watched={watched} progress={progress} compact />
         </button>
         <ResponsiveMenu
           label={label}
@@ -524,7 +697,17 @@ function CompactRow({ download, handlers }: { download: Download; handlers: RowH
 // A download's title, its code and name when it's an episode, the stream, and
 // where it is. On the iPhone the last two share one line, as Upcoming's rows
 // do.
-function RowText({ download, compact = false }: { download: Download; compact?: boolean }) {
+function RowText({
+  download,
+  watched = false,
+  progress,
+  compact = false,
+}: {
+  download: Download;
+  watched?: boolean;
+  progress?: Progress | undefined;
+  compact?: boolean;
+}) {
   const status = statusOf(download);
   // What has bytes to show: a job that is running, held or paused.
   const running = status === "downloading" || status === "paused" || status === "waiting";
@@ -533,6 +716,9 @@ function RowText({ download, compact = false }: { download: Download; compact?: 
   const episode = download.season > 0 ? download.episodeName || `Episode ${download.episode}` : "";
   const size = formatBytes(download.total > 0 ? download.total : download.bytes);
   const stream = download.resolution ? `${download.resolution} · ${size}` : size;
+  const left = progress ? timeLeft(progress) : undefined;
+  const watchPercent = progress ? Math.round((watchedFraction(progress) ?? 0) * 100) : undefined;
+  const stateLabel = watched ? "Watched" : left ? left : statusText(download);
   return (
     <span className="flex min-w-0 flex-1 flex-col gap-1">
       <span
@@ -555,7 +741,7 @@ function RowText({ download, compact = false }: { download: Download; compact?: 
       )}
       {compact ? (
         <span className="truncate text-[0.8125rem] leading-[1.3] text-muted-foreground">
-          {statusText(download)}
+          {stateLabel}
           {" · "}
           {running ? progressText(download, rate) : stream}
         </span>
@@ -563,7 +749,14 @@ function RowText({ download, compact = false }: { download: Download; compact?: 
         <>
           <span className="truncate text-small text-muted-foreground tnum">{stream}</span>
           <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-small">
-            <span className="text-muted-foreground">{statusText(download)}</span>
+            {watched ? (
+              <span className="inline-flex items-center gap-1 text-sun-ink">
+                <Check aria-hidden className="size-3.5" />
+                Watched
+              </span>
+            ) : (
+              <span className="text-muted-foreground">{stateLabel}</span>
+            )}
             {running && (
               <span className="text-muted-foreground tnum">{progressText(download, rate)}</span>
             )}
@@ -571,6 +764,9 @@ function RowText({ download, compact = false }: { download: Download; compact?: 
         </>
       )}
       {running && <ProgressBar value={percent(download)} />}
+      {!running && watchPercent !== undefined && watchPercent > 0 && (
+        <ProgressBar value={watchPercent} />
+      )}
     </span>
   );
 }

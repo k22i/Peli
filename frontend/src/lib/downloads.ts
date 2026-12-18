@@ -260,7 +260,7 @@ export function useDownloadEvents() {
 // refused. The promises resolve either way (the toast has said what
 // happened), so "Download season" can add one episode after another.
 export type DownloadActions = {
-  add: (request: AddRequest) => Promise<void>;
+  add: (request: AddRequest, options?: { silent?: boolean }) => Promise<void>;
   pause: (id: string) => Promise<void>;
   resume: (id: string) => Promise<void>;
   remove: (ids: readonly string[]) => Promise<void>;
@@ -290,14 +290,16 @@ export function useDownloadActions(profileId: number | undefined): DownloadActio
   };
 
   const add = useMutation({
-    mutationFn: (request: AddRequest) => Downloads.Add(request),
+    mutationFn: ({ request }: { request: AddRequest; silent?: boolean | undefined }) =>
+      Downloads.Add(request),
     // What was asked for names itself: Go's answer is the record, but the
     // request's own name is there even when the toast is all a test sees. The
     // one download toast for every way in — a row's menu, a title's control, a
-    // card's menu, a season's episodes — says what started and opens the tray,
-    // so nothing else needs a toast of its own (and a stream's row gets its
-    // feedback without the picker adding a second one).
-    onSuccess: (_download, request) => {
+    // card's menu — says what started and opens the tray, so nothing else needs
+    // a toast of its own. Batch season enqueues pass `silent: true` because
+    // `downloadSeason` already announced the batch.
+    onSuccess: (_download, { request, silent }) => {
+      if (silent) return;
       const label = downloadLabel(request);
       toastManager.add({
         type: "success",
@@ -347,7 +349,8 @@ export function useDownloadActions(profileId: number | undefined): DownloadActio
   });
 
   return {
-    add: (request) => settledPromise(add.mutateAsync(request)),
+    add: (request, options) =>
+      settledPromise(add.mutateAsync({ request, silent: options?.silent })),
     pause: (id) => settledPromise(pause.mutateAsync(id)),
     resume: (id) => settledPromise(resume.mutateAsync(id)),
     remove: (ids) => settledPromise(remove.mutateAsync(ids)),

@@ -44,6 +44,7 @@ import {
   type DownloadState,
   type TitleDownloads,
 } from "@/lib/download-pick";
+import { openDownloadTray } from "@/lib/download-tray";
 import { downloadLabel, percent, statusOf } from "@/lib/downloads";
 import { endsAt, endsAtLabel, remainingSeconds, useClock } from "@/lib/ends-at";
 import { useLoadedAddons } from "@/lib/home";
@@ -383,7 +384,14 @@ function DownloadAction({
       <RoundAction
         label={state.control.label}
         disabled={false}
-        onClick={() => pressDownload(state, downloads, (download) => setRemoving(download))}
+        onClick={() =>
+          pressDownload(
+            state,
+            downloads,
+            (download) => setRemoving(download),
+            () => openDownloadTray(),
+          )
+        }
       >
         <DownloadGlyph state={state} />
       </RoundAction>

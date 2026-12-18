@@ -54,6 +54,7 @@ import {
 import { episodeLabel, libraryPreview, libraryQuery, watchedFraction } from "@/lib/library";
 import { usePlay, type PlayTarget } from "@/lib/playback";
 import { currentProfileQuery } from "@/lib/profile";
+import { allWatchedQuery } from "@/lib/surprise";
 import { useConnection } from "@/lib/sync";
 import { cachedTitleMeta, titleMetaQuery, useOpenTitle, type TitlePreview } from "@/lib/title";
 import { cn } from "@/lib/utils";
@@ -102,7 +103,11 @@ function HomeRows({ profile }: { profile: Profile }) {
   // Downloads (#85, part 9): what this device holds, played from the file.
   // Offline they come first, so the titles that play are the ones in reach.
   const downloads = useDownloads(profileId);
-  const finished = finishedDownloads(downloads);
+  const allWatched = useQuery(allWatchedQuery(profileId)).data;
+  const finished = finishedDownloads(downloads, {
+    watched: allWatched,
+    progress: watching.entries,
+  });
   const offline = useConnection() === Connection.Offline;
   const downloadedFirst = offline && finished.length > 0;
   // A catalog row waits for its manifest and for what a kids profile may
