@@ -79,6 +79,7 @@ export type EpisodeDownloads = {
 export function EpisodeList({
   label,
   episodes,
+  next,
   state,
   busy,
   onPlay,
@@ -91,6 +92,7 @@ export function EpisodeList({
 }: {
   label: string;
   episodes: readonly Episode[];
+  next?: string | undefined;
   state: TitleState;
   busy: boolean;
   onPlay: (episode: Episode) => void;
@@ -166,50 +168,68 @@ export function EpisodeList({
     focusRow(to);
   };
 
+  const nextIndex = next ? episodes.findIndex((episode) => episode.id === next) : -1;
+  const nextEp = nextIndex >= 0 ? episodes[nextIndex] : undefined;
+
   return (
-    <ol
-      ref={list}
-      aria-label={label}
-      className="relative px-page"
-      style={{ height: virtualizer.getTotalSize() }}
-    >
-      {virtualizer.getVirtualItems().map((item) => {
-        const episode = episodes[item.index]!;
-        return (
-          <li
-            key={episode.id}
-            ref={virtualizer.measureElement}
-            data-index={item.index}
-            // The still lines up with the page text; the row's hover fill
-            // reaches past it (the row's own padding).
-            className="absolute inset-x-[calc(var(--spacing-page)-0.75rem)] top-0"
-            style={{ transform: `translateY(${item.start - top}px)` }}
+    <>
+      {nextEp && nextIndex >= 8 && (
+        <div className="mb-2 flex px-page">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => virtualizer.scrollToIndex(nextIndex, { align: "start" })}
           >
-            <EpisodeRow
-              index={item.index}
-              episode={episode}
-              state={state}
-              busy={busy}
-              earlier={earlier(episode)}
-              menu={menu}
-              downloads={downloads}
-              spoiler={spoilers?.hidden(episode) ?? false}
-              onReveal={() => spoilers?.reveal(episode)}
-              onPlay={() => onPlay(episode)}
-              onMark={(watched) => onMark(episode, watched)}
-              onMarkEarlier={(watched) => onMarkEarlier(episode, watched)}
-              onKeyDown={(event) => onRowKeyDown(item.index, event)}
-            />
-          </li>
-        );
-      })}
-    </ol>
+            Jump to {episodeCode(nextEp)}
+          </Button>
+        </div>
+      )}
+      <ol
+        ref={list}
+        aria-label={label}
+        className="relative px-page"
+        style={{ height: virtualizer.getTotalSize() }}
+      >
+        {virtualizer.getVirtualItems().map((item) => {
+          const episode = episodes[item.index]!;
+          return (
+            <li
+              key={episode.id}
+              ref={virtualizer.measureElement}
+              data-index={item.index}
+              // The still lines up with the page text; the row's hover fill
+              // reaches past it (the row's own padding).
+              className="absolute inset-x-[calc(var(--spacing-page)-0.75rem)] top-0"
+              style={{ transform: `translateY(${item.start - top}px)` }}
+            >
+              <EpisodeRow
+                index={item.index}
+                episode={episode}
+                isNext={next !== undefined && episode.id === next}
+                state={state}
+                busy={busy}
+                earlier={earlier(episode)}
+                menu={menu}
+                downloads={downloads}
+                spoiler={spoilers?.hidden(episode) ?? false}
+                onReveal={() => spoilers?.reveal(episode)}
+                onPlay={() => onPlay(episode)}
+                onMark={(watched) => onMark(episode, watched)}
+                onMarkEarlier={(watched) => onMarkEarlier(episode, watched)}
+                onKeyDown={(event) => onRowKeyDown(item.index, event)}
+              />
+            </li>
+          );
+        })}
+      </ol>
+    </>
   );
 }
 
 function EpisodeRow({
   index,
   episode,
+  isNext,
   state,
   busy,
   earlier,
@@ -224,6 +244,7 @@ function EpisodeRow({
 }: {
   index: number;
   episode: Episode;
+  isNext: boolean;
   state: TitleState;
   busy: boolean;
   earlier: boolean | undefined;
@@ -316,7 +337,14 @@ function EpisodeRow({
           >
             {title}
           </span>
-          <span className="text-small text-muted-foreground tnum">{line.join(" · ")}</span>
+          <span className="flex flex-wrap items-center gap-x-2 text-small text-muted-foreground tnum">
+            {line.join(" · ")}
+            {isNext && !watched && !entry && (
+              <span className="rounded-full bg-sun/14 px-2 py-0.5 text-[0.6875rem] font-[590] text-sun-ink">
+                Up next
+              </span>
+            )}
+          </span>
           {episode.overview &&
             (spoiler ? (
               // Blurred and out of reach of a screen reader until revealed.
@@ -342,12 +370,16 @@ function EpisodeRow({
           title="Reveal the picture and description"
           className="opacity-70 group-hover/episode:opacity-100"
           onClick={(event) => {
-            // The button goes once it's revealed: focus stays on the row.
-            const play = event.currentTarget.parentElement?.querySelector<HTMLElement>(
+            // The button goes once it's revealed: keep focus on the row (or
+            // section button when unaired so focus never drops to <body>).
+            const rowButton = event.currentTarget.parentElement?.querySelector<HTMLElement>(
               "[data-episode-index]:not(:disabled)",
             );
+            const fallback = event.currentTarget
+              .closest("section")
+              ?.querySelector<HTMLElement>("button:not(:disabled)");
             onReveal();
-            play?.focus();
+            (rowButton ?? fallback)?.focus();
           }}
         >
           <Eye />
@@ -372,12 +404,27 @@ function EpisodeRow({
             children: <EllipsisVertical />,
           }}
         >
+          {entry && (
+            <>
+              <ResponsiveMenuItem onClick={() => menu.onPlayFromStart(episode)}>
+                <Play aria-hidden className="fill-current" />
+                Play from start
+              </ResponsiveMenuItem>
+              <ResponsiveMenuItem onClick={() => menu.onClearProgress(episode)}>
+                <X aria-hidden />
+                Clear progress
+              </ResponsiveMenuItem>
+              <ResponsiveMenuSeparator />
+            </>
+          )}
           {downloads && <DownloadMenuItems episode={episode} downloads={downloads} />}
           <ResponsiveMenuItem onClick={() => onMark(!watched)}>
+            {watched ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
             {watched ? "Mark unwatched" : "Mark watched"}
           </ResponsiveMenuItem>
           {earlier !== undefined && (
             <ResponsiveMenuItem onClick={() => onMarkEarlier(!earlier)}>
+              <Check aria-hidden />
               {earlier ? "Mark earlier episodes unwatched" : "Mark earlier episodes watched"}
             </ResponsiveMenuItem>
           )}

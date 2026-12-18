@@ -56,7 +56,15 @@ import { usePlay, type PlayTarget } from "@/lib/playback";
 import { currentProfileQuery } from "@/lib/profile";
 import { allWatchedQuery } from "@/lib/surprise";
 import { useConnection } from "@/lib/sync";
-import { cachedTitleMeta, titleMetaQuery, useOpenTitle, type TitlePreview } from "@/lib/title";
+import {
+  cachedTitleMeta,
+  isSeriesType,
+  playChoice,
+  titleMetaQuery,
+  titleState,
+  useOpenTitle,
+  type TitlePreview,
+} from "@/lib/title";
 import { cn } from "@/lib/utils";
 import type { LibraryItem, Profile } from "@bindings/store";
 import { Connection } from "@bindings/syncer";
@@ -453,6 +461,10 @@ function CatalogHero({
     // oxlint-disable-next-line react/exhaustive-deps -- `index` restarts the turn.
   }, [held, count, index]);
 
+  const client = useQueryClient();
+  const open = useOpenTitle();
+  const [resolvingPlay, setResolvingPlay] = useState(false);
+
   if (catalogData.isPending) return <HeroSkeleton size="feature" />;
   const shown = arriving ?? index;
   const meta = metas[shown % Math.max(count, 1)];
@@ -474,18 +486,38 @@ function CatalogHero({
           return item ? [{ item, key: String(slot), rel: slot }] : [];
         });
   const entry = context.watching.find((progress) => progress.contentId === meta.id);
+  const playHero = async () => {
+    if (entry) {
+      play(resumeTarget(entry, meta.name));
+      return;
+    }
+    if (!isSeriesType(meta.type)) {
+      play({ type: meta.type, id: meta.id, title: meta.name });
+      return;
+    }
+    if (resolvingPlay) return;
+    setResolvingPlay(true);
+    try {
+      const cached = cachedTitleMeta(client, context.addons, meta.type, meta.id).initialData;
+      const loaded =
+        cached?.meta ??
+        (await client
+          .fetchQuery(titleMetaQuery(context.addons, meta.type, meta.id))
+          .then((res) => res.meta)
+          .catch(() => undefined));
+      const choice = loaded ? playChoice(loaded, titleState(loaded, [], []), []) : undefined;
+      if (choice) play(choice.target);
+      else open(meta);
+    } finally {
+      setResolvingPlay(false);
+    }
+  };
   const actions = (
     <>
       <PlayButton
         resume={entry?.kind === "resume"}
         label={entry ? continueWatchingActionLabel(entry) : "Play"}
-        onClick={() =>
-          play(
-            entry
-              ? resumeTarget(entry, meta.name)
-              : { type: meta.type, id: meta.id, title: meta.name },
-          )
-        }
+        onClick={() => void playHero()}
       />
       <DetailsButton title={meta} />
       {surprise}

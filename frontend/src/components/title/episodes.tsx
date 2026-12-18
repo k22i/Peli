@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { Download, WatchedItem } from "@bindings/store";
 import { Chip, ChipRail } from "@/components/media/chip";
+import { scrollParent } from "@/components/media/poster-grid";
 import {
   EpisodeList,
   type EpisodeDownloads,
@@ -87,6 +88,7 @@ export function Episodes({
   // The phone (#136): a 22 pt heading, and "Mark season watched" in a "•••".
   const compact = useCompactShell();
   const search: TitleSearch = useSearch({ strict: false });
+  const section = useRef<HTMLElement | null>(null);
   const { sentinel, header, stuck } = useStuck();
   const seasons = seasonsOf(list);
   // The season asked for, else the default season (next to play, or latest
@@ -100,8 +102,23 @@ export function Episodes({
   const aired = shown.filter((episode) => isAired(episode));
   const seasonWatched = aired.length > 0 && aired.every((episode) => state.watched(episode));
   // Replaced, not pushed: Back leaves the page rather than walking seasons.
-  const choose = (picked: number) =>
+  // When switching seasons from the sticky header while scrolled mid-list,
+  // scroll back to the top of Episodes so Episode 1 is visible.
+  const choose = (picked: number) => {
+    if (stuck && section.current) {
+      const scroller = scrollParent(section.current);
+      const topBar = header.current
+        ? Number.parseFloat(getComputedStyle(header.current).top) || 0
+        : 0;
+      const offset =
+        section.current.getBoundingClientRect().top -
+        scroller.getBoundingClientRect().top +
+        scroller.scrollTop -
+        topBar;
+      scroller.scrollTo({ top: Math.max(0, offset), behavior: "instant" });
+    }
     void navigate({ to: ".", search: { season: picked }, replace: true, resetScroll: false });
+  };
 
   // The season's downloads (#85): what's already downloaded, what's left to
   // queue, and each row's own. Deleting any finished file asks first.
@@ -133,7 +150,7 @@ export function Episodes({
   };
 
   return (
-    <section aria-labelledby="episodes" className="relative flex flex-col">
+    <section ref={section} aria-labelledby="episodes" className="relative flex flex-col">
       <div
         ref={sentinel}
         aria-hidden
@@ -240,6 +257,7 @@ export function Episodes({
         key={season}
         label={seasonLabel(season)}
         episodes={shown}
+        next={next}
         state={state}
         busy={busy}
         spoilers={spoilers}

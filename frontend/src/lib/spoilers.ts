@@ -21,20 +21,32 @@ const revealed = new Set<string>();
 const listeners = new Set<() => void>();
 let version = 0;
 
+const spoilerKey = (id: string, profileId = 0) => `${profileId}:${id}`;
+
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
 };
 
-// Reveals an episode, by video id, everywhere it shows.
-export function revealSpoiler(id: string) {
-  if (revealed.has(id)) return;
-  revealed.add(id);
+// Reveals an episode, by video id, scoped to the active profile so reveals
+// never leak across profile switches or into kids profiles.
+export function revealSpoiler(id: string, profileId = 0) {
+  const key = spoilerKey(id, profileId);
+  if (revealed.has(key)) return;
+  revealed.add(key);
   version += 1;
   for (const listener of listeners) listener();
 }
 
-export const isRevealed = (id: string) => revealed.has(id);
+// Re-hides a previously revealed episode for the active profile.
+export function hideSpoiler(id: string, profileId = 0) {
+  const key = spoilerKey(id, profileId);
+  if (!revealed.delete(key)) return;
+  version += 1;
+  for (const listener of listeners) listener();
+}
+
+export const isRevealed = (id: string, profileId = 0) => revealed.has(spoilerKey(id, profileId));
 
 // For tests: everything hidden again.
 export function resetRevealed() {
@@ -55,10 +67,17 @@ export function useSpoilers(profileId: number | undefined) {
   }).data;
   const on = profileKnown(profileId) && settings?.hideSpoilers === true;
   const seen = useSyncExternalStore(subscribe, () => version);
+  const scope = profileId ?? 0;
   const hidden = useCallback(
     (id: string, watched: boolean, started: boolean) =>
-      hidesSpoilers(on, { watched, started, revealed: seen >= 0 && revealed.has(id) }),
-    [on, seen],
+      hidesSpoilers(on, {
+        watched,
+        started,
+        revealed: seen >= 0 && revealed.has(spoilerKey(id, scope)),
+      }),
+    [on, scope, seen],
   );
-  return { on, hidden, reveal: revealSpoiler };
+  const reveal = useCallback((id: string) => revealSpoiler(id, scope), [scope]);
+  const hide = useCallback((id: string) => hideSpoiler(id, scope), [scope]);
+  return { on, hidden, reveal, hide };
 }

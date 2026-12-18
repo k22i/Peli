@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { toastManager } from "@/components/ui/toast";
+import { Service as Store } from "@bindings/store";
 import type { Profile, WatchedItem } from "@bindings/store";
 import { Notice } from "@/components/browse/browse-page";
 import { Hero, HeroSkeleton, ImdbScore, MetaLine } from "@/components/media/hero";
@@ -198,6 +200,7 @@ function LoadedTitle({
   art: TmdbArt | undefined;
   heroRef: (hero: HTMLElement | null) => void;
 }) {
+  const queryClient = useQueryClient();
   const play = usePlay();
   // The phone's one action row (#136): Play, Library, Watched, then "•••".
   const compact = useCompactShell();
@@ -238,7 +241,44 @@ function LoadedTitle({
   const watched = series ? state.seriesWatched : state.watched();
   const toggleWatched = () => {
     if (!series) return mark([titleMark(meta)], !watched);
-    return mark([titleMark(meta), ...episodeMarks(meta, mainEpisodes(list))], !watched);
+    const allMain = mainEpisodes(list);
+    const items = [titleMark(meta), ...episodeMarks(meta, allMain)];
+    const nextWatched = !watched;
+    const prevMarks = marks;
+    const prevProgress = progress;
+    mark(items, nextWatched);
+    // Whole-series toggle is destructive (clears progress and edits every
+    // episode): offer a 1-click Undo toast restoring prior marks & progress.
+    if (allMain.length > 1) {
+      toastManager.add({
+        type: "success",
+        title: nextWatched ? `Marked ${meta.name} watched` : `Marked ${meta.name} unwatched`,
+        actionProps: {
+          children: "Undo",
+          onClick: () => {
+            void (async () => {
+              const prevKeys = new Set(
+                prevMarks.map((m) => `${m.season ?? ""}:${m.episode ?? ""}`),
+              );
+              const toUnmark = items.filter(
+                (item) => !prevKeys.has(`${item.season ?? ""}:${item.episode ?? ""}`),
+              );
+              const toRemark = prevMarks.filter((m) => m.contentId === meta.id);
+              if (toUnmark.length > 0) await Store.SetWatched(profile.id, toUnmark, false);
+              if (toRemark.length > 0) await Store.SetWatched(profile.id, toRemark, true);
+              for (const entry of prevProgress) {
+                // oxlint-disable-next-line no-await-in-loop
+                await Store.SaveProgress?.(profile.id, entry);
+              }
+              void queryClient.invalidateQueries({ queryKey: ["watched", profile.id] });
+              void queryClient.invalidateQueries({ queryKey: ["progress", profile.id] });
+              void queryClient.invalidateQueries({ queryKey: ["continue-watching", profile.id] });
+              void queryClient.invalidateQueries({ queryKey: ["last-watched", profile.id] });
+            })();
+          },
+        },
+      });
+    }
   };
 
   return (
