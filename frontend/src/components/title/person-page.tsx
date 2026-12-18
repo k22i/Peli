@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { KeyRound, UserRound } from "lucide-react";
 import { useState } from "react";
 
@@ -185,9 +185,19 @@ function Header({ person }: { person: TmdbPerson }) {
   );
 }
 
-// Each kind of work in its own grid, under one sort for all of them.
+// Each kind of work in its own grid, under one sort for all of them (kept in
+// the URL so Back from a title restores the chosen order).
 function Filmography({ groups }: { groups: CreditGroup[] }) {
-  const [sort, setSort] = useState<CreditSort>("popular");
+  const navigate = useNavigate();
+  const search: { sort?: CreditSort } = useSearch({ strict: false });
+  const sort: CreditSort = search.sort === "newest" ? "newest" : "popular";
+  const setSort = (next: CreditSort) =>
+    void navigate({
+      to: ".",
+      search: next === "newest" ? { sort: "newest" } : {},
+      replace: true,
+      resetScroll: false,
+    });
   const open = useOpenRelated();
   if (groups.length === 0) return null;
   return (

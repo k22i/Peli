@@ -45,6 +45,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { toastManager } from "@/components/ui/toast";
 import { posterAddons } from "@/lib/anime-titles";
 import { useLoadedAddons } from "@/lib/home";
+import { currentProfileQuery } from "@/lib/profile";
 import {
   Dialog,
   DialogClose,
@@ -1879,8 +1880,10 @@ function ToggleRow({
 // The optional TMDB key (#47). It's kept in this computer's keychain, so it
 // applies to every profile here.
 function TmdbRow() {
+  const kids = useQuery(currentProfileQuery).data?.kids === true;
   const key = useTmdbKey();
   const [open, setOpen] = useState(false);
+  if (kids) return null;
   return (
     <>
       <SettingRow
@@ -1910,8 +1913,10 @@ function TmdbRow() {
 }
 
 function InstalledAddonsRow({ profileId }: { profileId: number }) {
+  const kids = useQuery(currentProfileQuery).data?.kids === true;
   const addons = useQuery(addonsQuery(profileId));
   const count = addons.data?.length;
+  if (kids) return null;
 
   return (
     <SettingRow

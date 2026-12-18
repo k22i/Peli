@@ -131,6 +131,47 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (!browsing || locked) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
+      // Standard browser/app Back & Forward history shortcuts (⌘[ / ⌘] on macOS,
+      // Alt+← / Alt+→ elsewhere), outside editable fields.
+      const mac = currentPlatform() === "mac";
+      const back =
+        (mac &&
+          event.metaKey &&
+          !event.ctrlKey &&
+          !event.altKey &&
+          !event.shiftKey &&
+          event.key === "[") ||
+        (!mac &&
+          event.altKey &&
+          !event.metaKey &&
+          !event.ctrlKey &&
+          !event.shiftKey &&
+          event.key === "ArrowLeft");
+      const forward =
+        (mac &&
+          event.metaKey &&
+          !event.ctrlKey &&
+          !event.altKey &&
+          !event.shiftKey &&
+          event.key === "]") ||
+        (!mac &&
+          event.altKey &&
+          !event.metaKey &&
+          !event.ctrlKey &&
+          !event.shiftKey &&
+          event.key === "ArrowRight");
+      if (
+        (back || forward) &&
+        !(
+          event.target instanceof HTMLElement &&
+          (event.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName))
+        )
+      ) {
+        event.preventDefault();
+        if (back) router.history.back();
+        else router.history.forward();
+        return;
+      }
       // ⌃⌘S shows or hides the iPad's sidebar, as in iPadOS's own apps.
       if (
         ipad &&
@@ -168,7 +209,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [browsing, locked, navigate, focusContentAfterNavigate, ipad, sidebarChoice]);
+  }, [browsing, locked, navigate, router, focusContentAfterNavigate, ipad, sidebarChoice]);
 
   if (chrome === "none") return children;
 

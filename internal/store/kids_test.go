@@ -160,11 +160,15 @@ func TestLeavingAKidsProfileFromTheStoreService(t *testing.T) {
 	if _, err := service.SwitchToGuest(); !errors.Is(err, ErrKidsProfile) {
 		t.Fatalf("SwitchToGuest: err = %v, want ErrKidsProfile", err)
 	}
+	if err := service.SaveDeviceSettings(DefaultDeviceSettings()); !errors.Is(err, ErrKidsProfile) {
+		t.Fatalf("SaveDeviceSettings: err = %v, want ErrKidsProfile", err)
+	}
 	if current := must[Profile](t)(s.CurrentProfile()); current.ID != kid.ID {
 		t.Fatalf("current = %+v, want the kids profile", current)
 	}
 
-	// From any other profile, switching is free.
+	// From any other profile, switching and device settings are free.
 	check(t, s.SetCurrentProfile(other.ID))
+	check(t, service.SaveDeviceSettings(DefaultDeviceSettings()))
 	check(t, service.SetCurrentProfile(kid.ID))
 }

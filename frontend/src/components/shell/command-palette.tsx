@@ -2,8 +2,11 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
   Blocks,
+  Bookmark,
   CalendarDays,
   Clock,
+  Download,
+  Library,
   PartyPopper,
   Search as SearchIcon,
   Users,
@@ -35,6 +38,7 @@ import { useAnimePosterAddon, useFollowAnime } from "@/lib/anime-titles";
 import { isAnimeCatalog } from "@/lib/browse";
 import { useUnlockedProfiles } from "@/lib/account";
 import { useBrowsableAddons } from "@/lib/home";
+import { statusOf, useDownloads } from "@/lib/downloads";
 import { lastWatchedQuery, libraryPreview, libraryQuery } from "@/lib/library";
 import { useLiveTVAvailable } from "@/lib/livetv";
 import {
@@ -118,6 +122,21 @@ export function CommandPalette({ onNavigate }: { onNavigate: () => void }) {
   );
 }
 
+// Searchable keywords for each Settings pane so ⌘K doubles as Settings search.
+const settingsKeywords: Record<string, string> = {
+  account: "profile pin sign out sync nuvio picker",
+  playback:
+    "subtitles captions audio language skip intro credits speed volume boost still watching",
+  streaming: "quality 4k 1080p hdr dolby vision autoplay torrent pre-resolve seek preview hwdec",
+  addons: "spoilers hide spoilers tmdb anime catalogs posters",
+  plugins: "sandbox repositories javascript sources",
+  downloads: "offline storage cap wifi folder",
+  tracking: "simkl anilist scrobble watchlist rating",
+  livetv: "iptv m3u xmltv epg channels",
+  gestures: "touch brightness volume lock swipe",
+  about: "version update diagnostics logs crash",
+};
+
 function PaletteBody({ profile, done }: { profile: Profile; done: () => void }) {
   const navigate = useNavigate();
   const openTitle = useOpenTitle();
@@ -152,6 +171,7 @@ function PaletteBody({ profile, done }: { profile: Profile; done: () => void }) 
     answers.flatMap(({ source, metas }) => (isAnimeCatalog(source) ? (metas ?? []) : [])),
   );
   const library = useQuery(libraryQuery(profile.id)).data;
+  const downloads = useDownloads(profile.id);
   const lastWatched = useQuery(lastWatchedQuery(profile.id)).data;
   // Live TV (ADR-0066) is a page only while the profile has a source.
   const live = useLiveTVAvailable();
@@ -192,6 +212,24 @@ function PaletteBody({ profile, done }: { profile: Profile; done: () => void }) 
       icon: CalendarDays,
       run: go(() => void navigate({ to: "/library", search: { view: "upcoming" } })),
     },
+    {
+      id: "go:downloads",
+      label: "Downloads",
+      keywords: "offline saved files",
+      icon: Download,
+      run: go(() => void navigate({ to: "/library", search: { view: "downloads" } })),
+    },
+    ...(profile.kids
+      ? []
+      : [
+          {
+            id: "go:watchlist",
+            label: "Watchlist",
+            keywords: "planned simkl anilist tracker",
+            icon: Bookmark,
+            run: go(() => void navigate({ to: "/library", search: { view: "watchlist" } })),
+          },
+        ]),
     // A kids profile needs its parent PIN for addons, which the profile menu
     // asks for, so the palette doesn't offer them there.
     // Watch parties (ADR-0051): never for a kids profile.
@@ -220,6 +258,7 @@ function PaletteBody({ profile, done }: { profile: Profile; done: () => void }) 
     ...visiblePanes().map((pane) => ({
       id: `settings:${pane.id}`,
       label: `Settings: ${pane.title}`,
+      keywords: settingsKeywords[pane.id] ?? "",
       icon: pane.icon,
       run: go(() => void navigate({ to: "/settings", search: { section: pane.id } })),
     })),
@@ -247,6 +286,41 @@ function PaletteBody({ profile, done }: { profile: Profile; done: () => void }) 
     if (recent.length > 0) groups.push({ value: "Recent", items: recent });
     groups.push({ value: "Go to", items: pages });
   } else {
+    // Instant local matches from Library and Downloads (works 100% offline).
+    const localLibrary: Entry[] = (library ?? [])
+      .filter((item) => commandMatches(item.name || item.contentId, "", query))
+      .slice(0, titlesPerGroup)
+      .map((item) => ({
+        id: `library:${item.contentId}:${item.contentType}`,
+        label: item.name || item.contentId,
+        hint: item.releaseInfo,
+        icon: Library,
+        run: open(libraryPreview(item)),
+      }));
+    const seenDownloaded = new Set<string>();
+    const localDownloads: Entry[] = downloads
+      .filter((entry) => {
+        if (statusOf(entry) !== "done" || seenDownloaded.has(entry.contentId)) return false;
+        if (!commandMatches(entry.name, entry.episodeName, query)) return false;
+        seenDownloaded.add(entry.contentId);
+        return true;
+      })
+      .slice(0, titlesPerGroup)
+      .map((entry) => ({
+        id: `download:${entry.contentId}`,
+        label: entry.name,
+        hint: "Downloaded",
+        icon: Download,
+        run: open({
+          id: entry.contentId,
+          type: entry.contentType,
+          name: entry.name,
+          poster: entry.poster || undefined,
+        }),
+      }));
+    if (localDownloads.length > 0) groups.push({ value: "Downloaded", items: localDownloads });
+    if (localLibrary.length > 0) groups.push({ value: "In your library", items: localLibrary });
+
     const matching = pages.filter((entry) =>
       commandMatches(entry.label, entry.keywords ?? "", query),
     );
@@ -261,7 +335,13 @@ function PaletteBody({ profile, done }: { profile: Profile; done: () => void }) 
       })),
     }));
     groups.push(...found);
-    if (matching.length > 0) groups.push({ value: "Go to", items: matching });
+    const searchAll: Entry = {
+      id: "action:search-all",
+      label: `Search all for “${query}”`,
+      icon: SearchIcon,
+      run: go(() => void navigate({ to: "/search", search: { q: query } })),
+    };
+    groups.push({ value: "Go to", items: [...matching, searchAll] });
   }
 
   const searching =

@@ -1,3 +1,4 @@
+import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { Ambient } from "@/components/media/ambient";
@@ -64,6 +65,7 @@ export function PinDialog({
 // non-dismissible card. Unlocking returns to the app in place.
 export function PinGate({ profile }: { profile: Profile }) {
   const [unlocked, setUnlocked] = useState(false);
+  const navigate = useNavigate();
   if (unlocked) return null;
   return (
     <section className="relative isolate grid min-h-full place-items-center p-6">
@@ -71,6 +73,9 @@ export function PinGate({ profile }: { profile: Profile }) {
       <div className="flex w-full max-w-sm flex-col items-center gap-6 rounded-[1.75rem] bg-card p-9 text-center shadow-float hairline">
         <h1 className="type-row">This profile is locked</h1>
         <PinEntry profile={profile} onUnlocked={() => setUnlocked(true)} />
+        <Button variant="ghost" size="sm" onClick={() => void navigate({ to: "/profiles" })}>
+          Switch profile
+        </Button>
       </div>
     </section>
   );

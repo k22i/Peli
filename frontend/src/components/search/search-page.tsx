@@ -34,6 +34,7 @@ import { currentPlatform, isTouch } from "@/lib/platform";
 import { useLeaveOutAnime } from "@/lib/anime";
 import { useAnimePosterAddon, useFollowAnime } from "@/lib/anime-titles";
 import { isAnimeCatalog } from "@/lib/browse";
+import { libraryQuery } from "@/lib/library";
 import { currentProfileQuery } from "@/lib/profile";
 import { useRecentSearches } from "@/lib/recent-searches";
 import { useTmdbPeople, type PersonHit } from "@/lib/tmdb-person";
@@ -364,9 +365,10 @@ function SearchField({
         autoCapitalize="none"
         enterKeyHint="search"
         spellCheck={false}
-        // On arriving here, from the sidebar or the shortcut, you type.
+        // On arriving here fresh, you type; when returning Back to existing
+        // results, skip autoFocus so scroll restoration and iOS keyboard stay put.
         // oxlint-disable-next-line jsx-a11y/no-autofocus -- a search page's field is its point
-        autoFocus
+        autoFocus={!q}
         value={text}
         onChange={(event) => setText(event.target.value)}
         onFocus={() => setFocused(true)}
@@ -471,6 +473,16 @@ function Results({
     term,
     peoplePages && !profile.kids && !search.type && !search.year && !search.genre,
   );
+  // Local library matches work immediately and offline — even when remote
+  // addons fail or are still loading.
+  const library = useQuery({ ...libraryQuery(profile.id), enabled: term !== undefined });
+  const localMatches =
+    term !== undefined && !search.year && !search.genre
+      ? (library.data ?? []).filter((item) => {
+          if (search.type && item.contentType !== search.type) return false;
+          return item.name.toLowerCase().includes(term.toLowerCase());
+        })
+      : [];
 
   if (visible.data?.length === 0) return <NoAddons profile={profile} />;
   if (loading) return term ? <RowSkeleton /> : null;
@@ -527,7 +539,7 @@ function Results({
     for (const query of queries) if (query.isError) void query.refetch();
   };
 
-  if (all.length === 0 && pending.length === 0 && !people?.length) {
+  if (all.length === 0 && pending.length === 0 && !people?.length && localMatches.length === 0) {
     return queries.every((query) => query.isError) ? (
       <Notice
         icon={SearchX}
@@ -569,9 +581,9 @@ function Results({
           </span>
         )}
       </output>
-      {all.length === 0 && !people?.length ? (
+      {all.length === 0 && !people?.length && localMatches.length === 0 ? (
         <RowSkeleton />
-      ) : groups.length === 0 && !people?.length ? (
+      ) : groups.length === 0 && !people?.length && localMatches.length === 0 ? (
         <Notice
           icon={SearchX}
           title="Nothing matches those filters"
@@ -598,6 +610,34 @@ function Results({
       ) : (
         <div className="flex flex-col gap-12">
           <RowGroup>
+            {localMatches.length > 0 && (
+              <Row
+                title="In your library"
+                items={localMatches}
+                getKey={(item) => `${item.contentType}:${item.contentId}`}
+                renderItem={(item) => (
+                  <PosterCard
+                    title={item.name}
+                    src={item.poster || undefined}
+                    menu={menuTitle({
+                      id: item.contentId,
+                      type: item.contentType,
+                      name: item.name,
+                      poster: item.poster || undefined,
+                    })}
+                    onClick={() => {
+                      recents.add(term);
+                      open({
+                        id: item.contentId,
+                        type: item.contentType,
+                        name: item.name,
+                        poster: item.poster || undefined,
+                      });
+                    }}
+                  />
+                )}
+              />
+            )}
             {groups.map((group) => (
               <Row
                 key={group.kind}

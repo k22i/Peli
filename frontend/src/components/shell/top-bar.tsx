@@ -49,7 +49,7 @@ function moveFocus(event: KeyboardEvent<HTMLAnchorElement>) {
 }
 
 // Detail pages that take Back in the compact bar (#136).
-const detailPage = /^\/(title|streams)\//;
+const detailPage = /^\/(title|streams|folder|person)\//;
 
 // The phone's Back: the bar's left end on a title page or the stream picker,
 // a 44 pt glass circle opposite the avatar. Over art it is media glass.

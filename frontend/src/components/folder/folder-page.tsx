@@ -10,6 +10,7 @@ import { PosterCard } from "@/components/media/cards";
 import { Ambient } from "@/components/media/ambient";
 import { Hero, HeroSkeleton, Logo } from "@/components/media/hero";
 import { PosterGrid } from "@/components/media/poster-grid";
+import { BackButton } from "@/components/title/back-button";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -77,6 +78,7 @@ function Folder({
   const sources = loading ? [] : folderSources(folder, addons, shown);
   return (
     <div className="flex flex-col gap-8 py-6">
+      <BackButton hero={null} />
       <FolderHeader collection={collection} folder={folder} />
       {visible.data?.length === 0 ? (
         <NoAddons profile={profile} />

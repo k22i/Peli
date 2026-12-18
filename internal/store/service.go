@@ -309,8 +309,12 @@ func (s *Service) SetRecentSearches(profileID uint64, recent []string) error {
 // DeviceSettings returns this device's settings.
 func (s *Service) DeviceSettings() (DeviceSettings, error) { return s.store.DeviceSettings() }
 
-// SaveDeviceSettings replaces this device's settings.
+// SaveDeviceSettings replaces this device's settings. Refused while a kids
+// profile is in use so household/device controls stay behind the parent PIN.
 func (s *Service) SaveDeviceSettings(settings DeviceSettings) error {
+	if err := s.notKids(); err != nil {
+		return err
+	}
 	return s.store.SaveDeviceSettings(settings)
 }
 
