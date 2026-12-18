@@ -160,6 +160,7 @@ export function StreamList({
   onToggleGroup,
   playing,
   usual,
+  partyMatch,
   toolbar,
   topNote,
   empty,
@@ -185,6 +186,8 @@ export function StreamList({
   playing?: (candidate: Candidate) => boolean;
   // Whether a candidate matches the source the show last played from.
   usual?: (candidate: Candidate) => boolean;
+  // Whether a candidate matches the active watch party's file.
+  partyMatch?: ((candidate: Candidate) => boolean) | undefined;
   onNavigate: () => void;
   onPick: (candidate: Candidate) => void;
   onToggleGroup: (tier: Tier) => void;
@@ -421,6 +424,7 @@ export function StreamList({
                         candidate={row.candidate}
                         best={row.kind === "top"}
                         usual={row.kind === "top" && (usual?.(row.candidate) ?? false)}
+                        partyMatched={partyMatch?.(row.candidate) ?? false}
                         note={row.kind === "top" ? (topNote ?? null) : null}
                         current={playing?.(row.candidate) ?? false}
                         addon={names.get(row.candidate.source) ?? ""}
@@ -593,6 +597,7 @@ function StreamRow({
   candidate,
   best,
   usual,
+  partyMatched,
   note,
   current,
   addon,
@@ -606,6 +611,7 @@ function StreamRow({
   candidate: Candidate;
   best: boolean;
   usual: boolean;
+  partyMatched: boolean;
   // What the filters keep, after "Top pick".
   note: string | null;
   current: boolean;
@@ -669,6 +675,12 @@ function StreamRow({
                     </span>
                   </>
                 )}
+                {partyMatched && (
+                  <>
+                    <span aria-hidden>·</span>
+                    <PartyMatched />
+                  </>
+                )}
                 {current && <span aria-hidden>·</span>}
                 {current && <Playing />}
               </span>
@@ -728,6 +740,7 @@ function StreamRow({
               )}
             </span>
             <span className="flex min-w-0 items-center gap-2">
+              {partyMatched && <PartyMatched />}
               <Badges candidate={candidate} line />
               {why && (
                 <>
@@ -777,6 +790,12 @@ function StreamRow({
                     </span>
                   </>
                 )}
+                {partyMatched && (
+                  <>
+                    <span aria-hidden>·</span>
+                    <PartyMatched />
+                  </>
+                )}
                 {current && <span aria-hidden>·</span>}
                 {current && <Playing />}
               </span>
@@ -818,6 +837,7 @@ function StreamRow({
         >
           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5">
             {current && <Playing />}
+            {partyMatched && <PartyMatched />}
             <span className="flex min-w-0 items-baseline gap-2">
               <span className="font-[550]">{quality}</span>
               {source && <span className="font-[550]">{source}</span>}
@@ -841,6 +861,14 @@ function Playing() {
     <span className="flex items-center gap-1 text-small font-semibold text-sun-ink">
       <Play aria-hidden className="size-3.5 fill-current" />
       Playing
+    </span>
+  );
+}
+
+function PartyMatched() {
+  return (
+    <span className="shrink-0 rounded-full bg-sun/14 px-2 py-0.5 text-[0.75rem] font-[590] text-sun-ink">
+      Matches party’s file
     </span>
   );
 }

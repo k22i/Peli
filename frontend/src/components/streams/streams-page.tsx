@@ -54,6 +54,7 @@ import { profileSettingsQuery } from "@/lib/settings";
 import { collapsedTiers, runtimeMinutes, type Candidate, type RankedView } from "@/lib/ranking";
 import { loadOptions, Player } from "@/lib/player";
 import {
+  candidateMatchesParty,
   Party,
   partyWatches,
   sharedStreamLabel,
@@ -720,11 +721,14 @@ function Picker({
     );
   }
 
-  // The profile autoplays: what it's doing, in place of the list.
+  // The profile autoplays: what it's doing, in place of the list. Show the
+  // watch party banner too so guests with autoplay on can still one-tap the
+  // host's shared stream.
   if (autoplay.screen && (sources.length > 0 || loading)) {
     return (
       <AutoplayPick
         header={headerWith("Playing the top pick")}
+        banner={partyBanner}
         status={autoplay.screen}
         detail={
           autoplay.screen.kind === "finding"
@@ -818,6 +822,11 @@ function Picker({
         onPick={pickFromList}
         onToggleGroup={toggleGroup}
         usual={usual}
+        partyMatch={
+          forParty?.media.source
+            ? (candidate) => candidateMatchesParty(candidate, forParty.media.source)
+            : undefined
+        }
         {...filteredListProps(filtering, view)}
       />
     </>
@@ -899,11 +908,13 @@ function PartySources({
 // can find the status without the header's Back.
 function PickScreen({
   header,
+  banner,
   slot,
   label,
   children,
 }: {
   header: ReactNode;
+  banner?: ReactNode;
   slot: string;
   label: string;
   children: ReactNode;
@@ -915,6 +926,7 @@ function PickScreen({
           (and the tab bar's, on the phone). */}
       <Ambient tone="sun" className="fixed inset-0" />
       {header}
+      {banner && <div className="pt-4">{banner}</div>}
       <section
         data-slot={slot}
         aria-label={label}
@@ -931,12 +943,14 @@ function PickScreen({
 // and the header's Back leaves.
 function AutoplayPick({
   header,
+  banner,
   status,
   detail,
   playNow,
   chooseMyself,
 }: {
   header: ReactNode;
+  banner?: ReactNode;
   status: AutoplayScreen;
   detail: string | undefined;
   playNow?: (() => void) | undefined;
@@ -944,7 +958,7 @@ function AutoplayPick({
 }) {
   const heading = status.kind === "finding" ? "Finding the best stream…" : status.title;
   return (
-    <PickScreen header={header} slot="autoplay" label="Autoplay">
+    <PickScreen header={header} banner={banner} slot="autoplay" label="Autoplay">
       <div className="flex flex-col items-center gap-3">
         <Spinner aria-hidden className="size-9 text-sun" />
         <output className="flex flex-col items-center gap-3">

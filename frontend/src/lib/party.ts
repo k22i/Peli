@@ -623,6 +623,19 @@ export function sharedToPlayback(shared: SharedStream): { source: Source; stream
   };
 }
 
+// Whether a ranked candidate (its primary stream or any deduplicated copy)
+// matches the party host's file, so guests stay frame-aligned.
+export function candidateMatchesParty(
+  candidate: { stream: Stream; alternates: readonly { stream: Stream }[] },
+  source: PartySource | null | undefined,
+): boolean {
+  if (!source) return false;
+  return (
+    matchesPartySource(candidate.stream, source) ||
+    candidate.alternates.some((alt) => matchesPartySource(alt.stream, source))
+  );
+}
+
 // Whether stream is the one the party's host plays: the same torrent (and
 // file), else the same file name, else the same name from the same addon.
 export function matchesPartySource(stream: Stream, source: PartySource | null): boolean {

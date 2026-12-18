@@ -1,5 +1,7 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { Play, Users } from "lucide-react";
+import { useState } from "react";
 
 import { Artwork } from "@/components/media/artwork";
 import { AccountParties } from "@/components/party/account-parties";
@@ -7,8 +9,27 @@ import { PartyChat } from "@/components/party/party-chat";
 import { JoinParty, PartyPanel } from "@/components/party/party-panel";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
+import { toastManager } from "@/components/ui/toast";
 import { feature } from "@/lib/features";
-import { mediaLabel, partyProblem, useParty, useWatchWithParty, type PartyInfo } from "@/lib/party";
+import {
+  mediaLabel,
+  Party,
+  partyProblem,
+  partyTarget,
+  sharedStreamLabel,
+  sharedToPlayback,
+  useParty,
+  useWatchWithParty,
+  type PartyInfo,
+  type SharedStream,
+} from "@/lib/party";
+import { playerState, streamsPath, streamsSearch } from "@/lib/playback";
+import { loadOptions, Player } from "@/lib/player";
+import { currentProfileQuery } from "@/lib/profile";
+import { deviceSettingsQuery, profileSettingsQuery } from "@/lib/settings";
+import { subtitleTarget } from "@/lib/subtitles";
+import { watchingFor } from "@/lib/title";
 
 // Reached from the profile menu, the palette and the party pill in the top
 // bar.
@@ -74,7 +95,76 @@ function PartyPage() {
 
 function InParty({ party }: { party: PartyInfo }) {
   const watchWithParty = useWatchWithParty();
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const [openingShared, setOpeningShared] = useState(false);
   const media = party.media;
+  const shared = !party.isHost ? (party.shared ?? undefined) : undefined;
+
+  // One-click jump directly into /player using the host's shared stream
+  // (zero addon queries, no detour through /streams).
+  const playShared = async (stream: SharedStream) => {
+    if (openingShared) return;
+    setOpeningShared(true);
+    try {
+      const target = partyTarget(media);
+      const profile = await client.ensureQueryData(currentProfileQuery).catch(() => undefined);
+      const profileId = profile?.id ?? 0;
+      const [settings, device, partyAt] = await Promise.all([
+        profileId > 0
+          ? client.fetchQuery(profileSettingsQuery(profileId)).catch(() => undefined)
+          : undefined,
+        client.fetchQuery(deviceSettingsQuery).catch(() => undefined),
+        Party.StartAt(media).catch(() => -1),
+      ]);
+      const { source, stream: playbackStream } = sharedToPlayback(stream);
+      const start = Math.max(0, partyAt);
+      const watching = watchingFor(profileId, target, undefined, []);
+      await Player.Load(source, loadOptions(start, settings, [], watching, device));
+      const episode =
+        media.season != null && media.episode != null
+          ? `S${media.season} · E${media.episode}${media.episodeTitle ? ` · ${media.episodeTitle}` : ""}`
+          : undefined;
+      void navigate({
+        to: "/player",
+        state: (state) => ({
+          ...state,
+          player: playerState({
+            heading: { title: media.title, ...(episode && { episode }) },
+            source,
+            watching,
+            start,
+            stream: playbackStream,
+            subtitles: subtitleTarget(
+              target.type,
+              target.videoId ?? target.id,
+              playbackStream,
+              sharedStreamLabel(stream),
+            ),
+          }),
+        }),
+      });
+    } catch {
+      toastManager.add({
+        type: "error",
+        title: `Can’t play ${sharedStreamLabel(stream)}`,
+        description: "Their link didn’t open here. Pick a stream of your own.",
+      });
+    } finally {
+      setOpeningShared(false);
+    }
+  };
+
+  const pickOwn = () => {
+    const target = partyTarget(media);
+    void navigate({
+      to: streamsPath,
+      params: { type: target.type, id: target.id },
+      search: streamsSearch({ video: target.videoId, choose: true }),
+      state: (state) => ({ ...state, play: target }),
+    });
+  };
+
   return (
     <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] ios-compact:gap-6">
       <div className="flex flex-col gap-8 ios-compact:gap-6">
@@ -105,16 +195,40 @@ function InParty({ party }: { party: PartyInfo }) {
             {media.episodeTitle && (
               <p className="text-body text-foreground/75">{media.episodeTitle}</p>
             )}
-            <div className="pt-2">
-              <Button
-                variant="light"
-                size="lg"
-                className="pointer-coarse:min-h-11"
-                onClick={() => watchWithParty(media)}
-              >
-                <Play className="fill-current" />
-                Watch with the party
-              </Button>
+            <div className="flex flex-wrap items-center gap-2 pt-2">
+              {shared ? (
+                <>
+                  <Button
+                    variant="light"
+                    size="lg"
+                    disabled={openingShared}
+                    className="pointer-coarse:min-h-11"
+                    onClick={() => void playShared(shared)}
+                  >
+                    {openingShared ? <Spinner /> : <Play className="fill-current" />}
+                    Play {sharedStreamLabel(shared)}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="lg"
+                    disabled={openingShared}
+                    className="pointer-coarse:min-h-11"
+                    onClick={pickOwn}
+                  >
+                    Pick my own stream
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  variant="light"
+                  size="lg"
+                  className="pointer-coarse:min-h-11"
+                  onClick={() => watchWithParty(media)}
+                >
+                  <Play className="fill-current" />
+                  Watch with the party
+                </Button>
+              )}
             </div>
           </div>
         </section>

@@ -81,7 +81,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { toastManager } from "@/components/ui/toast";
 import { loopArgs, loopOf, nextLoop, sameLoop, type Loop } from "@/lib/ab-loop";
-import { streamsQuery, type ContentType } from "@/lib/addon-protocol";
+import { streamsQuery } from "@/lib/addon-protocol";
 import { chapterAt, chapterName, nextChapter, previousChapter } from "@/lib/chapters";
 import { haptic } from "@/lib/haptics";
 import { rememberSource } from "@/lib/chosen-source";
