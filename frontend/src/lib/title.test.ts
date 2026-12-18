@@ -5,6 +5,7 @@ import type { Meta } from "@/lib/addon-protocol";
 import { parseMetaResponse } from "@/lib/addon-protocol/parse";
 import cinemetaMovie from "@/lib/addon-protocol/fixtures/cinemeta/meta-movie.json";
 import {
+  defaultSeason,
   episodeMarks,
   episodes,
   libraryItem,
@@ -142,7 +143,64 @@ describe("playChoice", () => {
     expect(playChoice(show, titleState(show, marks, [], now), [], now)?.label).toBe("Play S2 · E1");
     expect(playChoice(show, titleState(show, [], [], now), [], now)?.label).toBe("Play S1 · E1");
     const all = [mark(1, 1), mark(1, 2), mark(1, 3), mark(2, 1), mark(2, 2)];
-    expect(playChoice(show, titleState(show, all, [], now), [], now)?.label).toBe("Play S1 · E1");
+    const wrapped = playChoice(show, titleState(show, all, [], now), [], now, all);
+    expect(wrapped?.label).toBe("Play S1 · E1");
+    expect(wrapped?.caughtUp).toBe(true);
+  });
+
+  it("resumes an in-progress Season 0 special instead of dropping it", () => {
+    const entries = [progress(0, 1, 300, 10)];
+    const choice = playChoice(show, titleState(show, [], entries, now), entries, now);
+    expect(choice).toMatchObject({
+      label: "Resume S0 · E1",
+      resume: true,
+      target: { videoId: "tt9:0:1", resumeAt: 300 },
+    });
+  });
+
+  it("follows rewatch recency from marks and finished progress", () => {
+    const all = [
+      { ...mark(1, 1), watchedAt: 10 },
+      { ...mark(1, 2), watchedAt: 20 },
+      { ...mark(1, 3), watchedAt: 30 },
+      { ...mark(2, 1), watchedAt: 40 },
+      { ...mark(2, 2), watchedAt: 50 },
+    ];
+    // Rewatched S1 E1 via finished progress at t=100.
+    const rewatchProgress = [progress(1, 1, 950, 100)];
+    const choice = playChoice(
+      show,
+      titleState(show, all, rewatchProgress, now),
+      rewatchProgress,
+      now,
+      all,
+    );
+    expect(choice).toMatchObject({
+      label: "Play S1 · E2",
+      resume: false,
+      target: { videoId: "tt9:1:2" },
+    });
+    expect(choice?.caughtUp).toBeUndefined();
+  });
+});
+
+describe("defaultSeason", () => {
+  it("opens on the latest season when caught up instead of snapping back to Season 1", () => {
+    const list = episodes(show);
+    const all = [mark(1, 1), mark(1, 2), mark(1, 3), mark(2, 1), mark(2, 2)];
+    const caughtUpChoice = playChoice(show, titleState(show, all, [], now), [], now, all);
+    expect(defaultSeason(list, caughtUpChoice, now)).toBe(2);
+
+    // Mid-rewatch in Season 1 still opens Season 1.
+    const rewatchProgress = [progress(1, 1, 950, 100)];
+    const rewatchChoice = playChoice(
+      show,
+      titleState(show, all, rewatchProgress, now),
+      rewatchProgress,
+      now,
+      all,
+    );
+    expect(defaultSeason(list, rewatchChoice, now)).toBe(1);
   });
 });
 

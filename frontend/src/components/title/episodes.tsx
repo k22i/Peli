@@ -50,6 +50,7 @@ export function Episodes({
   list,
   state,
   next,
+  initialSeason,
   busy,
   onMark,
   onPlay,
@@ -62,6 +63,7 @@ export function Episodes({
   list: Episode[];
   state: ReturnType<typeof titleState>;
   next: string | undefined;
+  initialSeason?: number | undefined;
   busy: boolean;
   onMark: (items: WatchedItem[], watched: boolean) => void;
   onPlay: (episode: Episode) => void;
@@ -78,9 +80,11 @@ export function Episodes({
   const search: TitleSearch = useSearch({ strict: false });
   const { sentinel, header, stuck } = useStuck();
   const seasons = seasonsOf(list);
-  // The season asked for, else the one Play would play from, else the first.
+  // The season asked for, else the default season (next to play, or latest
+  // season when caught up), else the first.
   const season =
     (search.season !== undefined && seasons.includes(search.season) ? search.season : undefined) ??
+    (initialSeason !== undefined && seasons.includes(initialSeason) ? initialSeason : undefined) ??
     list.find((episode) => episode.id === next)?.season ??
     seasons[0]!;
   const shown = list.filter((episode) => episode.season === season);

@@ -54,6 +54,7 @@ import { currentProfileQuery } from "@/lib/profile";
 import { warmRanking } from "@/lib/ranking";
 import {
   cachedTitleMeta,
+  defaultSeason,
   episodeMarks,
   episodeTarget,
   episodes as episodesOf,
@@ -203,9 +204,10 @@ function LoadedTitle({
   const progress = useQuery(titleProgressQuery(profile.id, meta.id)).data ?? [];
   const library = useQuery(libraryQuery(profile.id)).data;
   const state = titleState(meta, marks, progress);
-  const choice = playChoice(meta, state, progress);
+  const choice = playChoice(meta, state, progress, undefined, marks);
   const series = isSeriesType(meta.type);
   const list = episodesOf(meta);
+  const initialSeason = defaultSeason(list, choice);
   // "Ends at 10:42 PM" for what Play plays, kept current as the clock turns.
   const now = useClock();
   const spoilers = useSpoilers(profile.id);
@@ -327,6 +329,7 @@ function LoadedTitle({
           list={list}
           state={state}
           next={choice?.target.videoId}
+          initialSeason={initialSeason}
           busy={setWatched.isPending}
           download={{ downloads, metaAddon: addonUrl }}
           onMark={mark}

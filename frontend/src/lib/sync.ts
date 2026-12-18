@@ -18,8 +18,14 @@ export const pulledEvent = "sync:pulled";
 // collections (#35). So does the plugin repository list (#57).
 export const surfaceQueryKeys: Partial<Record<Surface, readonly (readonly string[])[]>> = {
   library: [["library"]],
-  progress: [["progress"], ["continue-watching"], ["last-watched"]],
-  watched: [["watched"], ["last-watched"]],
+  progress: [
+    ["progress"],
+    ["continue-watching"],
+    ["finished-progress"],
+    ["continue-dismissed"],
+    ["last-watched"],
+  ],
+  watched: [["watched"], ["continue-dismissed"], ["last-watched"]],
   addons: [["addons"]],
   plugins: [["plugins"]],
   homeLayout: [["home-layout"]],

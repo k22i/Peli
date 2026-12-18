@@ -192,15 +192,25 @@ export function titleState(
 }
 
 // What Play does on a title page: resume the film or episode in progress
-// (the latest, for a series); otherwise for a series the episode after the
-// furthest one watched, or the first. Specials are played only when picked.
-export type PlayChoice = { target: PlayTarget; resume: boolean; label: string };
+// (the latest, for a series — including Specials if one is mid-play);
+// otherwise for a series the episode after the most recently watched one
+// (handling rewatches the same way Continue Watching does), falling back to
+// the episode after the furthest one watched, or the first.
+// `caughtUp` is true when every aired main episode is watched and Play wraps
+// back to S1 · E1 (so the Episodes list can still open on the latest season).
+export type PlayChoice = {
+  target: PlayTarget;
+  resume: boolean;
+  label: string;
+  caughtUp?: boolean | undefined;
+};
 
 export function playChoice(
   meta: Meta,
   state: TitleState,
   progress: readonly Progress[],
   now = Date.now(),
+  marks?: readonly WatchedItem[],
 ): PlayChoice | undefined {
   const title = meta.name;
   if (!isSeriesType(meta.type)) {
@@ -218,24 +228,106 @@ export function playChoice(
     };
   }
 
-  const list = mainEpisodes(episodes(meta), now);
-  const latest = progress
+  const all = episodes(meta);
+  const list = mainEpisodes(all, now);
+  const inProgress = progress
     .filter((entry) => state.progress(asEpisode(entry)) !== undefined)
-    .toSorted((a, b) => b.lastWatched - a.lastWatched)[0];
-  const resuming =
-    latest && list.find((e) => e.season === latest.season && e.episode === latest.episode);
-  if (resuming && latest) {
-    return {
-      target: episodeTarget(meta, resuming, latest.position),
-      resume: true,
-      label: `Resume ${episodeCode(resuming)}`,
-    };
+    .toSorted((a, b) => b.lastWatched - a.lastWatched);
+  for (const entry of inProgress) {
+    const resuming = all.find((e) => e.season === entry.season && e.episode === entry.episode);
+    if (resuming) {
+      return {
+        target: episodeTarget(meta, resuming, entry.position),
+        resume: true,
+        label: `Resume ${episodeCode(resuming)}`,
+      };
+    }
   }
-  // After the last episode, from the start again.
-  const furthest = list.findLastIndex((episode) => state.watched(episode));
-  const next = list[furthest + 1] ?? list[0];
+
+  // Merge watched marks with finished (≥ 90 %) progress timestamps so rewatches
+  // advance from the episode just finished, matching Home's Continue Watching.
+  const watchedAtByEp = new Map<string, number>();
+  const recordTime = (
+    season: number | null | undefined,
+    episode: number | null | undefined,
+    at: number,
+  ) => {
+    if (season == null || episode == null) return;
+    const key = stateKey(season, episode);
+    const prev = watchedAtByEp.get(key);
+    if (prev === undefined || at > prev) watchedAtByEp.set(key, at);
+  };
+  for (const mark of marks ?? []) recordTime(mark.season, mark.episode, mark.watchedAt);
+  for (const entry of progress) {
+    if (finished(entry)) recordTime(entry.season, entry.episode, entry.lastWatched);
+  }
+
+  let anchorIndex = -1;
+  let anchorTime = -1;
+  if (watchedAtByEp.size > 0) {
+    for (let i = 0; i < list.length; i++) {
+      const ep = list[i]!;
+      const at = watchedAtByEp.get(episodeKey(ep));
+      // Break equal-timestamp ties (e.g. bulk season mark) by later episode.
+      if (at !== undefined && at >= anchorTime) {
+        anchorTime = at;
+        anchorIndex = i;
+      }
+    }
+  }
+
+  let next: Episode | undefined;
+  let caughtUp = false;
+  if (anchorIndex >= 0) {
+    const after = list[anchorIndex + 1];
+    if (after) {
+      const nextWatchedAt = watchedAtByEp.get(episodeKey(after));
+      if (nextWatchedAt === undefined || anchorTime > nextWatchedAt) {
+        next = after;
+      } else {
+        next = list.slice(anchorIndex + 1).find((ep) => !state.watched(ep));
+      }
+    }
+  }
+  if (!next) {
+    const furthest = list.findLastIndex((episode) => state.watched(episode));
+    next = list[furthest + 1];
+    if (!next && list[0]) {
+      next = list[0];
+      caughtUp = state.seriesWatched;
+    }
+  }
   if (!next) return undefined;
-  return { target: episodeTarget(meta, next), resume: false, label: `Play ${episodeCode(next)}` };
+  return {
+    target: episodeTarget(meta, next),
+    resume: false,
+    label: `Play ${episodeCode(next)}`,
+    ...(caughtUp ? { caughtUp: true } : {}),
+  };
+}
+
+// Which season the Title page's Episodes section opens on when no `?season=`
+// query param is set:
+// - While watching or rewatching: the season of the episode Play will open.
+// - When caught up on all aired episodes: the latest season (the season with
+//   the next unaired episode, else the last aired main episode) instead of
+//   snapping back to Season 1.
+export function defaultSeason(
+  list: readonly Episode[],
+  choice: PlayChoice | undefined,
+  now = Date.now(),
+): number | undefined {
+  if (choice && !choice.caughtUp) {
+    const season = list.find((episode) => episode.id === choice.target.videoId)?.season;
+    if (season !== undefined) return season;
+  }
+  if (choice?.caughtUp) {
+    const upcoming = list.find((episode) => episode.season > 0 && !isAired(episode, now));
+    if (upcoming) return upcoming.season;
+    const latestAired = mainEpisodes(list, now).at(-1);
+    if (latestAired) return latestAired.season;
+  }
+  return seasons(list)[0];
 }
 
 const asEpisode = (entry: Progress): Episode | undefined =>

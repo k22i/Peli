@@ -24,14 +24,7 @@ import { Hero, HeroSkeleton, ImdbScore, heroActions } from "@/components/media/h
 import { prefersReducedMotion } from "@/components/media/roving";
 import { Row, RowGroup, RowSkeleton, rowLinkClassName } from "@/components/media/row";
 import { Button } from "@/components/ui/button";
-import {
-  addonsFor,
-  catalogQuery,
-  metaQuery,
-  type LoadedAddon,
-  type Meta,
-  type MetaPreview,
-} from "@/lib/addon-protocol";
+import { catalogQuery, type LoadedAddon, type Meta, type MetaPreview } from "@/lib/addon-protocol";
 import { libraryMenuTitle, menuTitle } from "@/lib/title-actions";
 import { useLeaveOutAnime } from "@/lib/anime";
 import {
@@ -62,7 +55,7 @@ import { episodeLabel, libraryPreview, libraryQuery, watchedFraction } from "@/l
 import { usePlay, type PlayTarget } from "@/lib/playback";
 import { currentProfileQuery } from "@/lib/profile";
 import { useConnection } from "@/lib/sync";
-import { useOpenTitle, type TitlePreview } from "@/lib/title";
+import { cachedTitleMeta, titleMetaQuery, useOpenTitle, type TitlePreview } from "@/lib/title";
 import { cn } from "@/lib/utils";
 import type { LibraryItem, Profile } from "@bindings/store";
 import { Connection } from "@bindings/syncer";
@@ -238,18 +231,19 @@ type WatchingContext = {
 };
 
 // A Continue Watching entry's name and art: the library's copy if it's
-// saved, otherwise the already-loaded up-next meta or the first addon that
-// has its meta (kept across restarts, so it's there from cache next launch).
+// saved, otherwise the already-loaded up-next meta or the matching meta addons
+// in order (kept across restarts, so it's there from cache next launch).
 function useWatchingDetails(
   entry: ContinueWatchingEntry,
   { addons, library, metaById }: WatchingContext,
 ) {
+  const client = useQueryClient();
   const saved = library.find((item) => item.contentId === entry.contentId);
   const knownMeta = metaById.get(entry.contentId);
-  const [addon] = addonsFor(addons, "meta", entry.contentType, entry.contentId);
   const fetched = useQuery({
-    ...metaQuery(addon?.url ?? "", entry.contentType, entry.contentId),
-    enabled: !saved && !knownMeta && addon !== undefined,
+    ...titleMetaQuery(addons, entry.contentType, entry.contentId),
+    enabled: !saved && !knownMeta && addons.length > 0,
+    ...cachedTitleMeta(client, addons, entry.contentType, entry.contentId),
   }).data?.meta;
   const meta = knownMeta ?? fetched;
   return {

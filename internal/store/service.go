@@ -143,6 +143,12 @@ func (s *Service) ContinueWatching(profileID uint64) ([]Progress, error) {
 	return s.store.ContinueWatching(profileID)
 }
 
+// FinishedProgress returns a profile's finished (≥ 90 %) progress entries,
+// most recently watched first.
+func (s *Service) FinishedProgress(profileID uint64) ([]Progress, error) {
+	return s.store.FinishedProgress(profileID)
+}
+
 // TitleProgress returns a profile's progress in a film or a series' episodes.
 func (s *Service) TitleProgress(profileID uint64, contentID string) ([]Progress, error) {
 	return s.store.TitleProgress(profileID, contentID)

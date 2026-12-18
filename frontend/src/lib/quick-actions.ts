@@ -1,4 +1,4 @@
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Events } from "@wailsio/runtime";
 import { useEffect, useEffectEvent, useRef } from "react";
@@ -6,7 +6,7 @@ import { useEffect, useEffectEvent, useRef } from "react";
 import type { LibraryItem, Progress } from "@bindings/store";
 import { Service as QuickActions } from "@bindings/quickactions";
 import type { Action, Item } from "@bindings/quickactions";
-import { addonsFor, metaQuery, type LoadedAddon } from "@/lib/addon-protocol";
+import type { LoadedAddon } from "@/lib/addon-protocol";
 import {
   continueWatchingMeta,
   useContinueWatching,
@@ -16,7 +16,7 @@ import { useLoadedAddons } from "@/lib/home";
 import { episodeLabel, libraryQuery, timeLeft } from "@/lib/library";
 import { usePlay } from "@/lib/playback";
 import { isIOS } from "@/lib/platform";
-import { titleParams, titlePath } from "@/lib/title";
+import { cachedTitleMeta, titleMetaQuery, titleParams, titlePath } from "@/lib/title";
 
 // The Home Screen icon menu (#141): Search and Library are static items in
 // Info.plist; Continue watching is sent from here, because only the frontend
@@ -65,6 +65,7 @@ type Details = { library: readonly LibraryItem[]; addons: readonly LoadedAddon[]
 // Keeps the icon menu's Continue watching items up to date for a profile in
 // use. Mounted on iOS only.
 export function useQuickActionSync(profileId: number, locked: boolean) {
+  const client = useQueryClient();
   const library = useQuery(libraryQuery(profileId)).data;
   const { addons, loading } = useLoadedAddons(profileId);
   const { entries: watching, metaById } = useContinueWatching(profileId, addons, loading);
@@ -74,10 +75,10 @@ export function useQuickActionSync(profileId: number, locked: boolean) {
     queries: entries.map((entry) => {
       const saved = details.library.some((item) => item.contentId === entry.contentId);
       const known = metaById.has(entry.contentId);
-      const [addon] = addonsFor(addons, "meta", entry.contentType, entry.contentId);
       return {
-        ...metaQuery(addon?.url ?? "", entry.contentType, entry.contentId),
-        enabled: !saved && !known && addon !== undefined,
+        ...titleMetaQuery(addons, entry.contentType, entry.contentId),
+        enabled: !saved && !known && !loading && addons.length > 0,
+        ...cachedTitleMeta(client, addons, entry.contentType, entry.contentId),
       };
     }),
   });

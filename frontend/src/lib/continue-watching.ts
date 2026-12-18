@@ -40,6 +40,14 @@ export const continueDismissedQuery = (profileId: number) =>
     queryFn: async () => (await Store.ContinueDismissed?.(profileId)) ?? {},
   });
 
+// Finished (≥ 90 %) progress entries from the local store, most recent first.
+// Keeps rewatch recency accurate without mutating synced watched marks.
+export const finishedProgressQuery = (profileId: number) =>
+  queryOptions({
+    queryKey: ["finished-progress", profileId],
+    queryFn: async () => (await Store.FinishedProgress?.(profileId)) ?? [],
+  });
+
 export type WatchedSeriesCandidate = {
   contentId: string;
   contentType: string;
@@ -54,25 +62,43 @@ const byWatchedOrder = (a: WatchedItem, b: WatchedItem) =>
 
 // Selects watched series that may have an "up-next" episode to show:
 // - Skips movies and title-only marks without episode history.
+// - Merges finished (≥ 90 %) progress timestamps so rewatches advance smoothly.
 // - Skips series that already have a newer or equal in-progress entry.
 // - Skips series the user explicitly dismissed after their latest watch.
 export function watchedSeriesCandidates(
   watched: readonly WatchedItem[],
   inProgress: readonly Progress[],
   dismissed: Readonly<Record<string, number | undefined>> = {},
+  finishedProgress: readonly Progress[] = [],
 ): WatchedSeriesCandidate[] {
   const progressById = new Map(inProgress.map((entry) => [entry.contentId, entry]));
-  const grouped = new Map<string, WatchedItem[]>();
-  for (const item of watched) {
-    if (!isSeriesType(item.contentType) || item.season == null || item.episode == null) continue;
-    const list = grouped.get(item.contentId);
-    if (list) list.push(item);
-    else grouped.set(item.contentId, [item]);
+  const grouped = new Map<string, Map<string, WatchedItem>>();
+  const addMark = (item: WatchedItem) => {
+    if (!isSeriesType(item.contentType) || item.season == null || item.episode == null) return;
+    let byEp = grouped.get(item.contentId);
+    if (!byEp) {
+      byEp = new Map();
+      grouped.set(item.contentId, byEp);
+    }
+    const key = epKey(item.season, item.episode);
+    const existing = byEp.get(key);
+    if (!existing || item.watchedAt > existing.watchedAt) byEp.set(key, item);
+  };
+  for (const item of watched) addMark(item);
+  for (const entry of finishedProgress) {
+    if (!isSeriesType(entry.contentType) || entry.season == null || entry.episode == null) continue;
+    addMark({
+      contentId: entry.contentId,
+      contentType: entry.contentType,
+      season: entry.season,
+      episode: entry.episode,
+      watchedAt: entry.lastWatched,
+    });
   }
 
   const candidates: WatchedSeriesCandidate[] = [];
-  for (const [contentId, marks] of grouped) {
-    const sorted = marks.toSorted(byWatchedOrder);
+  for (const [contentId, byEp] of grouped) {
+    const sorted = [...byEp.values()].toSorted(byWatchedOrder);
     const latestWatched = sorted[0];
     if (!latestWatched) continue;
 
@@ -228,12 +254,14 @@ export function useContinueWatching(
   const client = useQueryClient();
   const progress = useQuery(continueWatchingQuery(profileId));
   const watched = useQuery(allWatchedQuery(profileId));
+  const finished = useQuery(finishedProgressQuery(profileId));
   const dismissed = useQuery(continueDismissedQuery(profileId));
 
   const candidates = watchedSeriesCandidates(
     watched.data ?? [],
     progress.data ?? [],
     dismissed.data ?? {},
+    finished.data ?? [],
   );
 
   const details = useQueries({

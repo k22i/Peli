@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import type { LibraryItem } from "@bindings/store";
+import type { LibraryItem, Progress, WatchedItem } from "@bindings/store";
 import type { Meta, Video } from "@/lib/addon-protocol";
 import {
   airTime,
@@ -14,6 +14,7 @@ import {
   monthKey,
   monthLabel,
   recentDayLabel,
+  recentEpisodes,
   scheduleByDay,
   shiftMonth,
   weekdayNames,
@@ -315,5 +316,65 @@ describe("scheduleByDay", () => {
       "2026-11-20",
       "2026-11-30",
     ]);
+  });
+});
+
+const watchedMark = (contentId: string, season: number, episode: number): WatchedItem => ({
+  contentId,
+  contentType: "series",
+  season,
+  episode,
+  watchedAt: now - 1000,
+});
+
+describe("recentEpisodes", () => {
+  it("drops episodes already marked watched or finished in progress", () => {
+    const shows = [
+      show("Severance", [video(2, 1, at(10, 28)), video(2, 2, at(10, 29))]),
+      show("Andor", [video(1, 1, at(10, 29))]),
+    ];
+    const finished: Progress = {
+      key: "andor_s1e1",
+      contentId: "andor",
+      contentType: "series",
+      videoId: "1:1",
+      season: 1,
+      episode: 1,
+      position: 950,
+      duration: 1000,
+      lastWatched: now - 500,
+    };
+    const entries = recentEpisodes(shows, now, {
+      watched: [watchedMark("severance", 2, 2)],
+      finished: [finished],
+    });
+    // Severance S2E2 is watched, so S2E1 (also within 7 days) surfaces; Andor is hidden.
+    expect(names(entries)).toEqual(["Severance 2.1"]);
+  });
+
+  it("filters watched episodes out of a same-day binge drop and hides once all are watched", () => {
+    const drop = [
+      show("Drop", [video(1, 1, at(10, 29)), video(1, 2, at(10, 29)), video(1, 3, at(10, 29))]),
+    ];
+    const remaining = recentEpisodes(drop, now, {
+      watched: [watchedMark("drop", 1, 1), watchedMark("drop", 1, 2)],
+    });
+    expect(remaining.map(entryCode)).toEqual(["S1 · E3"]);
+
+    const allDone = recentEpisodes(drop, now, {
+      watched: [watchedMark("drop", 1, 1), watchedMark("drop", 1, 2), watchedMark("drop", 1, 3)],
+    });
+    expect(allDone).toEqual([]);
+  });
+
+  it("respects dismissals unless a newer unwatched episode aired after the dismissal", () => {
+    const shows = [
+      show("Dismissed", [video(1, 1, at(10, 28))]),
+      show("Returned", [video(1, 1, at(10, 26)), video(1, 2, at(10, 29))]),
+    ];
+    const entries = recentEpisodes(shows, now, {
+      dismissed: { dismissed: at(10, 29), returned: at(10, 27) },
+    });
+    expect(names(entries)).toEqual(["Returned 1.2"]);
   });
 });

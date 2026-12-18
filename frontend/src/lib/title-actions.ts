@@ -66,6 +66,7 @@ const stateKeys = [
   "watched",
   "progress",
   "continue-watching",
+  "finished-progress",
   "continue-dismissed",
   "last-watched",
 ] as const;

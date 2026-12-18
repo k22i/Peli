@@ -105,6 +105,7 @@ func (s *Store) SetWatched(id uint64, items []WatchedItem, watched bool) error {
 	}
 	return s.update(id, func(p *bolt.Bucket) error {
 		marks := p.Bucket(bucketWatched)
+		cleared := map[string]bool{}
 		for _, item := range items {
 			key := watchedKey(item.ContentID, item.Season, item.Episode)
 			pushKey := watchedPushKey(item.ContentID, item.Season, item.Episode)
@@ -124,6 +125,12 @@ func (s *Store) SetWatched(id uint64, items []WatchedItem, watched bool) error {
 			progress := ProgressKey(item.ContentID, item.Season, item.Episode)
 			if err := remove(p, bucketProgress, SurfaceProgress, []byte(progress), progress); err != nil {
 				return err
+			}
+			if !cleared[item.ContentID] {
+				cleared[item.ContentID] = true
+				if err := clearDismissed(p, item.ContentID); err != nil {
+					return err
+				}
 			}
 		}
 		return nil

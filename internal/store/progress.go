@@ -65,6 +65,25 @@ func (s *Store) ContinueWatching(id uint64) ([]Progress, error) {
 	return entries, nil
 }
 
+// FinishedProgress returns profile id's finished (≥ 90 %) progress entries,
+// most recently watched first. Used by Up Next and New episodes to track
+// rewatch recency without mutating synced watched marks.
+func (s *Store) FinishedProgress(id uint64) ([]Progress, error) {
+	entries := []Progress{}
+	err := s.view(id, func(p *bolt.Bucket) error {
+		return each(p.Bucket(bucketProgress), func(entry Progress) {
+			if entry.finished() {
+				entries = append(entries, entry)
+			}
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.SliceStable(entries, func(i, j int) bool { return entries[i].LastWatched > entries[j].LastWatched })
+	return entries, nil
+}
+
 // TitleProgress returns profile id's progress in a film, or in every episode
 // of a series, in key order.
 func (s *Store) TitleProgress(id uint64, contentID string) ([]Progress, error) {

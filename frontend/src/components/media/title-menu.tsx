@@ -234,16 +234,19 @@ function ProfileItems({
   const meta: Meta = loaded ?? { id: title.id, type: title.type, name: title.name };
   const series = isSeriesType(meta.type);
   const state = titleState(meta, marks, progress);
-  const choice = playChoice(meta, state, progress);
+  const choice = playChoice(meta, state, progress, undefined, marks);
   const saved = library?.some(
     (item) => item.contentId === meta.id && item.contentType === meta.type,
   );
   const watched = series ? state.seriesWatched : state.watched();
   const markable = !series || mainEpisodes(episodesOf(meta)).length > 0;
   const inProgress = progress.filter(started);
+  const finishedProgress = progress.filter(
+    (entry) => entry.duration > 0 && entry.position >= entry.duration * 0.9,
+  );
   const upNext =
     loaded && series
-      ? watchedSeriesCandidates(marks, inProgress, dismissed)
+      ? watchedSeriesCandidates(marks, inProgress, dismissed, finishedProgress)
           .map((candidate) => upNextEntry(candidate, loaded))
           .find(Boolean)
       : undefined;

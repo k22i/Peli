@@ -45,6 +45,56 @@ func TestSetWatched(t *testing.T) {
 	equal(t, must[[]WatchedItem](t)(s.TitleWatched(id, "tt9")), []WatchedItem{})
 }
 
+func TestSetWatchedClearsDismissal(t *testing.T) {
+	s, _ := openTemp(t)
+	profile := must[Profile](t)(s.CreateProfile(Profile{Name: "Test"}))
+	id := profile.ID
+
+	_, err := s.ClearContinueWatching(id, "tt9")
+	check(t, err)
+	if dismissed := must[map[string]int64](t)(s.ContinueDismissed(id)); dismissed["tt9"] == 0 {
+		t.Fatalf("expected tt9 to be dismissed, got %+v", dismissed)
+	}
+
+	// Marking an episode via SetWatched clears the dismissal.
+	check(t, s.SetWatched(id, []WatchedItem{{ContentID: "tt9", ContentType: "series", Season: ptr(1), Episode: ptr(1), WatchedAt: 100}}, true))
+	if dismissed := must[map[string]int64](t)(s.ContinueDismissed(id)); len(dismissed) != 0 {
+		t.Fatalf("expected dismissal cleared on mark, got %+v", dismissed)
+	}
+
+	// Unmarking an episode on a dismissed show also clears the dismissal.
+	_, err = s.ClearContinueWatching(id, "tt9")
+	check(t, err)
+	check(t, s.SetWatched(id, []WatchedItem{{ContentID: "tt9", Season: ptr(1), Episode: ptr(1)}}, false))
+	if dismissed := must[map[string]int64](t)(s.ContinueDismissed(id)); len(dismissed) != 0 {
+		t.Fatalf("expected dismissal cleared on unmark, got %+v", dismissed)
+	}
+}
+
+func TestFinishedProgress(t *testing.T) {
+	s, _ := openTemp(t)
+	profile := must[Profile](t)(s.CreateProfile(Profile{Name: "Test"}))
+	id := profile.ID
+
+	must[Progress](t)(s.SaveProgress(id, Progress{
+		ContentID: "tt1", ContentType: "series", Season: ptr(1), Episode: ptr(1),
+		Position: 500, Duration: 1000, LastWatched: 100,
+	}))
+	must[Progress](t)(s.SaveProgress(id, Progress{
+		ContentID: "tt1", ContentType: "series", Season: ptr(1), Episode: ptr(2),
+		Position: 900, Duration: 1000, LastWatched: 200,
+	}))
+	must[Progress](t)(s.SaveProgress(id, Progress{
+		ContentID: "tt2", ContentType: "series", Season: ptr(2), Episode: ptr(1),
+		Position: 950, Duration: 1000, LastWatched: 500,
+	}))
+
+	got := must[[]Progress](t)(s.FinishedProgress(id))
+	equal(t, len(got), 2)
+	equal(t, got[0].Key, "tt2_s2e1")
+	equal(t, got[1].Key, "tt1_s1e2")
+}
+
 func ackAll(t *testing.T, s *Store, id uint64) {
 	t.Helper()
 	for _, p := range must[[]Push](t)(s.Pending(id)) {

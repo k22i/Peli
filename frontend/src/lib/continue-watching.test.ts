@@ -150,6 +150,30 @@ describe("upNextEntry", () => {
     const entry = upNextEntry(candidate!, showMeta, now);
     expect(entry?.videoId).toBe("tt1:1:2");
   });
+
+  it("advances rewatches when finished progress is newer than the original watched mark", () => {
+    // Watched all aired episodes months ago; just rewatched S1 E1 to 95 % in the player.
+    const watched = [
+      mark("tt1", 1, 1, now - 30 * day),
+      mark("tt1", 1, 2, now - 29 * day),
+      mark("tt1", 2, 1, now - 28 * day),
+    ];
+    const finished = [
+      prog("tt1", now - 1000, {
+        season: 1,
+        episode: 1,
+        videoId: "tt1:1:1",
+        position: 2_300_000,
+        duration: 2_400_000,
+      }),
+    ];
+    const [candidate] = watchedSeriesCandidates(watched, [], {}, finished);
+    const entry = upNextEntry(candidate!, showMeta, now);
+    expect(entry?.videoId).toBe("tt1:1:2");
+    expect(entry?.season).toBe(1);
+    expect(entry?.episode).toBe(2);
+    expect(continueWatchingMeta(entry!)).toBe("Next episode");
+  });
 });
 
 describe("mergeContinueWatching", () => {

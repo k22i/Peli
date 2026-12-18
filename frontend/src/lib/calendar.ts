@@ -1,4 +1,4 @@
-import type { LibraryItem } from "@bindings/store";
+import type { LibraryItem, Progress, WatchedItem } from "@bindings/store";
 import type { Meta } from "@/lib/addon-protocol";
 import { episodeCode, episodes, type Episode } from "@/lib/title";
 
@@ -137,18 +137,54 @@ export function scheduleByDay(
 // How far back Home's New episodes row looks, in days.
 export const newEpisodeDays = 7;
 
-// Each show's latest episode that has aired in the last week, newest first:
-// Home's New episodes row. Specials are left out, as in `calendar`. Several
-// episodes of a show released together show as the latest one with the rest
-// in `episodes`, so a binge drop is one card.
-export function recentEpisodes(shows: readonly CalendarShow[], now = Date.now()): CalendarEntry[] {
+export type RecentEpisodesOptions = {
+  // Episode marks already watched (excluded so finished episodes don't reappear).
+  watched?: readonly WatchedItem[] | undefined;
+  // Finished (≥ 90 %) progress entries, in case a watch hasn't synced a mark yet.
+  finished?: readonly Progress[] | undefined;
+  // Locally dismissed shows (contentId → timestamp ms): suppressed unless a
+  // newer unwatched episode aired strictly after the dismissal.
+  dismissed?: Readonly<Record<string, number | undefined>> | undefined;
+};
+
+// Each show's latest unwatched episode that has aired in the last week, newest
+// first: Home's New episodes row. Specials are left out, as in `calendar`.
+// Several episodes of a show released together show as the latest one with the
+// rest in `episodes`, so a binge drop is one card (dropping watched ones as the
+// user works through them).
+export function recentEpisodes(
+  shows: readonly CalendarShow[],
+  now = Date.now(),
+  options: RecentEpisodesOptions = {},
+): CalendarEntry[] {
   const from = now - newEpisodeDays * msPerDay;
+  const watchedByShow = new Map<string, Set<string>>();
+  const recordWatched = (contentId: string, season?: number | null, episode?: number | null) => {
+    if (season == null || episode == null) return;
+    let set = watchedByShow.get(contentId);
+    if (!set) {
+      set = new Set();
+      watchedByShow.set(contentId, set);
+    }
+    set.add(`${season}:${episode}`);
+  };
+  for (const mark of options.watched ?? []) {
+    recordWatched(mark.contentId, mark.season, mark.episode);
+  }
+  for (const entry of options.finished ?? []) {
+    recordWatched(entry.contentId, entry.season, entry.episode);
+  }
+
   const out: CalendarEntry[] = [];
   for (const show of shows) {
+    const watched = watchedByShow.get(show.item.contentId);
+    const dismissedAt = options.dismissed?.[show.item.contentId] ?? 0;
     let latest: CalendarEntry | undefined;
     for (const episode of episodes(show.meta)) {
       const airs = episode.released === undefined ? Number.NaN : Date.parse(episode.released);
       if (episode.season === 0 || Number.isNaN(airs) || airs > now || airs <= from) continue;
+      if (watched?.has(`${episode.season}:${episode.episode}`)) continue;
+      if (dismissedAt > 0 && airs <= dismissedAt) continue;
       if (!latest || airs > latest.airs) latest = { ...show, episode, episodes: [episode], airs };
       else if (airs === latest.airs) latest.episodes.push(episode);
     }

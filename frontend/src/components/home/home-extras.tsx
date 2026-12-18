@@ -13,6 +13,7 @@ import {
   recentEpisodes,
   type CalendarShow,
 } from "@/lib/calendar";
+import { continueDismissedQuery, finishedProgressQuery } from "@/lib/continue-watching";
 import { useLoadedAddons } from "@/lib/home";
 import { libraryPreview, libraryQuery } from "@/lib/library";
 import { allWatchedQuery, surprise, watchedIds } from "@/lib/surprise";
@@ -34,6 +35,9 @@ export function NewEpisodes({
   const client = useQueryClient();
   const open = useOpenTitle();
   const library = useQuery(libraryQuery(profile.id));
+  const watched = useQuery(allWatchedQuery(profile.id));
+  const finished = useQuery(finishedProgressQuery(profile.id));
+  const dismissed = useQuery(continueDismissedQuery(profile.id));
   const { addons, loading } = useLoadedAddons(profile.id);
   const shows = calendarShows(library.data ?? []).filter(
     (item) => !excludeIds?.has(item.contentId),
@@ -49,7 +53,11 @@ export function NewEpisodes({
     const meta = details[index]?.data?.meta;
     return meta ? [{ item, meta }] : [];
   });
-  const entries = recentEpisodes(loaded);
+  const entries = recentEpisodes(loaded, undefined, {
+    watched: watched.data,
+    finished: finished.data,
+    dismissed: dismissed.data,
+  });
   if (entries.length === 0) return null;
   return (
     <Row
