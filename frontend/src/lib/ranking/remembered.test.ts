@@ -125,6 +125,20 @@ describe("the remembered source", () => {
     expect(top(remembered, answer)).toBe("Some.Show.S01E02.2160p.WEB-DL.DDP5.1.H265-FLUX.mkv");
   });
 
+  it("never promotes a P2P torrent over a cached debrid stream", () => {
+    const remembered = { source: comet, resolution: "1080p", group: "NTb" } as const;
+    const p2p: Stream = {
+      name: "Peerflix\n1080p",
+      description: "Some.Show.S01E02.1080p.WEB-DL.DDP5.1.H264-NTb.mkv\n👤 0 💾 2.1 GB",
+      infoHash: "9cf3225d39f3a46c34cc149101dd8560c574a21b",
+    };
+    const answer = [
+      { source: torrentio, streams: [best4k] },
+      { source: comet, streams: [p2p] },
+    ];
+    expect(top(remembered, answer)).toBe("Some.Show.S01E02.2160p.WEB-DL.DDP5.1.H265-FLUX.mkv");
+  });
+
   it("counts the addon of any copy of the file", () => {
     const engine = new StreamEngine(episode);
     engine.add(torrentio, [ntb]);

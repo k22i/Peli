@@ -35,7 +35,6 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { feature } from "@/lib/features";
-import { isIOS } from "@/lib/platform";
 import { useCompactShell } from "@/lib/shell-mode";
 import { toastManager } from "@/components/ui/toast";
 import type { ContentType } from "@/lib/addon-protocol";
@@ -52,7 +51,7 @@ import {
 } from "@/lib/playback";
 import { currentProfileQuery } from "@/lib/profile";
 import { profileSettingsQuery } from "@/lib/settings";
-import { runtimeMinutes, type Candidate } from "@/lib/ranking";
+import { collapsedTiers, runtimeMinutes, type Candidate, type RankedView } from "@/lib/ranking";
 import { loadOptions, Player } from "@/lib/player";
 import {
   Party,
@@ -485,9 +484,10 @@ function Picker({
       });
       void navigate({
         to: "/player",
-        // iOS, or an autoplay (the user never saw the list): the player
-        // takes the picker's place, so Back and close land on the title.
-        replace: isIOS() || report !== undefined,
+        // The player takes the picker's place so Back/EOF lands on the title
+        // or Home rather than resurrecting a stale stream picker (mid-playback
+        // switches use the in-player StreamSwitcher).
+        replace: true,
         state: (state) => ({ ...state, player }),
       });
       return "played";
@@ -608,9 +608,10 @@ function Picker({
       rememberSource(client, profile.id, type, target.id, candidate, attempt);
       void navigate({
         to: "/player",
-        // iOS, or an autoplay (the user never saw the list): the player
-        // takes the picker's place, so Back and close land on the title.
-        replace: isIOS() || report !== undefined,
+        // The player takes the picker's place so Back/EOF lands on the title
+        // or Home rather than resurrecting a stale stream picker (mid-playback
+        // switches use the in-player StreamSwitcher).
+        replace: true,
         state: (state) => ({
           ...state,
           player: playerState({
@@ -672,7 +673,7 @@ function Picker({
       out.close();
       void navigate({
         to: "/player",
-        replace: isIOS(),
+        replace: true,
         state: (state) => ({
           ...state,
           player: playerState({
@@ -693,14 +694,13 @@ function Picker({
     <PartySources party={forParty} onPlayShared={(shared) => void playShared(shared)} />
   );
 
-  // Autoplay (profile setting): once every source has answered, the top
-  // pick plays by itself, once per visit, and the list is never shown on
-  // the way: a status screen is, with "Choose myself" for the list. Not
-  // when the address asks for the list.
+  // Autoplay (profile setting): uses the unfiltered `ranked` view so stale
+  // session filters from an earlier title never silently break autoplay, and
+  // tries up to 3 top candidates before falling back to the list.
   const autoplay = useAutoplay({
     enabled: settings?.autoplayTopPick === true && !chooseAtOpen,
     answered,
-    top: view.top,
+    candidates: autoplayQueue(ranked),
     names,
     play: pick,
     cancelOpening: () => opening.current?.cancel(),
@@ -731,6 +731,7 @@ function Picker({
             ? findingText(sources, loading, ranked.total)
             : autoplay.screen.detail
         }
+        playNow={autoplay.screen.kind === "finding" && ranked.top ? autoplay.playNow : undefined}
         chooseMyself={autoplay.chooseMyself}
       />
     );
@@ -932,11 +933,13 @@ function AutoplayPick({
   header,
   status,
   detail,
+  playNow,
   chooseMyself,
 }: {
   header: ReactNode;
   status: AutoplayScreen;
   detail: string | undefined;
+  playNow?: (() => void) | undefined;
   chooseMyself: () => void;
 }) {
   const heading = status.kind === "finding" ? "Finding the best stream…" : status.title;
@@ -951,21 +954,33 @@ function AutoplayPick({
           </span>
         </output>
       </div>
-      <Button
-        size="lg"
-        variant="ghost"
-        className={cn(pillButton, glassButton, "w-full pointer-coarse:min-h-11")}
-        onClick={chooseMyself}
-      >
-        {status.kind === "finding" ? (
-          <>
-            <ListIcon />
-            Choose myself
-          </>
-        ) : (
-          "Cancel"
+      <div className="flex w-full flex-col gap-2">
+        {playNow && (
+          <Button
+            size="lg"
+            variant="sun"
+            className={cn(pillButton, "w-full pointer-coarse:min-h-11")}
+            onClick={playNow}
+          >
+            Play best so far
+          </Button>
         )}
-      </Button>
+        <Button
+          size="lg"
+          variant="ghost"
+          className={cn(pillButton, glassButton, "w-full pointer-coarse:min-h-11")}
+          onClick={chooseMyself}
+        >
+          {status.kind === "finding" ? (
+            <>
+              <ListIcon />
+              Choose myself
+            </>
+          ) : (
+            "Cancel"
+          )}
+        </Button>
+      </div>
     </PickScreen>
   );
 }
@@ -1128,7 +1143,13 @@ const typing = (target: EventTarget | null) =>
 // pick (with a torrent's peers as they come).
 type AutoplayScreen =
   | { kind: "finding" }
-  | { kind: "opening"; candidate: Candidate; title: string; detail?: string };
+  | {
+      kind: "opening";
+      candidate: Candidate;
+      queue: readonly Candidate[];
+      title: string;
+      detail?: string;
+    };
 
 const nothingToPlay: PickNotice = {
   title: "Nothing to play by itself",
@@ -1139,78 +1160,128 @@ const nothingToPlay: PickNotice = {
 // the user chose, cancelled, or there was nothing to play (`notice` says).
 type AutoplayStatus = AutoplayScreen | { kind: "list"; notice?: PickNotice };
 
-// Autoplay (profile setting): once every source has answered, the top
-// pick plays by itself, once per visit, and the list stays hidden until it
-// either opens (the player takes over) or doesn't (the list, with a
-// notice). The address gets `choose` as it starts (replace), so Back from
-// the player shows the list instead of autoplaying again.
+// Up to `max` autoplay candidates: the top pick first, then the next best
+// cached/linked non-collapsed streams in case #1 fails to resolve.
+function autoplayQueue(ranked: RankedView, max = 3): Candidate[] {
+  if (!ranked.top) return [];
+  const out: Candidate[] = [ranked.top];
+  for (const group of ranked.groups) {
+    if (collapsedTiers.has(group.tier)) continue;
+    for (const item of group.items) {
+      if (out.length >= max) return out;
+      if (item.key === ranked.top.key) continue;
+      if (item.parsed.cached === true || item.stream.url) out.push(item);
+    }
+  }
+  return out;
+}
+
+function autoplayTitle(
+  candidate: Candidate,
+  index: number,
+  names: ReadonlyMap<string, string>,
+): string {
+  const quality = resolutionLabel(candidate.parsed) ?? "the top pick";
+  const source = names.get(candidate.source) ?? "an addon";
+  return index === 0 ? `Opening ${quality} from ${source}…` : `Trying ${quality} from ${source}…`;
+}
+
+// Autoplay (profile setting): once every source has answered (or the user
+// taps "Play best so far"), tries up to 3 top candidates before showing the
+// list with a notice.
 function useAutoplay({
   enabled,
   answered,
-  top,
+  candidates,
   names,
   play,
   cancelOpening,
 }: {
   enabled: boolean;
   answered: boolean;
-  top: Candidate | null;
+  candidates: readonly Candidate[];
   names: ReadonlyMap<string, string>;
   play: (candidate: Candidate, report: OpeningReport) => Promise<PickOutcome>;
   // Stops the pick that's opening, if any.
   cancelOpening: () => void;
 }) {
   const navigate = useNavigate();
-  // The latest of each, as `usePlayKey` keeps its own: the effect fires
-  // once, so it must play what pick is now, not what it was then.
-  const latest = useRef({ play, navigate });
+  const latest = useRef({ play, navigate, names });
   useLayoutEffect(() => {
-    latest.current = { play, navigate };
+    latest.current = { play, navigate, names };
   });
   const [status, setStatus] = useState<AutoplayStatus>({ kind: "finding" });
-  // Every source has answered and the ranking has caught up: the top pick
-  // opens, or with none there's nothing to play. Set while rendering, so
-  // the screen never gives way to the list for a frame on the way.
+  const top = candidates[0] ?? null;
   if (enabled && answered && status.kind === "finding") {
     if (top) {
-      const quality = resolutionLabel(top.parsed) ?? "the top pick";
       setStatus({
         kind: "opening",
         candidate: top,
-        title: `Opening ${quality} from ${names.get(top.source) ?? "an addon"}…`,
+        queue: candidates,
+        title: autoplayTitle(top, 0, names),
       });
     } else {
       setStatus({ kind: "list", notice: nothingToPlay });
     }
   }
-  // The pick to open, once.
-  const opening = status.kind === "opening" ? status.candidate : null;
-  const started = useRef<Candidate>(null);
+  const openingQueue = status.kind === "opening" ? status.queue : null;
+  const started = useRef(false);
   useEffect(() => {
-    if (!opening || started.current) return;
-    started.current = opening;
-    const { play: start, navigate: go } = latest.current;
+    if (!openingQueue || started.current) return;
+    started.current = true;
+    const { play: start, navigate: go, names: sourceNames } = latest.current;
     // The list stays reachable, and doesn't autoplay again on the way back.
     void go({
       to: ".",
       search: (previous: StreamsSearch): StreamsSearch => ({ ...previous, choose: true }),
       replace: true,
     });
-    void start(opening, {
-      status: (detail) =>
-        setStatus((current) => (current.kind === "opening" ? { ...current, detail } : current)),
-      failed: (notice) => setStatus({ kind: "list", notice }),
-      close: () => {},
-    }).then((outcome) => {
-      if (outcome === "cancelled")
-        setStatus((current) => (current.kind === "list" ? current : { kind: "list" }));
+    void (async () => {
+      let lastNotice: PickNotice | undefined;
+      for (const [index, candidate] of openingQueue.entries()) {
+        if (index > 0) {
+          setStatus({
+            kind: "opening",
+            candidate,
+            queue: openingQueue,
+            title: autoplayTitle(candidate, index, sourceNames),
+          });
+        }
+        let failedNotice: PickNotice | undefined;
+        // oxlint-disable-next-line no-await-in-loop
+        const outcome = await start(candidate, {
+          status: (detail) =>
+            setStatus((current) => (current.kind === "opening" ? { ...current, detail } : current)),
+          failed: (notice) => {
+            failedNotice = notice;
+          },
+          close: () => {},
+        });
+        if (outcome === "played") return;
+        if (outcome === "cancelled") {
+          setStatus((current) => (current.kind === "list" ? current : { kind: "list" }));
+          return;
+        }
+        lastNotice = failedNotice;
+      }
+      setStatus({ kind: "list", ...(lastNotice ? { notice: lastNotice } : {}) });
+    })();
+  }, [openingQueue]);
+  const playNow = () => {
+    if (!top || status.kind !== "finding") return;
+    setStatus({
+      kind: "opening",
+      candidate: top,
+      queue: candidates,
+      title: autoplayTitle(top, 0, names),
     });
-  }, [opening]);
+  };
   return {
     // What to show in place of the list, or null for the list.
     screen: enabled && status.kind !== "list" ? status : null,
     // Why the list is showing after all.
     notice: enabled && status.kind === "list" ? status.notice : undefined,
+    playNow,
     // "Choose myself" and Cancel: the user is choosing, so the profile
     // stands down, and what it was opening stops.
     chooseMyself: () => {

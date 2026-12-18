@@ -81,7 +81,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { toastManager } from "@/components/ui/toast";
 import { loopArgs, loopOf, nextLoop, sameLoop, type Loop } from "@/lib/ab-loop";
-import { streamsQuery } from "@/lib/addon-protocol";
+import { streamsQuery, type ContentType } from "@/lib/addon-protocol";
 import { chapterAt, chapterName, nextChapter, previousChapter } from "@/lib/chapters";
 import { haptic } from "@/lib/haptics";
 import { rememberSource } from "@/lib/chosen-source";
@@ -3662,7 +3662,37 @@ function PlayerFile({
               <Button
                 variant="media"
                 size="lg"
-                onClick={watching && feature("streamSwitcher") ? openSwitcher : leave}
+                onClick={
+                  watching
+                    ? feature("streamSwitcher")
+                      ? openSwitcher
+                      : () => {
+                          void navigate({
+                            to: streamsPath,
+                            params: {
+                              type: watching.contentType,
+                              id: watching.contentId,
+                            },
+                            search: streamsSearch({
+                              video: watching.videoId,
+                              choose: true,
+                            }),
+                            state: (current) => ({
+                              ...current,
+                              play: {
+                                type: watching.contentType,
+                                id: watching.contentId,
+                                title: playing?.title ?? watching.name ?? watching.title ?? "",
+                                videoId: watching.videoId,
+                                season: watching.season ?? undefined,
+                                episode: watching.episode ?? undefined,
+                              },
+                            }),
+                            replace: true,
+                          });
+                        }
+                    : leave
+                }
                 disabled={retrying}
               >
                 Choose another stream

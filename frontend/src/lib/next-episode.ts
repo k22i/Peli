@@ -122,48 +122,86 @@ export function usePreparedNext(
     !mapPending &&
     sources.every((source) => source.status !== "pending");
 
-  // The top pick once the ranking settles, null for none.
-  const [top, setTop] = useState<Candidate | null>();
+  // Up to 3 ranked candidates once the ranking settles: if #1 fails to
+  // resolve (e.g. uncached/expired), try the next linked candidate before
+  // dropping the viewer out of fullscreen into the picker.
+  const [candidates, setCandidates] = useState<readonly Candidate[]>();
   useEffect(() => {
-    if (!answered || top !== undefined) return undefined;
-    const timer = setTimeout(() => setTop(view.top), settleAfter);
+    if (!answered || candidates !== undefined) return undefined;
+    const timer = setTimeout(() => {
+      if (!view.top) {
+        setCandidates([]);
+        return;
+      }
+      const list: Candidate[] = [view.top];
+      for (const group of view.groups) {
+        if (group.tier === "Low quality" || group.tier === "Likely fake") continue;
+        for (const item of group.items) {
+          if (list.length >= 3) break;
+          if (item.key === view.top.key) continue;
+          if (item.parsed.cached === true || item.stream.url) list.push(item);
+        }
+        if (list.length >= 3) break;
+      }
+      setCandidates(list);
+    }, settleAfter);
     return () => clearTimeout(timer);
-  }, [answered, view, top]);
+  }, [answered, view, candidates]);
 
-  // Only copies with a link resolve in advance.
-  const linked = top ? attempts(top).some(({ stream }) => stream.url) : false;
-  const torrents = top ? attempts(top).some(({ stream }) => !stream.url && stream.infoHash) : false;
-  const [outcome, setOutcome] = useState<{ resolved?: Resolved; failed?: boolean }>();
+  const [outcome, setOutcome] = useState<{
+    candidate?: Candidate;
+    resolved?: Resolved;
+    failed?: boolean;
+  }>();
   useEffect(() => {
-    if (!top || !linked) return undefined;
+    if (!candidates || candidates.length === 0) return undefined;
     const controller = new AbortController();
-    resolvePick(top, {
-      refresh: async (source) =>
-        (await client.fetchQuery({ ...streamsQuery(source, meta.type, next.id), staleTime: 0 }))
-          .streams,
-      // Copies without a link wait, as the pick would.
-      openTorrent: () => Promise.reject(new Error("later")),
-      signal: controller.signal,
-    }).then(
-      (resolved) => setOutcome({ resolved }),
-      () => {
-        if (controller.signal.aborted) return;
-        // A torrent copy may still play; it opens then.
-        setOutcome(torrents ? {} : { failed: true });
-      },
-    );
+    void (async () => {
+      for (const candidate of candidates) {
+        const hasLink = attempts(candidate).some(({ stream }) => stream.url);
+        const hasTorrent = attempts(candidate).some(({ stream }) => !stream.url && stream.infoHash);
+        if (!hasLink) {
+          setOutcome({ candidate });
+          return;
+        }
+        try {
+          // oxlint-disable-next-line no-await-in-loop
+          const resolved = await resolvePick(candidate, {
+            refresh: async (source) =>
+              (
+                await client.fetchQuery({
+                  ...streamsQuery(source, meta.type, next.id),
+                  staleTime: 0,
+                })
+              ).streams,
+            // Copies without a link wait, as the pick would.
+            openTorrent: () => Promise.reject(new Error("later")),
+            signal: controller.signal,
+          });
+          setOutcome({ candidate, resolved });
+          return;
+        } catch {
+          if (controller.signal.aborted) return;
+          if (hasTorrent) {
+            setOutcome({ candidate });
+            return;
+          }
+        }
+      }
+      if (!controller.signal.aborted) setOutcome({ failed: true });
+    })();
     return () => controller.abort();
-  }, [top, linked, torrents, client, meta.type, next.id]);
+  }, [candidates, client, meta.type, next.id]);
 
   if (local.data) return { status: "downloaded", playable: local.data };
   if (local.isPending) return { status: "finding" };
   if (!asking) return { status: "none" };
-  if (top === null || outcome?.failed) return { status: "none" };
-  if (!top || (linked && !outcome)) return { status: "finding" };
+  if (candidates?.length === 0 || outcome?.failed) return { status: "none" };
+  if (!candidates || !outcome?.candidate) return { status: "finding" };
   return {
     status: "ready",
-    candidate: top,
-    ...(outcome?.resolved && { resolved: outcome.resolved }),
+    candidate: outcome.candidate,
+    ...(outcome.resolved && { resolved: outcome.resolved }),
     names: new Map(addons.map((addon) => [addon.url, addon.manifest.name])),
   };
 }

@@ -46,7 +46,14 @@ export function rememberedPick(
   for (const c of sorted) {
     if (collapsedTiers.has(c.tier)) continue;
     if (c.parsed.resolution && resolutionOrder.indexOf(c.parsed.resolution) > cap) continue;
+    // Never downgrade from a cached debrid stream to an uncached or P2P stream.
+    if (best?.parsed.cached === true && c.parsed.cached !== true) continue;
     if (c.parsed.cached === false && best?.parsed.cached !== false) continue;
+    // Never promote a suspicious stream or a dead P2P swarm over a clean pick.
+    if (c.verdict.bucket === "suspicious" && best?.verdict.bucket === "ok") continue;
+    if (c.parsed.cached === null && c.parsed.seeders === 0 && (best?.parsed.seeders ?? 0) > 0) {
+      continue;
+    }
     const match = rememberedMatch(remembered, c);
     if (match > level) {
       pick = c;
