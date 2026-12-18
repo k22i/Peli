@@ -1,7 +1,6 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useNavigate, type HistoryState } from "@tanstack/react-router";
 
-import { Connection } from "@bindings/syncer";
 import type { Track, Watching } from "@bindings/playback";
 import type { ProfileSettings } from "@bindings/store";
 import { toastManager } from "@/components/ui/toast";
@@ -13,7 +12,7 @@ import { currentProfileQuery } from "@/lib/profile";
 import { deviceSettingsQuery, profileSettingsQuery } from "@/lib/settings";
 import { streamsPath, streamsSearch, type StreamsSearch } from "@/lib/streams-path";
 import type { SubtitleTarget } from "@/lib/subtitles";
-import { connectionQuery } from "@/lib/sync";
+import { connectionQuery, isOffline } from "@/lib/sync";
 import {
   isSeriesType,
   playerHeading,
@@ -211,7 +210,7 @@ export function usePlay() {
         .catch(() => null);
       if (!playable) {
         const connection = await client.ensureQueryData(connectionQuery).catch(() => undefined);
-        if (connection === Connection.Offline) toastManager.add({ title: offlineMessage });
+        if (isOffline(connection)) toastManager.add({ title: offlineMessage });
         else openPicker();
         return;
       }

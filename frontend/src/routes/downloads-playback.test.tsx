@@ -596,4 +596,70 @@ describe("the next episode with a download", () => {
     expect(mocks.load).not.toHaveBeenCalled();
     expect(mocks.resolve).not.toHaveBeenCalled();
   });
+
+  it("shows a pinned Downloaded card in the picker and honors clicking an online stream", async () => {
+    downloaded({ tt0111161: playableOf() });
+    const streamAddon: Addon = {
+      url: "https://torrentio.strem.fun/manifest.json",
+      name: "Torrentio",
+      enabled: true,
+    };
+    mocks.addons.mockResolvedValue([cinemeta, streamAddon]);
+    const onlineSource: Source = {
+      url: "https://cdn.example/4k.mkv",
+      origin: "https://torrentio.strem.fun/resolve/4k.mkv",
+      headers: {},
+      userAgent: "",
+      contentType: "video/x-matroska",
+      size: 10_000_000_000,
+    };
+    mocks.resolve.mockResolvedValue(onlineSource);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url === cinemeta.url) return Response.json(cinemetaManifest);
+        if (url === "https://v3-cinemeta.strem.io/meta/movie/tt0111161.json")
+          return Response.json(cinemetaMovie);
+        if (url === streamAddon.url) {
+          return Response.json({
+            id: "torrentio",
+            name: "Torrentio",
+            version: "1.0.0",
+            types: ["movie"],
+            idPrefixes: ["tt"],
+            resources: ["stream"],
+            catalogs: [],
+          });
+        }
+        if (url === "https://torrentio.strem.fun/stream/movie/tt0111161.json") {
+          return Response.json({
+            streams: [
+              {
+                name: "[TB+] Torrentio\n4K",
+                title: "The.Shawshank.Redemption.1994.2160p.REMUX.mkv\n👤 50 💾 40 GB",
+                url: "https://torrentio.strem.fun/resolve/4k.mkv",
+              },
+            ],
+          });
+        }
+        return new Response("", { status: 503 });
+      }),
+    );
+
+    const user = userEvent.setup();
+    const { router } = await renderApp("/streams/movie/tt0111161?video=tt0111161&choose=true");
+
+    // Pinned Downloaded banner is visible above the online streams.
+    expect(await screen.findByText("Downloaded on this device")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Play downloaded" })).toBeInTheDocument();
+
+    // Clicking the online 4K stream resolves and plays the online stream, not the local download.
+    const list = await screen.findByRole("list", { name: "Streams" });
+    const streamRow = await within(list).findByRole("button", { name: /Top pick/i });
+    await user.click(streamRow);
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/player"));
+    expect(mocks.resolve).toHaveBeenCalledTimes(1);
+    expect(mocks.load).toHaveBeenCalledWith(onlineSource, expect.anything());
+  });
 });

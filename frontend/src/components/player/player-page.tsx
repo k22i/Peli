@@ -109,8 +109,20 @@ import {
   useWatchWithParty,
   type SharedStream,
 } from "@/lib/party";
-import { playableQuery, type Playable } from "@/lib/downloads";
-import { isDownloadSource, loadDownloaded, streamsPath, streamsSearch } from "@/lib/playback";
+import {
+  downloadsQuery,
+  playableQuery,
+  statusOf,
+  type Download,
+  type Playable,
+} from "@/lib/downloads";
+import {
+  isDownloadSource,
+  loadDownloaded,
+  offlineMessage,
+  streamsPath,
+  streamsSearch,
+} from "@/lib/playback";
 import {
   liftNow,
   liftStep,
@@ -649,13 +661,24 @@ function PlayerFile({
   const afterThis =
     meta && series ? nextEpisode(meta, series.videoId, undefined, series) : undefined;
   // Offline, only a downloaded next episode is offered: with none there is
-  // no card or countdown, and the file just ends.
+  // no card or countdown, and the file just ends. If cached addon metadata
+  // expired offline, synthesize the next episode from Downloads.List so
+  // downloaded seasons still auto-advance.
   const offline = useConnection() === Connection.Offline;
+  const offlineDownloads = useQuery({
+    ...downloadsQuery(profileId),
+    enabled: offline && series !== undefined && !meta && profileKnown(profileId),
+  }).data;
+  const fallbackNext =
+    !meta && series && offlineDownloads
+      ? nextDownloadedEpisode(offlineDownloads, series)
+      : undefined;
+  const candidateNext = afterThis ?? fallbackNext;
   const afterThisSaved = useQuery({
-    ...playableQuery(profileId, afterThis?.id ?? ""),
-    enabled: offline && afterThis !== undefined && profileKnown(profileId),
+    ...playableQuery(profileId, candidateNext?.id ?? ""),
+    enabled: offline && candidateNext !== undefined && profileKnown(profileId),
   });
-  const next = offline && !afterThisSaved.data ? undefined : afterThis;
+  const next = offline && !afterThisSaved.data ? undefined : candidateNext;
   const [cancelled, setCancelled] = useState(false);
   // A downloaded file's skip times are saved with it: IntroDB isn't asked.
   const onlineSegments = useOnlineSegments(
@@ -879,29 +902,75 @@ function PlayerFile({
       replace: true,
     });
   };
-  // Another episode, from the Episodes sheet: through the stream picker,
-  // in place of this screen, as the next one goes when nothing was ready.
+  // Another episode, from the Episodes sheet: play its downloaded copy directly
+  // in-session when present (works offline too), else open the stream picker.
   const chooseEpisode = (episode: Episode) => {
     if (!meta) return;
     setEpisodesOpen(false);
     const picked = episodeTarget(meta, episode);
-    void navigate({
-      to: streamsPath,
-      params: { type: picked.type, id: picked.id },
-      search: streamsSearch({ video: picked.videoId }),
-      state: (current) => ({ ...current, play: picked }),
-      replace: true,
-    });
+    const openPicker = () => {
+      if (offline) {
+        toastManager.add({ title: offlineMessage });
+        return;
+      }
+      void navigate({
+        to: streamsPath,
+        params: { type: picked.type, id: picked.id },
+        search: streamsSearch({ video: picked.videoId }),
+        state: (current) => ({ ...current, play: picked }),
+        replace: true,
+      });
+    };
+    if (!profileKnown(profileId)) return openPicker();
+    void queryClient
+      .fetchQuery(playableQuery(profileId, picked.videoId ?? picked.id))
+      .catch(() => null)
+      .then(async (playable) => {
+        if (!playable) return openPicker();
+        switching.current = true;
+        try {
+          const player = await loadDownloaded({
+            client: queryClient,
+            profileId,
+            target: picked,
+            playable,
+            meta,
+            settings,
+            tracks,
+          });
+          if (playing?.source && isTorrentSource(playing.source)) {
+            Torrents.Release().catch(() => {});
+          }
+          await navigate({
+            to: "/player",
+            replace: true,
+            state: (current) => ({ ...current, player }),
+          });
+        } catch {
+          switching.current = false;
+          openPicker();
+        }
+      });
   };
   // Plays the next episode in this session: its progress kept as its own,
   // from where it was left, in the languages playing now.
   const playNext = async (prepared: PreparedNext) => {
-    if (!meta || !next || (prepared.status !== "ready" && prepared.status !== "downloaded"))
+    if (!next || (prepared.status !== "ready" && prepared.status !== "downloaded"))
       return chooseNext(prepared.status === "none");
+    if (prepared.status === "ready" && !meta) return chooseNext(false);
     const controller = new AbortController();
     switchAbort.current = controller;
     switching.current = true;
-    const nextTarget = episodeTarget(meta, next);
+    const nextTarget = meta
+      ? episodeTarget(meta, next)
+      : {
+          type: series?.contentType ?? "series",
+          id: series?.contentId ?? "",
+          title: series?.name ?? playing?.title ?? "",
+          videoId: next.id,
+          season: next.season,
+          episode: next.episode,
+        };
     try {
       if (prepared.status === "downloaded") {
         // A downloaded episode: its file, nothing resolved (ADR-0064).
@@ -924,6 +993,7 @@ function PlayerFile({
         });
         return;
       }
+      if (!meta) return;
       const { source: nextSource, attempt } =
         prepared.resolved ??
         (await resolvePick(prepared.candidate, {
@@ -3736,4 +3806,35 @@ function ControlButton({
       )}
     </Button>
   );
+}
+
+// Synthesizes the next episode of a series from finished local downloads when
+// cached addon metadata is unavailable offline.
+function nextDownloadedEpisode(
+  downloads: readonly Download[],
+  current: {
+    contentId: string;
+    season?: number | null | undefined;
+    episode?: number | null | undefined;
+  },
+): Episode | undefined {
+  if (current.season == null || current.episode == null) return undefined;
+  const curSeason = current.season;
+  const curEpisode = current.episode;
+  const match = downloads
+    .filter(
+      (entry) =>
+        entry.contentId === current.contentId &&
+        statusOf(entry) === "done" &&
+        entry.season > 0 &&
+        (entry.season > curSeason || (entry.season === curSeason && entry.episode > curEpisode)),
+    )
+    .toSorted((a, b) => a.season - b.season || a.episode - b.episode)[0];
+  if (!match) return undefined;
+  return {
+    id: match.videoId,
+    title: match.episodeName || `Episode ${match.episode}`,
+    season: match.season,
+    episode: match.episode,
+  };
 }

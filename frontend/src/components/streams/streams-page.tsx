@@ -40,7 +40,7 @@ import { useCompactShell } from "@/lib/shell-mode";
 import { toastManager } from "@/components/ui/toast";
 import type { ContentType } from "@/lib/addon-protocol";
 import { rememberSource } from "@/lib/chosen-source";
-import { playableQuery, type Playable } from "@/lib/downloads";
+import { formatBytes, playableQuery, type Playable } from "@/lib/downloads";
 import {
   loadDownloaded,
   playerState,
@@ -378,18 +378,47 @@ function Picker({
     answered,
     refresh,
   });
-  // The episodes either side: another one's picker, in place of this.
+  // The episodes either side: another one's picker, in place of this. When not
+  // explicitly choosing online streams, play a downloaded neighbour straight
+  // away so stepping through downloaded episodes works offline too.
   const near = neighbours(meta, video, knownEpisode);
   const goTo = (episode: Episode) => {
     if (!meta) return;
     const picked = neighbourTarget(meta, episode);
-    void navigate({
-      to: streamsPath,
-      params: { type: picked.type, id: picked.id },
-      search: streamsSearch({ video: picked.videoId }),
-      state: (current) => ({ ...current, play: picked }),
-      replace: true,
-    });
+    const openPicker = () =>
+      void navigate({
+        to: streamsPath,
+        params: { type: picked.type, id: picked.id },
+        search: streamsSearch({ video: picked.videoId, choose: chooseAtOpen }),
+        state: (current) => ({ ...current, play: picked }),
+        replace: true,
+      });
+    if (chooseAtOpen) {
+      openPicker();
+      return;
+    }
+    void client
+      .fetchQuery(playableQuery(profile.id, picked.videoId ?? picked.id))
+      .catch(() => null)
+      .then((playable) => {
+        if (!playable) return openPicker();
+        return loadDownloaded({
+          client,
+          profileId: profile.id,
+          target: picked,
+          playable,
+          meta,
+          settings,
+        })
+          .then((player) => {
+            void navigate({
+              to: "/player",
+              replace: true,
+              state: (state) => ({ ...state, player }),
+            });
+          })
+          .catch(openPicker);
+      });
   };
   const headerWith = (eyebrow?: string) => (
     <PageHeader
@@ -468,12 +497,16 @@ function Picker({
       return "failed";
     }
   };
-  // Plays a stream: the user's pick, or the autoplay's, which says how it's
-  // going on its own screen (`report`) rather than in a toast.
+  // Plays a stream: autoplay (`report` set) prefers a local download when one
+  // is ready, while an explicit click on an online stream row in the picker
+  // honors the user's choice instead of silently hijacking to the download.
   const pick = async (candidate: Candidate, report?: OpeningReport): Promise<PickOutcome> => {
     pin();
-    const playable = await client.fetchQuery(playableQuery(profile.id, video)).catch(() => null);
-    return playable ? playDownloaded(playable, report) : pickStream(candidate, report);
+    if (report !== undefined) {
+      const playable = await client.fetchQuery(playableQuery(profile.id, video)).catch(() => null);
+      if (playable) return playDownloaded(playable, report);
+    }
+    return pickStream(candidate, report);
   };
   const pickStream = async (candidate: Candidate, report?: OpeningReport): Promise<PickOutcome> => {
     opening.current?.cancel();
@@ -703,11 +736,19 @@ function Picker({
     );
   }
 
+  const downloadedBanner = downloaded.data && (
+    <DownloadedBanner
+      playable={downloaded.data}
+      onPlay={() => void playDownloaded(downloaded.data!)}
+    />
+  );
+
   if (sources.length === 0) {
     if (loading) {
       return (
         <>
           {header}
+          {downloadedBanner}
           {partyBanner}
           <Asking />
         </>
@@ -720,6 +761,7 @@ function Picker({
       return (
         <>
           {header}
+          {downloadedBanner}
           {partyBanner}
           <div className="pt-12">
             <Notice
@@ -734,6 +776,7 @@ function Picker({
     return (
       <>
         {header}
+        {downloadedBanner}
         {partyBanner}
         <div className="pt-12">
           <Notice
@@ -754,6 +797,7 @@ function Picker({
   return (
     <>
       {header}
+      {downloadedBanner}
       {partyBanner}
       <StreamsSummary
         sources={sources}
@@ -781,6 +825,34 @@ function Picker({
 
 // How long the filters stay put before the filtered top pick resolves ahead.
 const filtersSettle = 1200;
+
+// Pinned card shown at the top of the stream picker when a finished local copy
+// exists: plays immediately offline, while clicking any online stream row
+// below honors the user's explicit choice instead of hijacking to the file.
+function DownloadedBanner({ playable, onPlay }: { playable: Playable; onPlay: () => void }) {
+  const { download } = playable;
+  const size = formatBytes(download.total > 0 ? download.total : download.bytes);
+  const detail = [download.resolution, size].filter(Boolean).join(" · ");
+  return (
+    <section
+      aria-label="Downloaded copy"
+      className="mx-page flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl bg-foreground/6 px-5 py-4"
+    >
+      <div className="flex min-w-0 flex-1 items-start gap-3">
+        <Check aria-hidden className="mt-0.5 size-5 shrink-0 text-sun-ink" />
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <p className="text-body font-[590]">Downloaded on this device</p>
+          <p className="text-small text-muted-foreground tnum">
+            {detail ? `${detail} · Plays offline` : "Plays offline"}
+          </p>
+        </div>
+      </div>
+      <Button variant="sun" onClick={onPlay}>
+        Play downloaded
+      </Button>
+    </section>
+  );
+}
 
 // The watch party's card (ADR-0051): the party watches this, and Peli keeps
 // each member's own pick in step with everyone else's. When the host shares

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 import type * as Runtime from "@wailsio/runtime";
 
-import { useSyncEvents, useSyncProfile } from "@/lib/sync";
+import { useConnection, useSyncEvents, useSyncProfile } from "@/lib/sync";
 
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (event: { data: unknown }) => void>(),
@@ -26,7 +26,14 @@ vi.mock("@wailsio/runtime", async (importOriginal) => {
   };
 });
 
-vi.mock("@bindings/syncer", () => ({ Service: { Pull: mocks.pull } }));
+vi.mock("@bindings/syncer", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  Service: {
+    Pull: mocks.pull,
+    Connection: () => Promise.resolve("online"),
+    CheckConnection: () => Promise.resolve("online"),
+  },
+}));
 
 function wrapper(queryClient: QueryClient) {
   return ({ children }: { children: ReactNode }) => (
@@ -110,5 +117,27 @@ describe("useSyncProfile", () => {
     mocks.pull.mockRejectedValue(new Error("offline"));
     renderHook(() => useSyncProfile(1));
     await waitFor(() => expect(mocks.pull).toHaveBeenCalled());
+  });
+});
+
+describe("useConnection", () => {
+  it("immediately reports offline when the browser goes offline (including Guest profiles)", async () => {
+    const onLineSpy = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+    try {
+      const { result } = renderHook(() => useConnection(), {
+        wrapper: wrapper(new QueryClient()),
+      });
+      expect(result.current).toBe("online");
+
+      onLineSpy.mockReturnValue(false);
+      window.dispatchEvent(new Event("offline"));
+      await waitFor(() => expect(result.current).toBe("offline"));
+
+      onLineSpy.mockReturnValue(true);
+      window.dispatchEvent(new Event("online"));
+      await waitFor(() => expect(result.current).toBe("online"));
+    } finally {
+      onLineSpy.mockRestore();
+    }
   });
 });

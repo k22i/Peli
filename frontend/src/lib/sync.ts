@@ -1,6 +1,6 @@
 import { queryOptions, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Events } from "@wailsio/runtime";
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 import { Connection, Service as Sync } from "@bindings/syncer";
 import type { Surface } from "@bindings/store";
@@ -111,9 +111,30 @@ export function useConnectionEvents() {
   }, [queryClient]);
 }
 
-// The connection, online until Go has answered.
+const browserOnline = () => (typeof navigator === "undefined" ? true : navigator.onLine);
+
+function subscribeBrowserOnline(onStoreChange: () => void) {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("online", onStoreChange);
+  window.addEventListener("offline", onStoreChange);
+  return () => {
+    window.removeEventListener("online", onStoreChange);
+    window.removeEventListener("offline", onStoreChange);
+  };
+}
+
+// Whether the device or Nuvio sync reports offline. Combines browser/OS
+// reachability (so Guest profiles and Airplane Mode switch to offline
+// immediately) with Go's sync probe (which catches captive portals).
+export function isOffline(connection: Connection | undefined): boolean {
+  return !browserOnline() || connection === Connection.Offline;
+}
+
+// The connection, online until Go or the browser says otherwise.
 export function useConnection(): Connection {
-  return useQuery(connectionQuery).data ?? Connection.Online;
+  const online = useSyncExternalStore(subscribeBrowserOnline, browserOnline, () => true);
+  const sync = useQuery(connectionQuery).data ?? Connection.Online;
+  return online ? sync : Connection.Offline;
 }
 
 // Asks Go to check the connection now, for the indicator's "Try again".
