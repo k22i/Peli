@@ -3,9 +3,12 @@ package store
 import (
 	"fmt"
 	"sort"
+	"time"
 
 	bolt "go.etcd.io/bbolt"
 )
+
+var keyContinueDismissed = []byte("continue-dismissed")
 
 // Progress is how far a profile got in a film or episode. Fields follow
 // Nuvio's watch_progress; positions are ms, times ms since epoch.
@@ -90,6 +93,9 @@ func (s *Store) SaveProgress(id uint64, entry Progress) (Progress, error) {
 		if err := put(p.Bucket(bucketProgress), []byte(entry.Key), entry); err != nil {
 			return err
 		}
+		if err := clearDismissed(p, entry.ContentID); err != nil {
+			return err
+		}
 		return enqueue(p, SurfaceProgress, OpUpsert, entry.Key, entry)
 	})
 	if err != nil {
@@ -107,14 +113,9 @@ func (s *Store) RemoveProgress(id uint64, key string) error {
 
 // ClearContinueWatching takes a title out of profile id's Continue Watching
 // without marking it watched: it removes the title's unfinished progress, in
-// one transaction, and queues the deletes like any removal.
-//
-// Nuvio has no hidden flag to sync: its progress is rows, and its apps
-// "remove from Continue Watching" by deleting them. Deleting is also what
-// makes the title come back when it is played again, since playing saves
-// fresh progress. A flag would be local to this device, and would have to
-// be reset on play. Finished entries stay, as they are what "watched"
-// reads, and Continue Watching leaves them out anyway.
+// one transaction, queues the deletes like any removal, and records a local
+// dismissal timestamp so a series with watched episodes stays out of Continue
+// Watching until the user plays or marks an episode again.
 func (s *Store) ClearContinueWatching(id uint64, contentID string) (int, error) {
 	removed := 0
 	err := s.update(id, func(p *bolt.Bucket) error {
@@ -133,8 +134,63 @@ func (s *Store) ClearContinueWatching(id uint64, contentID string) (int, error) 
 				return err
 			}
 		}
+		if contentID != "" {
+			if err := setDismissed(p, contentID, time.Now().UnixMilli()); err != nil {
+				return err
+			}
+		}
 		removed = len(keys)
 		return nil
 	})
 	return removed, err
+}
+
+// ContinueDismissed returns the content IDs profile id explicitly removed from
+// Continue Watching, mapped to the dismissal time (ms since epoch). Stored
+// locally on this device; Nuvio has no dismissal surface to sync.
+func (s *Store) ContinueDismissed(id uint64) (map[string]int64, error) {
+	dismissed := map[string]int64{}
+	err := s.view(id, func(p *bolt.Bucket) error {
+		return decodeOnto(p.Get(keyContinueDismissed), &dismissed)
+	})
+	return dismissed, err
+}
+
+// UndismissContinueWatching forgets a dismissal recorded by
+// ClearContinueWatching, for the Undo toast action.
+func (s *Store) UndismissContinueWatching(id uint64, contentID string) error {
+	if contentID == "" {
+		return nil
+	}
+	return s.update(id, func(p *bolt.Bucket) error {
+		return clearDismissed(p, contentID)
+	})
+}
+
+func setDismissed(p *bolt.Bucket, contentID string, at int64) error {
+	dismissed := map[string]int64{}
+	if err := decodeOnto(p.Get(keyContinueDismissed), &dismissed); err != nil {
+		return err
+	}
+	dismissed[contentID] = at
+	return put(p, keyContinueDismissed, dismissed)
+}
+
+func clearDismissed(p *bolt.Bucket, contentID string) error {
+	raw := p.Get(keyContinueDismissed)
+	if len(raw) == 0 {
+		return nil
+	}
+	dismissed := map[string]int64{}
+	if err := decodeOnto(raw, &dismissed); err != nil {
+		return err
+	}
+	if _, ok := dismissed[contentID]; !ok {
+		return nil
+	}
+	delete(dismissed, contentID)
+	if len(dismissed) == 0 {
+		return p.Delete(keyContinueDismissed)
+	}
+	return put(p, keyContinueDismissed, dismissed)
 }

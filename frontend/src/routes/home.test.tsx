@@ -9,6 +9,7 @@ import type {
   LibraryItem,
   Profile,
   Progress,
+  WatchedItem,
 } from "@bindings/store";
 import type * as Runtime from "@wailsio/runtime";
 import { catalogQuery, manifestQuery } from "@/lib/addon-protocol";
@@ -23,6 +24,8 @@ const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (event: { data: unknown }) => void>(),
   library: vi.fn<() => Promise<LibraryItem[]>>(),
   continueWatching: vi.fn<() => Promise<Progress[]>>(),
+  watched: vi.fn<() => Promise<WatchedItem[]>>(() => Promise.resolve([])),
+  continueDismissed: vi.fn<() => Promise<Record<string, number>>>(() => Promise.resolve({})),
   homeLayout: vi.fn<() => Promise<HomeLayout | null>>(() => Promise.resolve(null)),
   collections: vi.fn<() => Promise<Collection[]>>(() => Promise.resolve([])),
   current: vi.fn<() => Promise<Profile>>(),
@@ -61,6 +64,8 @@ vi.mock("@bindings/store", () => ({
     CatalogVisible: mocks.catalogVisible,
     Library: mocks.library,
     ContinueWatching: mocks.continueWatching,
+    Watched: mocks.watched,
+    ContinueDismissed: mocks.continueDismissed,
     HomeLayout: mocks.homeLayout,
     Collections: mocks.collections,
   },
@@ -138,6 +143,8 @@ beforeEach(() => {
   mocks.visibleAddons.mockResolvedValue([cinemeta]);
   mocks.homeLayout.mockResolvedValue(null);
   mocks.collections.mockResolvedValue([]);
+  mocks.watched.mockResolvedValue([]);
+  mocks.continueDismissed.mockResolvedValue({});
 });
 
 describe("Home", () => {
@@ -162,6 +169,99 @@ describe("Home", () => {
     ).toEqual([expect.stringContaining("Dune"), expect.stringContaining("Severance")]);
     expect(await screen.findByRole("button", { name: /^Offline\./ })).toBeInTheDocument();
     expect(mocks.library).toHaveBeenCalledWith(1);
+  });
+
+  it("keeps a series in Continue watching with its next aired episode after finishing one", async () => {
+    const user = userEvent.setup();
+    serve({
+      "manifest.json": cinemetaManifest,
+      "meta/series/tt11280740.json": {
+        meta: {
+          id: "tt11280740",
+          type: "series",
+          name: "Severance",
+          videos: [
+            {
+              id: "tt11280740:1:1",
+              title: "Good News",
+              season: 1,
+              episode: 1,
+              released: "2022-02-18T00:00:00.000Z",
+            },
+            {
+              id: "tt11280740:1:2",
+              title: "Half Loop",
+              season: 1,
+              episode: 2,
+              released: "2022-02-18T00:00:00.000Z",
+            },
+          ],
+        },
+      },
+    });
+    mocks.library.mockResolvedValue([]);
+    mocks.continueWatching.mockResolvedValue([]);
+    mocks.watched.mockResolvedValue([
+      {
+        contentId: "tt11280740",
+        contentType: "series",
+        season: 1,
+        episode: 1,
+        watchedAt: Date.parse("2026-12-17T00:00:00Z"),
+      },
+    ]);
+    mocks.connection.mockResolvedValue("online");
+
+    const { router } = await renderApp("/");
+
+    const watching = await row("Continue watching");
+    const card = within(watching).getByRole("button", { name: /Severance/ });
+    expect(card).toHaveTextContent("S1 · E2");
+    expect(card).toHaveTextContent("Next episode");
+    expect(card).not.toHaveTextContent("% watched");
+
+    await user.click(card);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/streams/series/tt11280740"));
+    expect(router.state.location.search).toMatchObject({ video: "tt11280740:1:2" });
+    expect(router.state.location.search).not.toHaveProperty("at");
+  });
+
+  it("omits caught-up and dismissed series from Continue watching", async () => {
+    serve({
+      "manifest.json": cinemetaManifest,
+      "meta/series/tt11280740.json": {
+        meta: {
+          id: "tt11280740",
+          type: "series",
+          name: "Severance",
+          videos: [
+            {
+              id: "tt11280740:1:1",
+              title: "Good News",
+              season: 1,
+              episode: 1,
+              released: "2022-02-18T00:00:00.000Z",
+            },
+          ],
+        },
+      },
+    });
+    mocks.library.mockResolvedValue([dune]);
+    mocks.continueWatching.mockResolvedValue([]);
+    mocks.watched.mockResolvedValue([
+      {
+        contentId: "tt11280740",
+        contentType: "series",
+        season: 1,
+        episode: 1,
+        watchedAt: Date.parse("2026-12-17T00:00:00Z"),
+      },
+    ]);
+    mocks.connection.mockResolvedValue("online");
+
+    await renderApp("/");
+    await row("Your library");
+    expect(screen.queryByRole("region", { name: "Continue watching" })).toBeNull();
   });
 
   it("refreshes when a pull brings something in", async () => {

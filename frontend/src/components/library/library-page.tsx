@@ -26,8 +26,9 @@ import {
 } from "@/components/ui/responsive-menu";
 import { ResponsiveSelect } from "@/components/ui/responsive-select";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
+import { useContinueWatching } from "@/lib/continue-watching";
+import { useLoadedAddons } from "@/lib/home";
 import {
-  continueWatchingQuery,
   denseLibraryMeta,
   episodeLabels,
   lastWatchedQuery,
@@ -206,8 +207,9 @@ function Library({ profile }: { profile: Profile }) {
   // One read of the local store, like the library's. Until it's in, titles
   // keep the order they were added in.
   const lastWatched = useQuery(lastWatchedQuery(profile.id)).data;
-  // The episode each show in progress is on, for its card.
-  const progress = useQuery(continueWatchingQuery(profile.id)).data;
+  // The episode each show in progress (or up next) is on, for its card.
+  const { addons, loading: addonsLoading } = useLoadedAddons(profile.id);
+  const progress = useContinueWatching(profile.id, addons, addonsLoading).entries;
 
   // One component for both views, so the header stays mounted (and keeps
   // its scroll state) when the switch changes.

@@ -62,7 +62,13 @@ export const imdbUrl = (imdbId: string) => `https://www.imdb.com/title/${imdbId}
 
 // What a watched or progress edit makes stale: the title page's state, Continue
 // Watching and the library's "Recently watched" order.
-const stateKeys = ["watched", "progress", "continue-watching", "last-watched"] as const;
+const stateKeys = [
+  "watched",
+  "progress",
+  "continue-watching",
+  "continue-dismissed",
+  "last-watched",
+] as const;
 
 // The edits a title can take from a menu or its page, each going through the
 // store (so they queue for Nuvio, ADR-0015) and refreshing what shows them.
@@ -167,39 +173,53 @@ export function useTitleEdits(profileId: number) {
   });
 
   // Takes a title out of Continue Watching without marking it watched (Go
-  // removes its unfinished progress, which is how Nuvio does it, so it syncs
-  // and comes back when the title is played). The row drops it at once, and
-  // Undo saves the entries back.
+  // removes its unfinished progress and records a local dismissal so watched
+  // series stay hidden until played again). The row drops it at once, and
+  // Undo puts it back.
   const continueKey = ["continue-watching", profileId];
+  const dismissedKey = ["continue-dismissed", profileId];
   const restoreProgress = useMutation({
-    mutationFn: async (entries: Progress[]) => {
+    mutationFn: async ({ contentId, entries }: { contentId: string; entries: Progress[] }) => {
+      await Store.UndismissContinueWatching?.(profileId, contentId);
       for (const entry of entries) {
         // oxlint-disable-next-line no-await-in-loop
         await Store.SaveProgress(profileId, entry);
       }
     },
     onError: () => toastManager.add({ type: "error", title: "Couldn’t put that back" }),
-    onSettled: (_result, _error, entries) => refreshState(entries[0]?.contentId ?? ""),
+    onSettled: (_result, _error, { contentId }) => refreshState(contentId),
   });
   const removeFromContinueWatching = useMutation({
     mutationFn: (variables: { contentId: string; name: string; entries: Progress[] }) =>
       Store.ClearContinueWatching(profileId, variables.contentId),
     onMutate: async ({ contentId }) => {
-      await client.cancelQueries({ queryKey: continueKey });
+      await Promise.all([
+        client.cancelQueries({ queryKey: continueKey }),
+        client.cancelQueries({ queryKey: dismissedKey }),
+      ]);
       const before = client.getQueryData<Progress[]>(continueKey);
+      const beforeDismissed = client.getQueryData<Record<string, number>>(dismissedKey);
       client.setQueryData<Progress[]>(continueKey, (list) =>
         list?.filter((entry) => entry.contentId !== contentId),
       );
-      return { before };
+      client.setQueryData<Record<string, number>>(dismissedKey, (map) => ({
+        ...map,
+        [contentId]: Date.now(),
+      }));
+      return { before, beforeDismissed };
     },
-    onSuccess: (_result, { name, entries }) =>
+    onSuccess: (_result, { contentId, name, entries }) =>
       toastManager.add({
         type: "success",
         title: `Removed ${name} from Continue Watching`,
-        actionProps: { children: "Undo", onClick: () => restoreProgress.mutate(entries) },
+        actionProps: {
+          children: "Undo",
+          onClick: () => restoreProgress.mutate({ contentId, entries }),
+        },
       }),
     onError: (_error, _variables, context) => {
       client.setQueryData(continueKey, context?.before);
+      client.setQueryData(dismissedKey, context?.beforeDismissed);
       toastManager.add({ type: "error", title: "Couldn’t clear that" });
     },
     onSettled: (_result, _error, { contentId }) => refreshState(contentId),

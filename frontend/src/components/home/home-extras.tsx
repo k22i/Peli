@@ -24,12 +24,20 @@ import type { Profile } from "@bindings/store";
 // (Home, after Continue Watching). Details come from the title page's query,
 // so shows seen before paint from the cache; nothing shows until one has an
 // episode to offer, so a quiet week leaves no empty row.
-export function NewEpisodes({ profile }: { profile: Profile }) {
+export function NewEpisodes({
+  profile,
+  excludeIds,
+}: {
+  profile: Profile;
+  excludeIds?: ReadonlySet<string> | undefined;
+}) {
   const client = useQueryClient();
   const open = useOpenTitle();
   const library = useQuery(libraryQuery(profile.id));
   const { addons, loading } = useLoadedAddons(profile.id);
-  const shows = calendarShows(library.data ?? []);
+  const shows = calendarShows(library.data ?? []).filter(
+    (item) => !excludeIds?.has(item.contentId),
+  );
   const details = useQueries({
     queries: shows.map((item) => ({
       ...titleMetaQuery(addons, item.contentType, item.contentId),

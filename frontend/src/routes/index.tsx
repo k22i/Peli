@@ -29,6 +29,7 @@ import {
   catalogQuery,
   metaQuery,
   type LoadedAddon,
+  type Meta,
   type MetaPreview,
 } from "@/lib/addon-protocol";
 import { libraryMenuTitle, menuTitle } from "@/lib/title-actions";
@@ -52,19 +53,18 @@ import {
   type HomeRowOf,
 } from "@/lib/home";
 import {
-  continueWatchingQuery,
-  episodeLabel,
-  libraryPreview,
-  libraryQuery,
-  timeLeft,
-  watchedFraction,
-} from "@/lib/library";
+  continueWatchingActionLabel,
+  continueWatchingMeta,
+  useContinueWatching,
+  type ContinueWatchingEntry,
+} from "@/lib/continue-watching";
+import { episodeLabel, libraryPreview, libraryQuery, watchedFraction } from "@/lib/library";
 import { usePlay, type PlayTarget } from "@/lib/playback";
 import { currentProfileQuery } from "@/lib/profile";
 import { useConnection } from "@/lib/sync";
 import { useOpenTitle, type TitlePreview } from "@/lib/title";
 import { cn } from "@/lib/utils";
-import type { LibraryItem, Profile, Progress } from "@bindings/store";
+import type { LibraryItem, Profile } from "@bindings/store";
 import { Connection } from "@bindings/syncer";
 
 export const Route = createFileRoute("/")({
@@ -100,10 +100,10 @@ function HomeRows({ profile }: { profile: Profile }) {
   const open = useOpenTitle();
   const device = useArtworkDevice();
   const library = useQuery(libraryQuery(profileId));
-  const watching = useQuery(continueWatchingQuery(profileId));
   const layout = useQuery(homeLayoutQuery(profileId));
   const collections = useQuery(collectionsQuery(profileId));
   const { visible, addons, shown, loading: addonsLoading } = useBrowsableAddons(profileId);
+  const watching = useContinueWatching(profileId, addons, addonsLoading);
   const leaveOutAnime = useLeaveOutAnime(profileId);
   const posterAddon = useAnimePosterAddon(profileId);
   // Downloads (#85, part 9): what this device holds, played from the file.
@@ -117,12 +117,12 @@ function HomeRows({ profile }: { profile: Profile }) {
   const rows = homeRows(layout.data, collections.data ?? [], addons, shown);
 
   const noAddons = visible.data?.length === 0 && <NoAddons profile={profile} />;
-  if (!library.data || !watching.data) {
+  if (!library.data || !watching.ready) {
     return library.isError || watching.isError ? noAddons || null : <HomeSkeleton />;
   }
   if (
     library.data.length === 0 &&
-    watching.data.length === 0 &&
+    watching.entries.length === 0 &&
     rows.length === 0 &&
     finished.length === 0 &&
     !addonsLoading
@@ -138,7 +138,13 @@ function HomeRows({ profile }: { profile: Profile }) {
 
   const featured = rows.find((row): row is CatalogRow => row.kind === "catalog");
   const hideUnreleased = layout.data?.hideUnreleased ?? false;
-  const context = { addons, library: library.data, watching: watching.data };
+  const context: WatchingContext = {
+    addons,
+    library: library.data,
+    watching: watching.entries,
+    metaById: watching.metaById,
+  };
+  const watchingIds = new Set(watching.entries.map((entry) => entry.contentId));
   const surprise = <SurpriseButton profileId={profileId} source={featured?.source} />;
   return (
     <div className="flex flex-col pb-12">
@@ -153,8 +159,8 @@ function HomeRows({ profile }: { profile: Profile }) {
       ) : addonsLoading ? (
         <HeroSkeleton size="feature" />
       ) : (
-        watching.data[0] && (
-          <WatchingHero entry={watching.data[0]} surprise={surprise} {...context} />
+        watching.entries[0] && (
+          <WatchingHero entry={watching.entries[0]} surprise={surprise} {...context} />
         )
       )}
       {/* RowGroup renders no element, so its rows are this wrapper's children:
@@ -163,16 +169,16 @@ function HomeRows({ profile }: { profile: Profile }) {
         {noAddons}
         {downloadedFirst && <DownloadedRow downloads={finished} />}
         <RowGroup>
-          {watching.data.length > 0 && (
+          {watching.entries.length > 0 && (
             <Row
               title="Continue watching"
               card="landscape"
-              items={watching.data}
+              items={watching.entries}
               getKey={(entry) => entry.key}
               renderItem={(entry) => <WatchingCard entry={entry} {...context} />}
             />
           )}
-          <NewEpisodes profile={profile} />
+          <NewEpisodes profile={profile} excludeIds={watchingIds} />
           {!downloadedFirst && finished.length > 0 && <DownloadedRow downloads={finished} />}
           {rows.map((row) =>
             row.kind === "catalog" ? (
@@ -227,19 +233,25 @@ function HomeRows({ profile }: { profile: Profile }) {
 type WatchingContext = {
   addons: readonly LoadedAddon[];
   library: readonly LibraryItem[];
-  watching: readonly Progress[];
+  watching: readonly ContinueWatchingEntry[];
+  metaById: ReadonlyMap<string, Meta>;
 };
 
 // A Continue Watching entry's name and art: the library's copy if it's
-// saved, otherwise the first addon that has its meta (kept across restarts,
-// so it's there from cache next launch).
-function useWatchingDetails(entry: Progress, { addons, library }: WatchingContext) {
+// saved, otherwise the already-loaded up-next meta or the first addon that
+// has its meta (kept across restarts, so it's there from cache next launch).
+function useWatchingDetails(
+  entry: ContinueWatchingEntry,
+  { addons, library, metaById }: WatchingContext,
+) {
   const saved = library.find((item) => item.contentId === entry.contentId);
+  const knownMeta = metaById.get(entry.contentId);
   const [addon] = addonsFor(addons, "meta", entry.contentType, entry.contentId);
-  const meta = useQuery({
+  const fetched = useQuery({
     ...metaQuery(addon?.url ?? "", entry.contentType, entry.contentId),
-    enabled: !saved && addon !== undefined,
+    enabled: !saved && !knownMeta && addon !== undefined,
   }).data?.meta;
+  const meta = knownMeta ?? fetched;
   return {
     title: saved?.name || meta?.name || entry.contentId,
     art: saved?.background || meta?.background || saved?.poster || meta?.poster,
@@ -247,26 +259,27 @@ function useWatchingDetails(entry: Progress, { addons, library }: WatchingContex
   };
 }
 
-const resumeTarget = (entry: Progress, title: string): PlayTarget => ({
+const resumeTarget = (entry: ContinueWatchingEntry, title: string): PlayTarget => ({
   type: entry.contentType,
   id: entry.contentId,
   title,
   videoId: entry.videoId,
-  resumeAt: entry.position,
+  ...(entry.kind === "resume" ? { resumeAt: entry.position } : {}),
 });
 
-// Resumes where the entry was left: launch, this, then a stream (#40).
-function WatchingCard({ entry, ...context }: { entry: Progress } & WatchingContext) {
+// Resumes where the entry was left, or starts the next episode for a series
+// between episodes: launch, this, then a stream (#40).
+function WatchingCard({ entry, ...context }: { entry: ContinueWatchingEntry } & WatchingContext) {
   const play = usePlay();
   const { title, art } = useWatchingDetails(entry, context);
   return (
     <LandscapeCard
       title={title}
       pill={episodeLabel(entry)}
-      meta={timeLeft(entry)}
+      meta={continueWatchingMeta(entry)}
       src={art}
       menu={{ id: entry.contentId, type: entry.contentType, name: title, poster: art }}
-      progress={watchedFraction(entry)}
+      progress={entry.kind === "resume" ? watchedFraction(entry) : undefined}
       onClick={() => play(resumeTarget(entry, title))}
     />
   );
@@ -465,7 +478,8 @@ function CatalogHero({
   const actions = (
     <>
       <PlayButton
-        resume={entry !== undefined}
+        resume={entry?.kind === "resume"}
+        label={entry ? continueWatchingActionLabel(entry) : "Play"}
         onClick={() =>
           play(
             entry
@@ -655,7 +669,7 @@ function WatchingHero({
   entry,
   surprise,
   ...context
-}: { entry: Progress; surprise: ReactNode } & WatchingContext) {
+}: { entry: ContinueWatchingEntry; surprise: ReactNode } & WatchingContext) {
   const play = usePlay();
   const { title, art, synopsis } = useWatchingDetails(entry, context);
   if (!art) return null;
@@ -670,7 +684,11 @@ function WatchingHero({
       backdrop={art}
       actions={
         <>
-          <PlayButton resume onClick={() => play(resumeTarget(entry, title))} />
+          <PlayButton
+            resume={entry.kind === "resume"}
+            label={continueWatchingActionLabel(entry)}
+            onClick={() => play(resumeTarget(entry, title))}
+          />
           <DetailsButton
             title={{ id: entry.contentId, type: entry.contentType, name: title, background: art }}
           />
@@ -692,11 +710,19 @@ function DetailsButton({ title }: { title: TitlePreview }) {
   );
 }
 
-function PlayButton({ resume, onClick }: { resume: boolean; onClick: () => void }) {
+function PlayButton({
+  resume,
+  label,
+  onClick,
+}: {
+  resume: boolean;
+  label?: string;
+  onClick: () => void;
+}) {
   return (
     <Button size="xl" variant="light" className="min-w-36 ios-compact:min-w-0" onClick={onClick}>
       {resume ? <RotateCcw /> : <Play className="fill-current" />}
-      {resume ? "Resume" : "Play"}
+      {label ?? (resume ? "Resume" : "Play")}
     </Button>
   );
 }

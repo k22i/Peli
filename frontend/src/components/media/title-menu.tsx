@@ -39,6 +39,11 @@ import {
   type DownloadState,
   type TitleDownloads,
 } from "@/lib/download-pick";
+import {
+  continueDismissedQuery,
+  upNextEntry,
+  watchedSeriesCandidates,
+} from "@/lib/continue-watching";
 import { useLoadedAddons } from "@/lib/home";
 import { libraryQuery } from "@/lib/library";
 import { streamsPath, streamsSearch, usePlay } from "@/lib/playback";
@@ -220,6 +225,7 @@ function ProfileItems({
   });
   const marks = useQuery(titleWatchedQuery(profile.id, title.id)).data ?? [];
   const progress = useQuery(titleProgressQuery(profile.id, title.id)).data ?? [];
+  const dismissed = useQuery(continueDismissedQuery(profile.id)).data ?? {};
   const library = useQuery(libraryQuery(profile.id)).data;
 
   const loaded = details.data?.meta;
@@ -235,6 +241,13 @@ function ProfileItems({
   const watched = series ? state.seriesWatched : state.watched();
   const markable = !series || mainEpisodes(episodesOf(meta)).length > 0;
   const inProgress = progress.filter(started);
+  const upNext =
+    loaded && series
+      ? watchedSeriesCandidates(marks, inProgress, dismissed)
+          .map((candidate) => upNextEntry(candidate, loaded))
+          .find(Boolean)
+      : undefined;
+  const inContinueWatching = inProgress.length > 0 || upNext !== undefined;
   const imdb = imdbIdOf(title, loaded);
   // Downloading (#85): a film itself, or a series' next-up episode. The
   // details name the download and say which addon served them.
@@ -333,7 +346,7 @@ function ProfileItems({
           {watched ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
           {watched ? "Mark unwatched" : "Mark watched"}
         </ResponsiveMenuItem>
-        {inProgress.length > 0 && (
+        {inContinueWatching && (
           <ResponsiveMenuItem
             onClick={() =>
               edits.removeFromContinueWatching.mutate({

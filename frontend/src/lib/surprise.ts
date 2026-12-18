@@ -13,7 +13,7 @@ import type { MetaPreview } from "@/lib/addon-protocol";
 export const allWatchedQuery = (profileId: number) =>
   queryOptions({
     queryKey: ["watched", profileId, "all"],
-    queryFn: async () => (await Store.Watched(profileId)) ?? [],
+    queryFn: async () => (await Store.Watched?.(profileId)) ?? [],
   });
 
 // A title counts as watched once anything of it is marked: the title itself, or

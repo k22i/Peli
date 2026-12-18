@@ -226,8 +226,33 @@ func TestClearContinueWatching(t *testing.T) {
 
 	// Nothing to clear is not an error, and playing it again brings it back.
 	equal(t, must[int](t)(s.ClearContinueWatching(p.ID, "tt1")), 0)
+	dismissed := must[map[string]int64](t)(s.ContinueDismissed(p.ID))
+	if dismissed["tt1"] <= 0 {
+		t.Fatalf("expected tt1 dismissal timestamp, got %+v", dismissed)
+	}
 	save(Progress{ContentID: "tt1", ContentType: "series", Season: ptr(1), Episode: ptr(2), Position: 5, Duration: 100, LastWatched: 9})
 	equal(t, keys(), []string{"tt1_s1e2", "tt9", "tt12"})
+	dismissed = must[map[string]int64](t)(s.ContinueDismissed(p.ID))
+	if _, ok := dismissed["tt1"]; ok {
+		t.Fatalf("saving progress should clear dismissal, got %+v", dismissed)
+	}
+
+	// Undismissing and marking an episode watched both clear the dismissal.
+	must[int](t)(s.ClearContinueWatching(p.ID, "tt1"))
+	if err := s.UndismissContinueWatching(p.ID, "tt1"); err != nil {
+		t.Fatalf("UndismissContinueWatching: %v", err)
+	}
+	if _, ok := must[map[string]int64](t)(s.ContinueDismissed(p.ID))["tt1"]; ok {
+		t.Fatal("undismiss should clear dismissal")
+	}
+
+	must[int](t)(s.ClearContinueWatching(p.ID, "tt1"))
+	if err := s.MarkWatched(p.ID, WatchedItem{ContentID: "tt1", ContentType: "series", Season: ptr(1), Episode: ptr(3), WatchedAt: 10}); err != nil {
+		t.Fatalf("MarkWatched: %v", err)
+	}
+	if _, ok := must[map[string]int64](t)(s.ContinueDismissed(p.ID))["tt1"]; ok {
+		t.Fatal("MarkWatched should clear dismissal")
+	}
 }
 
 func TestLastWatched(t *testing.T) {

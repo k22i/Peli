@@ -7,8 +7,13 @@ import type { LibraryItem, Progress } from "@bindings/store";
 import { Service as QuickActions } from "@bindings/quickactions";
 import type { Action, Item } from "@bindings/quickactions";
 import { addonsFor, metaQuery, type LoadedAddon } from "@/lib/addon-protocol";
+import {
+  continueWatchingMeta,
+  useContinueWatching,
+  type ContinueWatchingEntry,
+} from "@/lib/continue-watching";
 import { useLoadedAddons } from "@/lib/home";
-import { continueWatchingQuery, episodeLabel, libraryQuery, timeLeft } from "@/lib/library";
+import { episodeLabel, libraryQuery, timeLeft } from "@/lib/library";
 import { usePlay } from "@/lib/playback";
 import { isIOS } from "@/lib/platform";
 import { titleParams, titlePath } from "@/lib/title";
@@ -30,9 +35,12 @@ const debounceMs = 1000;
 // An entry whose name isn't known is left out (the content id would only show
 // as "tt1234567"). A PIN-locked profile gets none: the menu is on the Home
 // Screen, and its titles would show what was watched.
-export function quickItems(
-  entries: readonly Progress[],
-  names: (entry: Progress) => string | undefined,
+const isContinueWatchingEntry = (entry: Progress): entry is ContinueWatchingEntry =>
+  "kind" in entry;
+
+export function quickItems<T extends Progress>(
+  entries: readonly T[],
+  names: (entry: T) => string | undefined,
   locked: boolean,
 ): Item[] {
   if (locked) return [];
@@ -40,12 +48,13 @@ export function quickItems(
   for (const entry of entries.slice(0, candidates)) {
     const title = names(entry);
     if (!title) continue;
+    const detail = isContinueWatchingEntry(entry) ? continueWatchingMeta(entry) : timeLeft(entry);
     items.push({
       type: entry.contentType,
       id: entry.contentId,
       videoId: entry.videoId,
       title,
-      subtitle: [episodeLabel(entry), timeLeft(entry)].filter(Boolean).join(" · "),
+      subtitle: [episodeLabel(entry), detail].filter(Boolean).join(" · "),
     });
   }
   return items;
@@ -56,18 +65,19 @@ type Details = { library: readonly LibraryItem[]; addons: readonly LoadedAddon[]
 // Keeps the icon menu's Continue watching items up to date for a profile in
 // use. Mounted on iOS only.
 export function useQuickActionSync(profileId: number, locked: boolean) {
-  const watching = useQuery(continueWatchingQuery(profileId)).data;
   const library = useQuery(libraryQuery(profileId)).data;
-  const { addons } = useLoadedAddons(profileId);
-  const entries = (watching ?? []).slice(0, candidates);
+  const { addons, loading } = useLoadedAddons(profileId);
+  const { entries: watching, metaById } = useContinueWatching(profileId, addons, loading);
+  const entries = watching.slice(0, candidates);
   const details: Details = { library: library ?? [], addons };
   const metas = useQueries({
     queries: entries.map((entry) => {
       const saved = details.library.some((item) => item.contentId === entry.contentId);
+      const known = metaById.has(entry.contentId);
       const [addon] = addonsFor(addons, "meta", entry.contentType, entry.contentId);
       return {
         ...metaQuery(addon?.url ?? "", entry.contentType, entry.contentId),
-        enabled: !saved && addon !== undefined,
+        enabled: !saved && !known && addon !== undefined,
       };
     }),
   });
@@ -75,6 +85,7 @@ export function useQuickActionSync(profileId: number, locked: boolean) {
     entries,
     (entry) =>
       details.library.find((item) => item.contentId === entry.contentId)?.name ||
+      metaById.get(entry.contentId)?.name ||
       metas[entries.indexOf(entry)]?.data?.meta.name,
     locked,
   );

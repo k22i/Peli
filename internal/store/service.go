@@ -159,10 +159,23 @@ func (s *Service) RemoveProgress(profileID uint64, key string) error {
 }
 
 // ClearContinueWatching takes a title out of Continue Watching by removing
-// its unfinished progress. It does not mark it watched.
+// its unfinished progress and recording a local dismissal. It does not mark
+// it watched.
 func (s *Service) ClearContinueWatching(profileID uint64, contentID string) error {
 	_, err := s.store.ClearContinueWatching(profileID, contentID)
 	return err
+}
+
+// ContinueDismissed returns the content IDs a profile dismissed from Continue
+// Watching, mapped to the dismissal timestamp in ms.
+func (s *Service) ContinueDismissed(profileID uint64) (map[string]int64, error) {
+	return s.store.ContinueDismissed(profileID)
+}
+
+// UndismissContinueWatching forgets a dismissal recorded by
+// ClearContinueWatching.
+func (s *Service) UndismissContinueWatching(profileID uint64, contentID string) error {
+	return s.store.UndismissContinueWatching(profileID, contentID)
 }
 
 // Watched returns everything a profile has watched.

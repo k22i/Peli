@@ -77,6 +77,9 @@ func (s *Store) MarkWatched(id uint64, item WatchedItem) error {
 		if err := put(p.Bucket(bucketWatched), key, item); err != nil {
 			return err
 		}
+		if err := clearDismissed(p, item.ContentID); err != nil {
+			return err
+		}
 		return enqueue(p, SurfaceWatched, OpUpsert, watchedPushKey(item.ContentID, item.Season, item.Episode), item)
 	})
 }
