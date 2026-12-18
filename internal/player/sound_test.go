@@ -91,8 +91,35 @@ func TestSoundAtLoadAndLive(t *testing.T) {
 	if err := s.SetAudio(store.Audio{Device: "auto", VolumeBoost: true}); err != nil {
 		t.Fatal(err)
 	}
+	r.waitFor(t, "volume-max 150", func(*recorder) bool { return s.Snapshot().VolumeMax == 150 })
 	if v, _ := s.current().m.getString("volume-max"); v != strconv.Itoa(150)+".000000" {
 		t.Errorf("volume-max = %q", v)
+	}
+	if err := s.SetVolume(135); err != nil {
+		t.Fatalf("SetVolume(135) with boost: %v", err)
+	}
+	r.waitFor(t, "volume 135", func(*recorder) bool { return s.Snapshot().Volume == 135 })
+	if err := s.SetVolume(151); !errors.Is(err, ErrInvalid) {
+		t.Errorf("SetVolume(151): got %v, want ErrInvalid", err)
+	}
+	// Turning boost off clamps volume back down to 100.
+	if err := s.SetAudio(store.Audio{Device: "auto", VolumeBoost: false}); err != nil {
+		t.Fatal(err)
+	}
+	r.waitFor(t, "volume clamped to 100", func(*recorder) bool {
+		st := s.Snapshot()
+		return st.VolumeMax == 100 && st.Volume == 100
+	})
+	// Loading a new file resets sub-delay to 0 alongside audio-delay.
+	if err := s.SetSubtitleDelay(2.5); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Load(streams.Source{URL: path}, LoadOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	r.waitFor(t, "reload first frame", func(*recorder) bool { return !s.Snapshot().Loading })
+	if v, _ := s.current().m.getString("sub-delay"); v != "0.000000" {
+		t.Errorf("sub-delay after reload = %q, want 0", v)
 	}
 	if err := s.SetSound(store.Sound{Equalizer: "rock"}); !errors.Is(err, ErrInvalid) {
 		t.Errorf("unknown preset: %v", err)

@@ -564,7 +564,7 @@ function Picker({
       // The player (#60) takes it from here, in the profile's languages
       // (#62), keeping its progress as it plays (#64).
       try {
-        await Player.Load(source, loadOptions(start, settings, [], watching));
+        await Player.Load(source, loadOptions(start, settings, [], watching, device));
       } catch {
         out.failed(cantStart);
         return "failed";
@@ -627,7 +627,7 @@ function Picker({
       if (controller.signal.aborted) return;
       const start = Math.max(0, partyAt);
       try {
-        await Player.Load(source, loadOptions(start, settings, [], watching));
+        await Player.Load(source, loadOptions(start, settings, [], watching, device));
       } catch {
         if (controller.signal.aborted) return;
         out.failed({

@@ -16,7 +16,7 @@ import {
 import { toastManager } from "@/components/ui/toast";
 import { loadOptions, Player } from "@/lib/player";
 import { currentProfileQuery, useCurrentProfile } from "@/lib/profile";
-import { profileSettingsQuery } from "@/lib/settings";
+import { deviceSettingsQuery, profileSettingsQuery } from "@/lib/settings";
 
 // Live TV (ADR-0066): IPTV channels from M3U playlists, with an XMLTV guide.
 // Go (internal/livetv) fetches, parses and caches both, per profile; the
@@ -203,10 +203,11 @@ export function usePlayChannel() {
   ): Promise<boolean> => {
     try {
       const source = await LiveTV.Stream(profileId, channel.id);
-      const settings = await client
-        .fetchQuery(profileSettingsQuery(profileId))
-        .catch(() => undefined);
-      await Player.Load(source, loadOptions(0, settings));
+      const [settings, device] = await Promise.all([
+        client.fetchQuery(profileSettingsQuery(profileId)).catch(() => undefined),
+        client.fetchQuery(deviceSettingsQuery).catch(() => undefined),
+      ]);
+      await Player.Load(source, loadOptions(0, settings, [], undefined, device));
       void client.invalidateQueries({ queryKey: recentQuery(profileId).queryKey });
       await navigate({
         to: "/player",

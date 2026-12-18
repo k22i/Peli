@@ -414,6 +414,9 @@ func (s *Service) Load(source streams.Source, opts LoadOptions) error {
 	if err := ses.m.setProperty("audio-delay", "0"); err != nil {
 		return notPlaying(err)
 	}
+	if err := ses.m.setProperty("sub-delay", "0"); err != nil {
+		return notPlaying(err)
+	}
 	// Before loadfile, so the new file's first frame can't come first.
 	s.update(func(st *State) {
 		st.Loading, st.Buffering, st.BufferPercent, st.Seeking, st.Seekable = true, false, 0, false, false
@@ -755,9 +758,15 @@ func (s *Service) SetLoop(a, b float64) error {
 	return s.set("ab-loop-a", end(a))
 }
 
-// SetVolume sets the volume, 0–100.
+// SetVolume sets the volume, 0–VolumeMax (100, or 150 with Volume boost).
 func (s *Service) SetVolume(volume float64) error {
-	if volume < 0 || volume > 100 || math.IsNaN(volume) {
+	s.mu.Lock()
+	max := s.state.VolumeMax
+	s.mu.Unlock()
+	if max <= 0 {
+		max = 100
+	}
+	if volume < 0 || volume > max || math.IsNaN(volume) {
 		return ErrInvalid
 	}
 	return s.set("volume", seconds(volume))

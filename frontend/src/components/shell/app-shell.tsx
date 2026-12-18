@@ -1,4 +1,5 @@
 import { Service as Shell } from "@bindings/shell";
+import { useQuery } from "@tanstack/react-query";
 import { useMatches, useNavigate, useRouter } from "@tanstack/react-router";
 import { Events } from "@wailsio/runtime";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -12,11 +13,13 @@ import { CommandPalette } from "@/components/shell/command-palette";
 import { IPadSidebar, sidebarInset } from "@/components/shell/ipad-sidebar";
 import { FocusBar, TopBar } from "@/components/shell/top-bar";
 import { ScrollAreaPrimitive, ScrollBar } from "@/components/ui/scroll-area";
+import { useUnlockedProfiles } from "@/lib/account";
 import { useSeedAudioLanguages } from "@/lib/device-languages";
 import { feature, useFeature } from "@/lib/features";
 import { useDismissKeyboardOnScroll, useKeyboardInset } from "@/lib/keyboard";
 import { cn } from "@/lib/utils";
 import { currentPlatform, isIOS } from "@/lib/platform";
+import { currentProfileQuery } from "@/lib/profile";
 import { searchFieldId } from "@/lib/search";
 import { useCompactShell } from "@/lib/shell-mode";
 import { setSidebarShown, useSidebarShown } from "@/lib/sidebar-choice";
@@ -45,6 +48,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   const compact = useCompactShell();
   const ios = isIOS();
   const browsing = chrome === undefined;
+  const currentProfile = useQuery({ ...currentProfileQuery, enabled: browsing }).data;
+  const unlocked = useUnlockedProfiles();
+  const locked =
+    currentProfile?.pinEnabled === true &&
+    currentProfile.id !== undefined &&
+    !unlocked.includes(currentProfile.id);
   // The iPad at regular width (#138): the sidebar, or the sections in a
   // floating bar at the bottom centre (a top capsule overlapped the top bar
   // on the device, 2026-11-18).
@@ -116,9 +125,12 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   // Ctrl/⌘+1–6 jump to a section, and Ctrl/⌘+, opens Settings, as it does
   // in other apps. Ctrl/⌘+F, or / outside a text field, goes to Search's
-  // field (#44).
+  // field (#44). Active only in browsing chrome (never in the player, on
+  // focus screens like /profiles, or over a PIN-locked profile).
   useEffect(() => {
+    if (!browsing || locked) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
       // ⌃⌘S shows or hides the iPad's sidebar, as in iPadOS's own apps.
       if (
         ipad &&
@@ -156,7 +168,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [navigate, focusContentAfterNavigate, ipad, sidebarChoice]);
+  }, [browsing, locked, navigate, focusContentAfterNavigate, ipad, sidebarChoice]);
 
   if (chrome === "none") return children;
 

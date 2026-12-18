@@ -79,6 +79,18 @@ func (s *Service) SetAudio(audio store.Audio) error {
 			return err
 		}
 	}
+	// Turning boost off while above 100 % clamps the volume back to 100 so
+	// mpv and the slider stay in step.
+	if !audio.VolumeBoost {
+		s.mu.Lock()
+		over := s.state.Volume > 100
+		s.mu.Unlock()
+		if over {
+			if err := s.set("volume", "100"); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
 }
 

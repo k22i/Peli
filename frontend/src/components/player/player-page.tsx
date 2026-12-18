@@ -1488,11 +1488,26 @@ function PlayerFile({
     if (code && settings && settings.subtitleLanguage !== code)
       saveSettings.mutate({ ...settings, subtitleLanguage: code } satisfies ProfileSettings);
   };
+  // The last non-zero subtitle track shown: switching to a different track
+  // resets any manual sub-delay, while toggling the same track off and back on
+  // keeps it.
+  const lastSubtitleTrack = useRef(0);
+  useEffect(() => {
+    if (subtitleId > 0) lastSubtitleTrack.current = subtitleId;
+  }, [subtitleId]);
+  const resetSubtitleDelay = () => {
+    if (subtitleDelay === 0) return;
+    setSubtitleDelay(0);
+    delayer(0);
+  };
   const pickSubtitles = (id: number) => {
     autoDone.current = true;
     autoSecondDone.current = true;
     // The same track can't be both lines: the second gives way (Go too).
     if (id === secondaryId) setSecondaryId(0);
+    if (id > 0 && lastSubtitleTrack.current > 0 && id !== lastSubtitleTrack.current) {
+      resetSubtitleDelay();
+    }
     setSubtitleId(id);
     Player.SetSubtitleTrack(id).catch(() => {});
     const track = subtitleTracks.find((each) => each.id === id);
@@ -1523,6 +1538,9 @@ function PlayerFile({
     }
     const id = fresh ? undefined : added.ids.get(subtitle.key);
     if (id) {
+      if (lastSubtitleTrack.current > 0 && id !== lastSubtitleTrack.current) {
+        resetSubtitleDelay();
+      }
       setSubtitleId(id);
       Player.SetSubtitleTrack(id).catch(() => {});
       return;
@@ -1538,6 +1556,9 @@ function PlayerFile({
     }).then(
       async (newId) => {
         remember(load, subtitle, newId, await syncOf(newId));
+        if (fresh || (lastSubtitleTrack.current > 0 && newId !== lastSubtitleTrack.current)) {
+          resetSubtitleDelay();
+        }
         setSubtitleId(newId);
         if (picked) setLoadingKey(undefined);
       },

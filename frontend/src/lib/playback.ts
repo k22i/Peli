@@ -10,7 +10,7 @@ import { playableQuery, type Download, type Playable } from "@/lib/downloads";
 import { loadOptions, Player } from "@/lib/player";
 import { isIOS } from "@/lib/platform";
 import { currentProfileQuery } from "@/lib/profile";
-import { profileSettingsQuery } from "@/lib/settings";
+import { deviceSettingsQuery, profileSettingsQuery } from "@/lib/settings";
 import { streamsPath, streamsSearch, type StreamsSearch } from "@/lib/streams-path";
 import type { SubtitleTarget } from "@/lib/subtitles";
 import { connectionQuery } from "@/lib/sync";
@@ -157,9 +157,11 @@ export async function loadDownloaded({
         : progress
           ? resumePoint(progress, watching)
           : (target.resumeAt ?? 0) / 1000;
-  const prefs =
-    settings ?? (await client.fetchQuery(profileSettingsQuery(profileId)).catch(() => undefined));
-  await Player.Load(playable.source, loadOptions(start, prefs, tracks ?? [], watching));
+  const [prefs, device] = await Promise.all([
+    settings ?? client.fetchQuery(profileSettingsQuery(profileId)).catch(() => undefined),
+    client.fetchQuery(deviceSettingsQuery).catch(() => undefined),
+  ]);
+  await Player.Load(playable.source, loadOptions(start, prefs, tracks ?? [], watching, device));
   return playerState({
     heading: meta
       ? playerHeading(meta, target.videoId ?? target.id, target.title)
