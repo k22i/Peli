@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"math"
 	"strconv"
+	"strings"
 
 	"github.com/k22i/Peli/internal/playback"
 	"github.com/k22i/Peli/internal/store"
@@ -89,12 +90,12 @@ func (e *Engine) adjustProps(opts playback.LoadOptions) [][2]string {
 	audio := playback.AudioOf(device)
 	e.mu.Lock()
 	e.framing = framing
+	e.quality = quality
 	e.mu.Unlock()
 
 	props := playback.PictureProps(picture)
 	props = append(props, playback.FramingProps(framing)...)
-	props = append(props, playback.ScalingProps(quality)...)
-	props = append(props, playback.ToneProps(quality, false)...)
+	props = append(props, iosQualityProps(quality)...)
 	return append(props,
 		[2]string{"audio-channels", playback.AudioChannels(audio.StereoDownmix)},
 		[2]string{"af", playback.SoundChain(sound)},
@@ -102,6 +103,94 @@ func (e *Engine) adjustProps(opts playback.LoadOptions) [][2]string {
 		[2]string{"audio-delay", "0"},
 		// The crop waits for the video's size (applyCrop).
 		[2]string{"video-crop", ""})
+}
+
+func iosQualityProps(q store.Quality) [][2]string {
+	props := playback.ScalingProps(q)
+	if q.MotionSmoothing {
+		props = append(props, [2]string{"video-sync", "display-resample"},
+			[2]string{"interpolation", "yes"}, [2]string{"tscale", "oversample"})
+	} else {
+		props = append(props, [2]string{"video-sync", "audio"}, [2]string{"interpolation", "no"})
+	}
+	deint := map[string]string{"auto": "auto", "on": "yes", "off": "no"}[q.Deinterlace]
+	if deint == "" {
+		deint = "no"
+	}
+	props = append(props, [2]string{"deinterlace", deint})
+	return append(props, playback.ToneProps(q, false)...)
+}
+
+// iosShadersFor builds the glsl-shaders list for q, always keeping the iOS
+// zero-copy CHROMA swizzle hook first so it is never overwritten.
+func iosShadersFor(q store.Quality) []string {
+	var list []string
+	if path, err := chromaShader(); err == nil {
+		list = append(list, path)
+	}
+	return append(list, playback.ShadersFor(q)...)
+}
+
+// composeVF combines the decoding mode's 8-bit filter (if any) with the
+// framing's flip filters.
+func composeVF(mode string, f store.Framing) string {
+	var parts []string
+	if base := filterFor(mode); base != "" {
+		parts = append(parts, base)
+	}
+	if flip := playback.FlipFilter(f); flip != "" {
+		parts = append(parts, flip)
+	}
+	return strings.Join(parts, ",")
+}
+
+// applyVideoFilters updates vf and hwdec for the active framing and quality.
+// Zero-copy videotoolbox cannot run vf filters (hflip/vflip) or forced
+// deinterlace, so those transparently switch to videotoolbox-copy (with vf set
+// before hwdec per ADR-0058) and switch back when turned off.
+func (e *Engine) applyVideoFilters(ses *session) {
+	e.mu.Lock()
+	f, q := e.framing, e.quality
+	e.mu.Unlock()
+	needCopy := playback.FlipFilter(f) != "" || q.Deinterlace == "on"
+	wantHW := ses.hw
+	if needCopy && wantHW == hwVideoToolbox {
+		wantHW = hwVideoToolboxCopy
+	} else if !needCopy && !ses.hwSwitched && wantHW == hwVideoToolboxCopy {
+		if base := e.hwdec(); base == hwVideoToolbox {
+			wantHW = hwVideoToolbox
+		}
+	}
+	vf := composeVF(wantHW, f)
+	if err := ses.m.setProperty("vf", vf); err != nil {
+		slog.Warn("iosplayer: vf not set", "error", err)
+	}
+	if wantHW != ses.hw {
+		if err := ses.m.setProperty("hwdec", wantHW); err != nil {
+			slog.Warn("iosplayer: hwdec not switched for filter", "hwdec", wantHW, "error", err)
+		} else {
+			ses.hw = wantHW
+		}
+	}
+}
+
+// applyShadersAndSmooth applies the glsl-shaders chain (preserving chroma.go)
+// and updates the CADisplayLink + display-fps-override for motion smoothing.
+func (e *Engine) applyShadersAndSmooth(ses *session) {
+	e.mu.Lock()
+	q := e.quality
+	e.mu.Unlock()
+	if err := ses.m.setStringList("glsl-shaders", iosShadersFor(q)); err != nil {
+		slog.Warn("iosplayer: glsl-shaders not set", "error", err)
+	}
+	fps := e.setSmooth(q.MotionSmoothing)
+	override := "0"
+	if q.MotionSmoothing && fps > 0 {
+		override = strconv.FormatFloat(fps, 'f', 3, 64)
+	}
+	if err := ses.m.setProperty("display-fps-override", override); err != nil {
+		slog.Warn("iosplayer: display fps not set", "error", err)
+	}
 }
 
 // applyCrop sets the crop the framing asks for, once the video's size is
@@ -159,27 +248,31 @@ func (e *Engine) SetFraming(f store.Framing) error {
 	e.mu.Lock()
 	e.framing = f
 	e.mu.Unlock()
+	e.applyVideoFilters(ses)
 	e.applyCrop(ses)
 	return nil
 }
 
 // SetQuality renders the picture with q from now on: the sheet's quality tab
-// calls it. The scalers and debanding, then tone mapping: no shader, no
-// motion smoothing, no deinterlacing.
+// calls it.
 func (e *Engine) SetQuality(q store.Quality) error {
 	if !q.Valid() {
 		return playback.ErrInvalid
 	}
-	if e.current() == nil {
+	ses := e.current()
+	if ses == nil {
 		return playback.ErrNotPlaying
 	}
-	props := playback.ScalingProps(q)
-	props = append(props, playback.ToneProps(q, false)...)
-	for _, prop := range props {
-		if err := e.set(prop[0], prop[1]); err != nil {
-			return err
+	e.mu.Lock()
+	e.quality = q
+	e.mu.Unlock()
+	for _, prop := range iosQualityProps(q) {
+		if err := ses.m.setProperty(prop[0], prop[1]); err != nil {
+			return notPlaying(err)
 		}
 	}
+	e.applyVideoFilters(ses)
+	e.applyShadersAndSmooth(ses)
 	return nil
 }
 

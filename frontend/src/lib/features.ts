@@ -61,13 +61,9 @@ const notOnIOS: ReadonlySet<Feature> = new Set<Feature>([
   // The phone downloads into its own sandbox, where there is no folder to
   // pick and no dialog to pick one: ChooseFolder is ErrUnsupported there.
   "downloadFolder",
-  // The picture controls of the list above: the player and Settings show the
-  // sheet without them.
-  "framingFlips",
+  // The picture/audio controls intentionally excluded on iOS:
+  // fillFit (owned by pinch gesture), audioOutput & volumeBoost (owned by iOS system audio).
   "fillFit",
-  "renderShaders",
-  "motionSmoothing",
-  "deinterlace",
   "audioOutput",
   "volumeBoost",
 ]);

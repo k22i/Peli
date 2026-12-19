@@ -38,11 +38,14 @@ static mpv_render_context *g_rctx;
 - (void)releaseGL;
 - (void)park;
 - (void)unpark;
+- (double)setSmooth:(BOOL)on;
 @end
 
 @implementation PeliVideoView {
 	_Atomic int _needsResize, _pending, _background;
 	id _bgObs, _fgObs;
+	CADisplayLink *_displayLink;
+	BOOL _smooth;
 }
 
 + (Class)layerClass { return [CAEAGLLayer class]; }
@@ -80,6 +83,9 @@ static mpv_render_context *g_rctx;
 // any thread but the render queue, and to repeat.
 - (void)park {
 	atomic_store(&_background, 1);
+	if (_displayLink) {
+		dispatch_async(dispatch_get_main_queue(), ^{ self->_displayLink.paused = YES; });
+	}
 	dispatch_sync(_rq, ^{
 		if (self->_glctx) [EAGLContext setCurrentContext:self->_glctx];
 		glFinish();
@@ -88,9 +94,35 @@ static mpv_render_context *g_rctx;
 
 - (void)unpark {
 	if (!atomic_exchange(&_background, 0)) return;
+	if (_displayLink && _smooth) {
+		dispatch_async(dispatch_get_main_queue(), ^{ self->_displayLink.paused = NO; });
+	}
 	// Draw the frame on screen again even if mpv has no new one (paused).
 	atomic_store(&_needsResize, 1);
 	[self requestDraw];
+}
+
+- (void)onDisplayLink:(CADisplayLink *)link {
+	if (!atomic_load(&_background)) [self requestDraw];
+}
+
+- (double)setSmooth:(BOOL)on { // main thread
+	_smooth = on;
+	if (on) {
+		if (!_displayLink) {
+			_displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(onDisplayLink:)];
+			[_displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+		}
+		_displayLink.paused = atomic_load(&_background) != 0;
+		NSInteger fps = self.window.windowScene.screen.maximumFramesPerSecond;
+		if (fps <= 0) fps = UIScreen.mainScreen.maximumFramesPerSecond;
+		return fps > 0 ? (double)fps : 60.0;
+	}
+	if (_displayLink) {
+		[_displayLink invalidate];
+		_displayLink = nil;
+	}
+	return 0;
 }
 
 - (void)layoutSubviews {
@@ -154,6 +186,10 @@ static mpv_render_context *g_rctx;
 }
 
 - (void)teardown {
+	if (_displayLink) {
+		[_displayLink invalidate];
+		_displayLink = nil;
+	}
 	NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
 	if (_bgObs) [nc removeObserver:_bgObs];
 	if (_fgObs) [nc removeObserver:_fgObs];
@@ -670,6 +706,15 @@ double peli_host_width(void) {
 	void (^work)(void) = ^{ w = g_view ? g_view.bounds.size.width : 0; };
 	if (NSThread.isMainThread) work(); else dispatch_sync(dispatch_get_main_queue(), work);
 	return w;
+}
+
+double peli_host_smooth(int on) {
+	__block double fps = 0;
+	void (^work)(void) = ^{
+		if (g_view) fps = [g_view setSmooth:(on != 0)];
+	};
+	if (NSThread.isMainThread) work(); else dispatch_sync(dispatch_get_main_queue(), work);
+	return fps;
 }
 
 void peli_immersive(int on) {

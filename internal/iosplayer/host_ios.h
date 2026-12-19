@@ -95,6 +95,10 @@ void peli_immersive(int on);
 // peli_host_width is the video view's width in points, 0 when there is no
 // view. The docked watch party's inset is a share of it.
 double peli_host_width(void);
+// peli_host_smooth starts (1) or stops (0) a CADisplayLink on the video view
+// for motion smoothing, and returns the screen's refresh rate in Hz (0 if no
+// view is attached). Automatically pauses while parked in the background.
+double peli_host_smooth(int on);
 // Now Playing and Lock-Screen / Control Center remote commands
 // (MPNowPlayingInfoCenter + MPRemoteCommandCenter). Commands come back to
 // Go via peliMediaCommand (exported from engine.go).

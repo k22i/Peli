@@ -14,12 +14,8 @@ const outOnIOS: Feature[] = [
   "commandPalette",
   "gallery",
   "downloadFolder",
-  // The picture controls the iOS player can't do.
-  "framingFlips",
+  // The picture/audio controls intentionally excluded on iOS.
   "fillFit",
-  "renderShaders",
-  "motionSmoothing",
-  "deinterlace",
   "audioOutput",
   "volumeBoost",
 ];
@@ -50,19 +46,24 @@ describe("feature", () => {
     }
   });
 
-  // Stream switcher, player panels, person pages and library multi-select are enabled on iOS at all widths.
-  it("has stream switcher, player panels, person pages and multi-select on an iPhone and an iPad", () => {
+  // Stream switcher, player panels, person pages, library multi-select, and
+  // the newly supported adjustments are enabled on iOS at all widths.
+  it("has stream switcher, player panels, person pages, multi-select, and adjustments on an iPhone and an iPad", () => {
+    const enabled: Feature[] = [
+      "streamSwitcher",
+      "playerPanels",
+      "people",
+      "multiSelect",
+      "framingFlips",
+      "renderShaders",
+      "motionSmoothing",
+      "deinterlace",
+    ];
     onIOS();
-    expect(feature("streamSwitcher")).toBe(true);
-    expect(feature("playerPanels")).toBe(true);
-    expect(feature("people")).toBe(true);
-    expect(feature("multiSelect")).toBe(true);
+    expect(enabled.filter((name) => !feature(name))).toEqual([]);
     const restore = onCompactIOS();
     try {
-      expect(feature("streamSwitcher")).toBe(true);
-      expect(feature("playerPanels")).toBe(true);
-      expect(feature("people")).toBe(true);
-      expect(feature("multiSelect")).toBe(true);
+      expect(enabled.filter((name) => !feature(name))).toEqual([]);
     } finally {
       restore();
     }

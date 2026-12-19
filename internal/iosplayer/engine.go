@@ -105,10 +105,12 @@ type Engine struct {
 	lastTime   time.Time
 	ended      *playback.Ended
 
-	// framing is the framing the file plays with (adjustProps), kept for the
-	// crop the video's size completes (applyCrop); videoW and videoH are that
-	// size, 0 until mpv reports it and again from every Load.
+	// framing and quality are the active adjustments for the file playing
+	// (adjustProps), kept for crop, vf/hwdec composition, and shaders; videoW
+	// and videoH are the video size, 0 until mpv reports it and again from
+	// every Load.
 	framing store.Framing
+	quality store.Quality
 	videoW  int
 	videoH  int
 
@@ -349,6 +351,8 @@ func (e *Engine) loadFile(ses *session, source streams.Source, opts playback.Loa
 		}
 	}
 	ses.hw, ses.hwSwitched, ses.firstFrame = hw, false, false
+	e.applyVideoFilters(ses)
+	e.applyShadersAndSmooth(ses)
 	ses.source, ses.opts, ses.loadedAt = source, opts, time.Now()
 	// The last file's look for bars goes before this one loads; the new
 	// file's framing starts one again once its size is known (applyCrop).
@@ -660,6 +664,14 @@ func (e *Engine) applyInset() {
 	if err := ses.m.setProperty("video-margin-ratio-right", strconv.FormatFloat(ratio, 'f', 4, 64)); err != nil {
 		slog.Warn("iosplayer: video inset not set", "error", err)
 	}
+}
+
+func (e *Engine) setSmooth(on bool) float64 {
+	v := C.int(0)
+	if on {
+		v = 1
+	}
+	return float64(C.peli_host_smooth(v))
 }
 
 func (e *Engine) SetMuted(muted bool) error { return e.set("mute", playback.YesNo(muted)) }
