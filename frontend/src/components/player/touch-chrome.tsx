@@ -14,6 +14,8 @@ import {
   ListOrdered,
   ListVideo,
   Lock,
+  Maximize,
+  Minimize,
   Minus,
   Moon,
   PictureInPicture2,
@@ -287,6 +289,44 @@ function SpeedItems({ picked, onChange }: { picked: number; onChange: (speed: nu
   );
 }
 
+// The bottom row's Chapters: shows the active chapter title and opens the
+// chapter list above it (used on iPad / touch when chapters exist).
+export function TouchChaptersMenu({
+  chapters,
+  open,
+  onOpenChange,
+}: {
+  chapters: ChaptersProps;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const current = chapters.current >= 0 ? chapters.chapters[chapters.current] : undefined;
+  const label = current ? chapterName(current, chapters.current) : "Chapters";
+  return (
+    <PlayerMenu
+      label={`Chapters, ${label}`}
+      open={open}
+      onOpenChange={onOpenChange}
+      align="start"
+      triggerClassName="flex h-8 max-w-48 gap-1.5 px-2.5 text-[0.8125rem] font-[600] drop-shadow-[0_1px_6px_rgb(0_0_0/0.55)] [&_svg]:size-4"
+      trigger={
+        <span className="flex min-w-0 items-center gap-1.5">
+          <ListOrdered aria-hidden className="shrink-0" />
+          <span className="truncate">{label}</span>
+        </span>
+      }
+    >
+      <PlayerMenuRadioGroup label="Chapters" value={chapters.current} onChange={chapters.onPick}>
+        {chapters.chapters.map((chapter, index) => (
+          <PlayerMenuRadioItem key={chapter.time} value={index} hint={formatTime(chapter.time)}>
+            {chapterName(chapter, index)}
+          </PlayerMenuRadioItem>
+        ))}
+      </PlayerMenuRadioGroup>
+    </PlayerMenu>
+  );
+}
+
 // The top row's More (•••): the Picture & sound sheet, Speed when there's no
 // bottom row for it, the sleep timer and the playback stats. "Report a
 // problem" (#127's Share logs) joins it once that's built.
@@ -295,6 +335,7 @@ export function TouchMoreMenu({
   onOpenChange,
   speed,
   chapters,
+  fill,
   loop,
   onScreenshot,
   sleep,
@@ -309,6 +350,8 @@ export function TouchMoreMenu({
   // Speed, when the bottom row doesn't show it.
   speed?: { speed: number; onChange: (speed: number) => void } | undefined;
   chapters?: ChaptersProps | undefined;
+  // Fit/Fill aspect toggle when the bottom row doesn't show it.
+  fill?: { active: boolean; onToggle: () => void } | undefined;
   loop?: LoopProps | undefined;
   onScreenshot?: ((subtitles: boolean) => void) | undefined;
   sleep: SleepProps;
@@ -377,6 +420,14 @@ export function TouchMoreMenu({
           </PlayerSubmenu>
           <PlayerMenuSeparator />
         </>
+      )}
+      {fill && (
+        <PlayerMenuItem
+          icon={fill.active ? <Minimize aria-hidden /> : <Maximize aria-hidden />}
+          onClick={fill.onToggle}
+        >
+          {fill.active ? "Original fit" : "Fill screen"}
+        </PlayerMenuItem>
       )}
       {onPicture && (
         <PlayerMenuItem icon={<SlidersHorizontal aria-hidden />} onClick={onPicture}>

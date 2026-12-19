@@ -63,6 +63,7 @@ import {
   RowButton,
   ScrubLabel,
   SkipRipple,
+  TouchChaptersMenu,
   TouchMoreMenu,
   TouchSpeedMenu,
   TouchTopRow,
@@ -538,6 +539,8 @@ function PlayerFile({
   const [helpOpen, setHelpOpen] = useState(false);
   // The dock's menus (Speed, More) have the keys while open.
   const [speedOpen, setSpeedOpen] = useState(false);
+  const [chaptersOpen, setChaptersOpen] = useState(false);
+  const [showTotal, setShowTotal] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -877,7 +880,7 @@ function PlayerFile({
     if (previewAt !== undefined) wantPreview(previewAt);
   }, [previewAt]);
   // A menu the dock no longer shows (the mini player, a failure) is closed.
-  const dockMenuOpen = (speedOpen || moreOpen) && ready && !mini;
+  const dockMenuOpen = (speedOpen || moreOpen || chaptersOpen) && ready && !mini;
   const known = state.duration > 0;
   // The picker for the next episode, in place of this screen: it wasn't
   // ready yet, or (`choose`) no stream was found or would open, so the list
@@ -2702,6 +2705,7 @@ function PlayerFile({
     setEpisodesOpen(false);
     setMoreOpen(false);
     setSpeedOpen(false);
+    setChaptersOpen(false);
     setLocked(true);
     setLockPill(true);
   };
@@ -2761,12 +2765,17 @@ function PlayerFile({
               open={moreOpen}
               onOpenChange={setMoreOpen}
               speed={bottomRow ? undefined : { speed, onChange: changeSpeed }}
-              chapters={{
-                chapters,
-                current: chapterAt(chapters, position),
-                onPick: (index) =>
-                  goToChapter(chapters[index] && { index, chapter: chapters[index] }),
-              }}
+              chapters={
+                roomy
+                  ? undefined
+                  : {
+                      chapters,
+                      current: chapterAt(chapters, position),
+                      onPick: (index) =>
+                        goToChapter(chapters[index] && { index, chapter: chapters[index] }),
+                    }
+              }
+              fill={bottomRow ? undefined : { active: fill, onToggle: () => changeFill(!fill) }}
               loop={{
                 loop,
                 onNext: stepLoop,
@@ -2780,10 +2789,10 @@ function PlayerFile({
                 onChange: changeSleep,
               }}
               stats={{ open: statsOpen, onToggle: () => setStatsOpen(!statsOpen) }}
-              // The sheet's way in on touch: the desktop dock's button for it
-              // isn't drawn in this branch (#130).
-              onPicture={ready ? openPicture : undefined}
-              onStreams={watching ? openSwitcher : undefined}
+              // The sheet's way in on touch: on iPad (roomy) Picture & sound
+              // and Streams live directly in the bottom row.
+              onPicture={ready && !roomy ? openPicture : undefined}
+              onStreams={watching && !roomy ? openSwitcher : undefined}
               shortcuts={
                 desktopControls
                   ? {
@@ -2895,15 +2904,23 @@ function PlayerFile({
             />
           </div>
           {known && (
-            <p
+            <button
+              type="button"
               data-testid="remaining"
+              aria-label={showTotal ? "Show remaining time" : "Show total duration"}
+              onClick={() => {
+                haptic("selection");
+                setShowTotal((was) => !was);
+              }}
               className={cn(
-                "shrink-0 text-end text-[0.75rem] font-[600] text-white/70 tnum",
+                "shrink-0 rounded-md py-1 text-end text-[0.75rem] font-[600] text-white/70 outline-none tnum active:text-white focus-visible:ring-2 focus-visible:ring-white/70",
                 hours ? "w-[8ch]" : "w-[6ch]",
               )}
             >
-              -{formatTime(Math.max(0, state.duration - (scrub?.to ?? position)))}
-            </p>
+              {showTotal
+                ? formatTime(state.duration)
+                : `-${formatTime(Math.max(0, state.duration - (scrub?.to ?? position)))}`}
+            </button>
           )}
           {known && (
             <PlayerEndsAt
@@ -2947,6 +2964,39 @@ function PlayerFile({
                 onClick={startNext}
               >
                 Next episode
+              </RowButton>
+            )}
+            {ready && chapters.length > 1 && roomy && (
+              <TouchChaptersMenu
+                chapters={{
+                  chapters,
+                  current: chapterAt(chapters, position),
+                  onPick: (index) =>
+                    goToChapter(chapters[index] && { index, chapter: chapters[index] }),
+                }}
+                open={chaptersOpen}
+                onOpenChange={setChaptersOpen}
+              />
+            )}
+            {ready && (
+              <RowButton
+                icon={fill ? <Minimize aria-hidden /> : <Maximize aria-hidden />}
+                onClick={() => {
+                  haptic("light");
+                  changeFill(!fill);
+                }}
+              >
+                {fill ? "Original" : "Fill"}
+              </RowButton>
+            )}
+            {ready && roomy && (
+              <RowButton icon={<SlidersHorizontal aria-hidden />} onClick={openPicture}>
+                Picture &amp; sound
+              </RowButton>
+            )}
+            {watching && roomy && (
+              <RowButton icon={<ListVideo aria-hidden />} onClick={openSwitcher}>
+                Streams
               </RowButton>
             )}
             {volumeSlider && <div className="ms-auto">{volumeControl}</div>}
