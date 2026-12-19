@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { Check, ChevronLeft, Download, Eye, ListVideo, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -13,6 +14,7 @@ import { sharper, viaProxy } from "@/lib/artwork-url";
 import { downloadsQuery, playableQuery, statusOf, type Playable } from "@/lib/downloads";
 import { haptic } from "@/lib/haptics";
 import { formatTime } from "@/lib/player";
+import { isIOS } from "@/lib/platform";
 import { profileKnown } from "@/lib/profile";
 import type { Candidate } from "@/lib/ranking";
 import { useSpoilers } from "@/lib/spoilers";
@@ -415,107 +417,182 @@ function EpisodesSheetBody({
               </button>
             </div>
           )}
-          <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 pb-3">
-            {shown.map((episode) => {
-              const now = episode.id === playing;
-              const watched = !now && state.watched(episode);
-              const entry = !now ? state.progress(episode) : undefined;
-              const share =
-                entry && entry.duration > 0
-                  ? Math.min(100, Math.max(2, (entry.position / entry.duration) * 100))
-                  : undefined;
-              const isDownloaded = downloadedIds.has(episode.id);
-              const aired = isAired(episode);
-              const isHidden = hidden(episode);
-              return (
-                <li key={episode.id} className="group/ep relative flex items-center gap-1">
-                  <button
-                    type="button"
-                    aria-current={now || undefined}
-                    onClick={() => pickEpisode(episode)}
-                    className={cn(
-                      "flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-2 text-start outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-                      now
-                        ? "bg-white/10 ring-1 ring-white/12"
-                        : "hover:bg-white/8 active:bg-white/10",
-                      !aired && !now && "opacity-55",
-                    )}
-                  >
-                    <span className="relative aspect-video w-28 shrink-0 overflow-hidden rounded-xl bg-white/8">
-                      {episode.thumbnail && (
-                        <img
-                          decoding="async"
-                          src={viaProxy(sharper(episode.thumbnail, "landscape", device))}
-                          alt=""
-                          loading="lazy"
-                          className={cn(
-                            "absolute inset-0 size-full object-cover",
-                            isHidden && "scale-110 blur-lg",
-                          )}
-                          onError={(event) => {
-                            event.currentTarget.hidden = true;
-                          }}
-                        />
-                      )}
-                      {watched && (
-                        <span
-                          aria-label="Watched"
-                          className="absolute top-1.5 right-1.5 grid size-5 place-items-center rounded-full bg-black/75 text-white"
-                        >
-                          <Check aria-hidden className="size-3" strokeWidth={3} />
-                        </span>
-                      )}
-                      {isDownloaded && (
-                        <span
-                          aria-label="Downloaded"
-                          className="absolute right-1.5 bottom-1.5 grid size-5 place-items-center rounded-full bg-black/75 text-white"
-                        >
-                          <Download aria-hidden className="size-3" />
-                        </span>
-                      )}
-                      {share !== undefined && (
-                        <span aria-hidden className="absolute inset-x-0 bottom-0 h-1 bg-white/25">
-                          <span
-                            className="block h-full bg-[#ffb547]"
-                            style={{ width: `${share}%` }}
-                          />
-                        </span>
-                      )}
-                    </span>
-                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="flex items-center gap-1.5 text-[0.6875rem] font-[650] text-white/55 tnum">
-                        <span>{episodeCode(episode)}</span>
-                        {now && <span className="text-[#ffc46b]">Playing</span>}
-                        {!aired && !now && <span>Upcoming</span>}
-                      </span>
-                      <span className="line-clamp-2 text-[0.875rem] leading-snug font-[600] text-white">
-                        {episode.title || `Episode ${episode.episode}`}
-                      </span>
-                      {episode.overview && !isHidden && (
-                        <span className="line-clamp-1 text-[0.75rem] text-white/50">
-                          {episode.overview}
-                        </span>
-                      )}
-                    </span>
-                  </button>
-                  {autoplay && !now && (
-                    <button
-                      type="button"
-                      aria-label={`Choose stream for ${episodeCode(episode)}`}
-                      title="Choose stream"
-                      onClick={() => openStreamsFor(episode)}
-                      className="grid size-9 shrink-0 place-items-center rounded-full text-white/55 outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4"
-                    >
-                      <ListVideo />
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          <VirtualizedEpisodeList
+            episodes={shown}
+            playing={playing}
+            autoplay={autoplay}
+            device={device}
+            state={state}
+            downloadedIds={downloadedIds}
+            hidden={hidden}
+            onPick={pickEpisode}
+            onOpenStreams={openStreamsFor}
+          />
         </>
       )}
     </dialog>
+  );
+}
+
+// Virtualized episode rows inside the in-player sheet: long-running anime
+// seasons can exceed 1,000 episodes, and keeping all thumbnails mounted while
+// libmpv is decoding risks iOS WebContent jetsam kills.
+function VirtualizedEpisodeList({
+  episodes,
+  playing,
+  autoplay,
+  device,
+  state,
+  downloadedIds,
+  hidden,
+  onPick,
+  onOpenStreams,
+}: {
+  episodes: readonly Episode[];
+  playing: string;
+  autoplay: boolean;
+  device: ReturnType<typeof useArtworkDevice>;
+  state: ReturnType<typeof titleState>;
+  downloadedIds: ReadonlySet<string>;
+  hidden: (episode: Episode) => boolean;
+  onPick: (episode: Episode) => void;
+  onOpenStreams: (episode: Episode) => void;
+}) {
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  // No React Compiler in this app: nothing here is memoized behind its back.
+  // oxlint-disable-next-line react/incompatible-library
+  const virtualizer = useVirtualizer({
+    count: episodes.length,
+    getScrollElement: () => scroller,
+    estimateSize: () => 84,
+    // Nothing laid out (jsdom, a hidden page): keep the estimate and viewport fallback.
+    measureElement: (element) => element.getBoundingClientRect().height || 84,
+    observeElementRect: (instance, cb) => {
+      const el = instance.scrollElement;
+      if (!el) return undefined;
+      const report = () => {
+        const rect = el.getBoundingClientRect();
+        cb({
+          width: rect.width || window.innerWidth || 400,
+          height: rect.height || window.innerHeight || 800,
+        });
+      };
+      report();
+      if (typeof ResizeObserver === "undefined") return undefined;
+      const observer = new ResizeObserver(report);
+      observer.observe(el);
+      return () => observer.disconnect();
+    },
+    overscan: isIOS() ? 2 : 4,
+    initialRect: { width: 0, height: 800 },
+  });
+
+  return (
+    <div
+      ref={setScroller}
+      className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 pb-3"
+    >
+      <ul className="relative" style={{ height: virtualizer.getTotalSize() }}>
+        {virtualizer.getVirtualItems().map((row) => {
+          const episode = episodes[row.index]!;
+          const now = episode.id === playing;
+          const watched = !now && state.watched(episode);
+          const entry = !now ? state.progress(episode) : undefined;
+          const share =
+            entry && entry.duration > 0
+              ? Math.min(100, Math.max(2, (entry.position / entry.duration) * 100))
+              : undefined;
+          const isDownloaded = downloadedIds.has(episode.id);
+          const aired = isAired(episode);
+          const isHidden = hidden(episode);
+          return (
+            <li
+              key={episode.id}
+              data-index={row.index}
+              ref={virtualizer.measureElement}
+              className="group/ep absolute inset-x-0 top-0 flex items-center gap-1"
+              style={{ transform: `translateY(${row.start}px)` }}
+            >
+              <button
+                type="button"
+                aria-current={now || undefined}
+                onClick={() => onPick(episode)}
+                className={cn(
+                  "flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-2 text-start outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+                  now ? "bg-white/10 ring-1 ring-white/12" : "hover:bg-white/8 active:bg-white/10",
+                  !aired && !now && "opacity-55",
+                )}
+              >
+                <span className="relative aspect-video w-28 shrink-0 overflow-hidden rounded-xl bg-white/8">
+                  {episode.thumbnail && (
+                    <img
+                      decoding="async"
+                      src={viaProxy(sharper(episode.thumbnail, "landscape", device))}
+                      alt=""
+                      loading="lazy"
+                      className={cn(
+                        "absolute inset-0 size-full object-cover",
+                        isHidden && "scale-110 blur-lg",
+                      )}
+                      onError={(event) => {
+                        event.currentTarget.hidden = true;
+                      }}
+                    />
+                  )}
+                  {watched && (
+                    <span
+                      aria-label="Watched"
+                      className="absolute top-1.5 right-1.5 grid size-5 place-items-center rounded-full bg-black/75 text-white"
+                    >
+                      <Check aria-hidden className="size-3" strokeWidth={3} />
+                    </span>
+                  )}
+                  {isDownloaded && (
+                    <span
+                      aria-label="Downloaded"
+                      className="absolute right-1.5 bottom-1.5 grid size-5 place-items-center rounded-full bg-black/75 text-white"
+                    >
+                      <Download aria-hidden className="size-3" />
+                    </span>
+                  )}
+                  {share !== undefined && (
+                    <span aria-hidden className="absolute inset-x-0 bottom-0 h-1 bg-white/25">
+                      <span className="block h-full bg-[#ffb547]" style={{ width: `${share}%` }} />
+                    </span>
+                  )}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="flex items-center gap-1.5 text-[0.6875rem] font-[650] text-white/55 tnum">
+                    <span>{episodeCode(episode)}</span>
+                    {now && <span className="text-[#ffc46b]">Playing</span>}
+                    {!aired && !now && <span>Upcoming</span>}
+                  </span>
+                  <span className="line-clamp-2 text-[0.875rem] leading-snug font-[600] text-white">
+                    {episode.title || `Episode ${episode.episode}`}
+                  </span>
+                  {episode.overview && !isHidden && (
+                    <span className="line-clamp-1 text-[0.75rem] text-white/50">
+                      {episode.overview}
+                    </span>
+                  )}
+                </span>
+              </button>
+              {autoplay && !now && (
+                <button
+                  type="button"
+                  aria-label={`Choose stream for ${episodeCode(episode)}`}
+                  title="Choose stream"
+                  onClick={() => onOpenStreams(episode)}
+                  className="grid size-9 shrink-0 place-items-center rounded-full text-white/55 outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4"
+                >
+                  <ListVideo />
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 

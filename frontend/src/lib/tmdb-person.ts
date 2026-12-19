@@ -126,6 +126,7 @@ const tmdbPersonQuery = (key: string, id: number) =>
         ),
       ) ?? null,
     staleTime: day,
+    gcTime: 7 * day,
     retry: 1,
     meta: { persist: true },
   });

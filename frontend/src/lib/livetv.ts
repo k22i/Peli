@@ -15,6 +15,7 @@ import {
 } from "@bindings/livetv";
 import { toastManager } from "@/components/ui/toast";
 import { loadOptions, Player } from "@/lib/player";
+import { isIOS } from "@/lib/platform";
 import { currentProfileQuery, useCurrentProfile } from "@/lib/profile";
 import { deviceSettingsQuery, profileSettingsQuery } from "@/lib/settings";
 
@@ -85,6 +86,7 @@ export const nowNextQuery = (profileId: number, channelIds: readonly string[]) =
     queryFn: async () => list(await LiveTV.NowNext(profileId, [...channelIds])),
     enabled: profileId > 0 && channelIds.length > 0,
     refetchInterval: 60_000,
+    gcTime: isIOS() ? 60_000 : 5 * 60_000,
   });
 
 // These channels' programmes that overlap [from, to) (unix ms).
@@ -99,6 +101,7 @@ export const guideQuery = (
     queryFn: async () => list(await LiveTV.Guide(profileId, [...channelIds], from, to)),
     enabled: profileId > 0 && channelIds.length > 0,
     staleTime: 5 * 60_000,
+    gcTime: isIOS() ? 60_000 : 5 * 60_000,
   });
 
 export function useLiveSources(profileId: number): Source[] {

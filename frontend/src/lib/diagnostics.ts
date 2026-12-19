@@ -3,7 +3,10 @@ import type { AnyRouter } from "@tanstack/react-router";
 import { Events } from "@wailsio/runtime";
 
 import { Service as Diagnostics } from "@bindings/diagnostics";
+import { resetAnimeAnswers } from "@/lib/anime";
+import { clearArtToneCache } from "@/lib/art-tone";
 import { isIOS } from "@/lib/platform";
+import { releaseRankingWorker } from "@/lib/ranking/ranker";
 
 // What lets Peli on a phone show why it broke (#127): errors go to Go's log
 // (Settings › About › Diagnostics shares it), and the route is saved so the
@@ -241,5 +244,8 @@ export function trimWebCacheOnNavigation(router: AnyRouter): () => void {
 export function onMemoryWarning(queryClient: QueryClient): () => void {
   return Events.On(memoryWarningEvent, () => {
     trimCaches(queryClient);
+    clearArtToneCache();
+    resetAnimeAnswers();
+    releaseRankingWorker();
   });
 }

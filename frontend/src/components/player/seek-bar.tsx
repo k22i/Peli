@@ -175,14 +175,19 @@ export function SeekBar({
         start(next);
       }
     };
-    const release = () =>
-      setTimeout(() => {
+    let releaseTimer: ReturnType<typeof setTimeout> | undefined;
+    const release = () => {
+      if (releaseTimer !== undefined) clearTimeout(releaseTimer);
+      releaseTimer = setTimeout(() => {
+        releaseTimer = undefined;
         if (dragging.current !== undefined) finish(dragging.current);
       });
+    };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", release);
     window.addEventListener("pointercancel", release);
     return () => {
+      if (releaseTimer !== undefined) clearTimeout(releaseTimer);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", release);
       window.removeEventListener("pointercancel", release);

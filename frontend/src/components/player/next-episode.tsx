@@ -5,7 +5,9 @@ import { useEffect, useEffectEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import type { Meta } from "@/lib/addon-protocol";
+import { sharper, viaProxy } from "@/lib/artwork-url";
 import { usePreparedNext, type PreparedNext } from "@/lib/next-episode";
+import { isIOS } from "@/lib/platform";
 import { formatTime } from "@/lib/player";
 import type { ProfileSettings } from "@bindings/store";
 import { resolutionLabel } from "@/lib/stream-labels";
@@ -87,7 +89,7 @@ export function NextEpisode({
         <div className="relative w-40 shrink-0 overflow-hidden bg-white/5">
           <img
             decoding="async"
-            src={next.thumbnail}
+            src={viaProxy(sharper(next.thumbnail, "landscape", isIOS() ? "ios" : "desktop"))}
             alt=""
             className={cn(
               "absolute inset-0 size-full object-cover",

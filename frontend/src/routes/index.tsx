@@ -400,7 +400,13 @@ function CatalogHero({
     return () => element.removeEventListener("keydown", page);
   });
 
-  useEffect(() => () => clearTimeout(settling.current), []);
+  useEffect(
+    () => () => {
+      clearTimeout(settling.current);
+      window.clearTimeout(wheel.current.idle);
+    },
+    [],
+  );
   const pick = (dot: number) => {
     const by = (dot - index + count) % count;
     if (by === 1) go(1);

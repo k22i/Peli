@@ -276,6 +276,14 @@ export function StreamList({
     ? active
     : mounted[0] && rowKey(mounted[0]);
 
+  const focusFrame = useRef<number | undefined>(undefined);
+  useEffect(
+    () => () => {
+      if (focusFrame.current !== undefined) cancelAnimationFrame(focusFrame.current);
+    },
+    [],
+  );
+
   const focusRow = (index: number) => {
     const target = () => list.current?.querySelector<HTMLElement>(`[data-row-index="${index}"]`);
     setActive(rowKey(rows[index]!));
@@ -289,7 +297,11 @@ export function StreamList({
       return;
     }
     virtualizer.scrollToIndex(index);
-    requestAnimationFrame(() => target()?.focus());
+    if (focusFrame.current !== undefined) cancelAnimationFrame(focusFrame.current);
+    focusFrame.current = requestAnimationFrame(() => {
+      focusFrame.current = undefined;
+      target()?.focus();
+    });
   };
 
   const nextFocusable = (from: number, step: 1 | -1) => {
@@ -311,12 +323,15 @@ export function StreamList({
     });
     if (target < 0) return;
     setActive(rowKey(rows[target]!));
-    const focus = (tries: number) =>
-      requestAnimationFrame(() => {
+    const focus = (tries: number) => {
+      if (focusFrame.current !== undefined) cancelAnimationFrame(focusFrame.current);
+      focusFrame.current = requestAnimationFrame(() => {
+        focusFrame.current = undefined;
         const found = list.current?.querySelector<HTMLElement>(`[data-row-index="${target}"]`);
         if (found) found.focus({ preventScroll: true });
         else if (tries > 0) focus(tries - 1);
       });
+    };
     focus(10);
   };
   const latestJump = useRef({ jumps, jumpTo });

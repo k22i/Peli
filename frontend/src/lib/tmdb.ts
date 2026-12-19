@@ -466,6 +466,7 @@ const tmdbFindQuery = (key: string, imdb: string, media: Media | undefined) =>
         : (first("movie") ?? first("tv") ?? null);
     },
     staleTime: 7 * day,
+    gcTime: 7 * day,
     retry: 1,
     meta: { persist: true },
   });
@@ -493,6 +494,7 @@ const tmdbDetailsQuery = (key: string, tmdb: number, media: Media) =>
         ),
       ),
     staleTime: day,
+    gcTime: 7 * day,
     retry: 1,
     meta: { persist: true },
   });
@@ -567,6 +569,7 @@ const tmdbCollectionQuery = (key: string, id: number) =>
     queryFn: async ({ signal }) =>
       parseTmdbCollection(await tmdbGet(key, `/collection/${id}`, {}, signal)),
     staleTime: day,
+    gcTime: 7 * day,
     retry: 1,
     meta: { persist: true },
   });
@@ -594,6 +597,7 @@ export const tmdbImdbQuery = (key: string, media: Media, tmdb: number) =>
       return typeof id === "string" && /^tt\d+$/.test(id) ? id : null;
     },
     staleTime: 30 * day,
+    gcTime: 7 * day,
     retry: 1,
     meta: { persist: true },
   });

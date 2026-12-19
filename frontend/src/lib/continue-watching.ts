@@ -250,24 +250,32 @@ export function useContinueWatching(
   profileId: number,
   addons: readonly LoadedAddon[],
   addonsLoading = false,
+  options?: { maxCandidates?: number; enabled?: boolean },
 ) {
+  const enabled = options?.enabled ?? true;
   const client = useQueryClient();
-  const progress = useQuery(continueWatchingQuery(profileId));
-  const watched = useQuery(allWatchedQuery(profileId));
-  const finished = useQuery(finishedProgressQuery(profileId));
-  const dismissed = useQuery(continueDismissedQuery(profileId));
+  const progress = useQuery({ ...continueWatchingQuery(profileId), enabled });
+  const watched = useQuery({ ...allWatchedQuery(profileId), enabled });
+  const finished = useQuery({ ...finishedProgressQuery(profileId), enabled });
+  const dismissed = useQuery({ ...continueDismissedQuery(profileId), enabled });
 
-  const candidates = watchedSeriesCandidates(
-    watched.data ?? [],
-    progress.data ?? [],
-    dismissed.data ?? {},
-    finished.data ?? [],
-  );
+  const allCandidates = enabled
+    ? watchedSeriesCandidates(
+        watched.data ?? [],
+        progress.data ?? [],
+        dismissed.data ?? {},
+        finished.data ?? [],
+      )
+    : [];
+  const candidates =
+    options?.maxCandidates !== undefined
+      ? allCandidates.slice(0, options.maxCandidates)
+      : allCandidates;
 
   const details = useQueries({
     queries: candidates.map((candidate) => ({
       ...titleMetaQuery(addons, candidate.contentType, candidate.contentId),
-      enabled: !addonsLoading && addons.length > 0,
+      enabled: enabled && !addonsLoading && addons.length > 0,
       ...cachedTitleMeta(client, addons, candidate.contentType, candidate.contentId),
     })),
   });

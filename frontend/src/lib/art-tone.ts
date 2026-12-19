@@ -174,6 +174,11 @@ function remember(key: string, grid: ToneGrid | null) {
   if (known.size > cacheLimit) known.delete(known.keys().next().value!);
 }
 
+// Clears cached tone grids under memory pressure.
+export function clearArtToneCache() {
+  known.clear();
+}
+
 export function readTone(url: string, use: ArtUse): Promise<ToneGrid | null> {
   const key = `${use} ${url}`;
   if (known.has(key)) return Promise.resolve(known.get(key)!);

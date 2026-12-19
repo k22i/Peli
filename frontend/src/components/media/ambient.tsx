@@ -1,3 +1,4 @@
+import { sharper, viaProxy } from "@/lib/artwork-url";
 import { cn } from "@/lib/utils";
 
 // A sunrise along the bottom edge: a low warm arc of light, for the screens
@@ -22,6 +23,9 @@ export function Ambient({
   className?: string;
 }) {
   const art = tone === "art" && src;
+  // At blur-[80px], a compact-sized image looks identical while avoiding
+  // decoding a 4K backdrop or bypassing ATS on iOS.
+  const resolved = art ? viaProxy(sharper(src, "poster", "compact")) : undefined;
   return (
     <div
       aria-hidden
@@ -34,10 +38,10 @@ export function Ambient({
       )}
       style={art ? { maskImage: fadeDown, WebkitMaskImage: fadeDown } : undefined}
     >
-      {art ? (
+      {resolved ? (
         <div
           className="absolute -inset-24 bg-cover bg-center opacity-30 blur-[80px] saturate-150 dark:opacity-45 reduced-transparency:opacity-15 reduced-transparency:blur-none"
-          style={{ backgroundImage: `url("${src}")` }}
+          style={{ backgroundImage: `url("${resolved}")` }}
         />
       ) : (
         <div

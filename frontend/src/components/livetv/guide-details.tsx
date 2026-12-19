@@ -10,6 +10,7 @@ import {
   DialogPopup,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { viaProxy } from "@/lib/artwork-url";
 import { clockLabel, type Channel, type Programme } from "@/lib/livetv";
 
 // What a click on a guide block that isn't on now opens (W6): the programme's
@@ -68,7 +69,13 @@ function Details({ programme, channel }: { programme: Programme; channel: Channe
           </div>
         ) : null}
         {programme.icon ? (
-          <img alt="" src={programme.icon} className="max-h-40 rounded-lg" />
+          <img
+            decoding="async"
+            loading="lazy"
+            alt=""
+            src={viaProxy(programme.icon)}
+            className="max-h-40 rounded-lg"
+          />
         ) : null}
       </DialogPanel>
       <DialogFooter>

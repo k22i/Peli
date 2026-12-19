@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { FolderX } from "lucide-react";
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 
 import { NoAddons } from "@/components/addons/no-addons";
 import { GridSkeleton, Notice } from "@/components/browse/browse-page";
@@ -13,6 +13,7 @@ import { PosterGrid } from "@/components/media/poster-grid";
 import { BackButton } from "@/components/title/back-button";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { trimWebCache } from "@/lib/diagnostics";
 import {
   findFolder,
   folderSources,
@@ -191,6 +192,12 @@ function FolderGrid({
 }) {
   const open = useOpenTitle();
   const results = useFolderPages(sources);
+  // Match BrowsePage: trim WebKit's memory cache on iOS as multi-source folder
+  // pages accumulate so deep scrolling doesn't trigger WebContent jetsam kills.
+  const totalPages = results.reduce((sum, result) => sum + (result.data?.pages.length ?? 0), 0);
+  useEffect(() => {
+    if (totalPages > 1) trimWebCache();
+  }, [totalPages]);
   const items = results.map((result) => ({
     metas: result.data?.pages.flatMap((page) => page.metas) ?? [],
     // A source that failed outright has nothing more to give; one whose next

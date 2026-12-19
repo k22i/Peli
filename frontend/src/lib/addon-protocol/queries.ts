@@ -31,6 +31,7 @@ export const manifestQuery = (url: string, client: AddonClient = addonClient) =>
     queryKey: ["addon-manifest", url],
     queryFn: ({ signal }) => client.manifest(url, { signal }),
     staleTime: hour,
+    gcTime: 7 * day,
     retry: 1,
     meta: { persist: true },
   });
@@ -48,6 +49,7 @@ export const catalogQuery = (
     queryKey: ["addon-catalog", addonUrl, type, id, extra],
     queryFn: ({ signal }) => client.catalog(addonUrl, type, id, extra, { signal }),
     staleTime: (query) => freshFor(query.state.data, hour),
+    gcTime: 7 * day,
     retry: 1,
     meta: { persist: true },
   });
@@ -124,6 +126,7 @@ export const metaQuery = (
     queryKey: ["addon-meta", addonUrl, type, id],
     queryFn: ({ signal }) => client.meta(addonUrl, type, id, { signal }),
     staleTime: (query) => freshFor(query.state.data, hour),
+    gcTime: 7 * day,
     retry: 1,
     meta: { persist: true },
   });

@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/responsive-menu";
 import { toastManager } from "@/components/ui/toast";
 import type { Meta } from "@/lib/addon-protocol";
-import { viaProxy } from "@/lib/artwork-url";
+import { sharper, viaProxy } from "@/lib/artwork-url";
 import {
   downloadRows,
   downloadState,
@@ -133,7 +133,8 @@ export function TitleSheetHeader({
     <div className="flex items-center gap-3 border-b px-5 pb-3">
       {title.poster ? (
         <img
-          src={viaProxy(title.poster)}
+          decoding="async"
+          src={viaProxy(sharper(title.poster, "poster", "compact"))}
           alt=""
           className="aspect-2/3 w-11 shrink-0 rounded-md bg-foreground/8 object-cover"
         />

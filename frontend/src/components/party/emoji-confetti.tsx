@@ -68,6 +68,15 @@ export function EmojiConfetti() {
       }
     };
 
+    const releaseBacking = () => {
+      if (element.width !== 0 || element.height !== 0) {
+        element.width = 0;
+        element.height = 0;
+      }
+      width = 0;
+      height = 0;
+    };
+
     const animate = (now: number) => {
       frame = null;
       // A clamped step keeps a stall (a hidden window, a busy main thread) from
@@ -75,11 +84,13 @@ export function EmojiConfetti() {
       const dt = previous === 0 ? 1 / 60 : Math.min((now - previous) / 1000, 0.05);
       previous = now;
       particles = reduceMotion ? stepGentle(particles, dt, now) : step(particles, dt, now);
-      repaint(now);
       if (particles.length > 0) {
+        repaint(now);
         frame = requestAnimationFrame(animate);
       } else {
         previous = 0;
+        // Release the full-screen GPU backing store when idle (~12-31 MB).
+        releaseBacking();
       }
     };
 
@@ -92,11 +103,11 @@ export function EmojiConfetti() {
       element.width = Math.round(width * ratio);
       element.height = Math.round(height * ratio);
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
-      repaint(performance.now());
+      if (particles.length > 0) repaint(performance.now());
     };
 
     const spawnBurst = (emoji: string) => {
-      if (width === 0 || height === 0) resize();
+      if (width === 0 || height === 0 || element.width === 0 || element.height === 0) resize();
       if (width === 0 || height === 0) return;
       const now = performance.now();
       const fresh = reduceMotion
@@ -106,9 +117,14 @@ export function EmojiConfetti() {
       if (frame === null) frame = requestAnimationFrame(animate);
     };
 
-    resize();
-    // jsdom has no ResizeObserver.
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resize);
+    // Only allocate the backing store while particles are active; ResizeObserver
+    // resizes it on demand if the viewport changes mid-burst.
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(() => {
+            if (particles.length > 0) resize();
+          });
     observer?.observe(element);
     mounted = spawnBurst;
 
@@ -118,6 +134,7 @@ export function EmojiConfetti() {
       observer?.disconnect();
       motion.removeEventListener("change", follow);
       particles = [];
+      releaseBacking();
     };
   }, []);
 

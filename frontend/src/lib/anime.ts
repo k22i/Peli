@@ -20,7 +20,9 @@ import { profileSettingsQuery } from "@/lib/settings";
 
 export const notReadyRetryMs = 30_000;
 
-// IMDb id → whether it is anime, from ready answers only.
+// IMDb id → whether it is anime, from ready answers only. Capped so very long
+// sessions don't retain unboundedly many IMDb lookups.
+const knownLimit = 5000;
 const known = new Map<string, boolean>();
 // Asked, not answered yet.
 const asking = new Set<string>();
@@ -59,7 +61,9 @@ function isAnime(imdb: string): boolean | undefined {
   ask(imdb).then(
     (anime) => {
       asking.delete(imdb);
+      known.delete(imdb);
       known.set(imdb, anime);
+      if (known.size > knownLimit) known.delete(known.keys().next().value!);
       changed();
     },
     () => askAgainLater(imdb),

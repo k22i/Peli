@@ -2,6 +2,7 @@ import { useQueries } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { viaProxy } from "@/lib/artwork-url";
 import {
   blocksFor,
   clockLabel,
@@ -15,6 +16,7 @@ import {
   type GuideBlock,
   type Programme,
 } from "@/lib/livetv";
+import { isIOS } from "@/lib/platform";
 import { useCurrentProfile } from "@/lib/profile";
 import { cn } from "@/lib/utils";
 
@@ -58,6 +60,10 @@ export function GuideGrid({
   // The programme a click opened the details for; none while it's closed.
   const [details, setDetails] = useState<{ programme: Programme; channel: Channel }>();
   const width = offsetOf(range.to, range.from, pxPerMinute);
+  // Horizontal window in px for pruning offscreen programme buttons (full 36 h
+  // would mount ~1,200-2,400 buttons at once). Quantized to 360 px steps so
+  // scrolling horizontally only re-renders occasionally.
+  const [horizWindow, setHorizWindow] = useState<{ left: number; right: number } | null>(null);
 
   // The blocks and the now line move on while the view is open, though the
   // axis does not.
@@ -72,14 +78,33 @@ export function GuideGrid({
     count: channels.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => rowHeight,
-    overscan: 8,
+    overscan: isIOS() ? 3 : 8,
     initialRect: { width: 0, height: window.innerHeight },
   });
 
   useLayoutEffect(() => {
     const element = scrollRef.current;
-    if (!element) return;
+    if (!element) return undefined;
     element.scrollLeft = Math.max(0, offsetOf(openedAt - leadInMs, range.from, pxPerMinute));
+    const step = 360;
+    const buffer = 720;
+    const syncWindow = () => {
+      const vw = element.clientWidth;
+      if (vw <= 0) return;
+      const quantLeft = Math.floor(element.scrollLeft / step) * step;
+      const next = { left: Math.max(0, quantLeft - buffer), right: quantLeft + vw + buffer };
+      setHorizWindow((prev) =>
+        prev && prev.left === next.left && prev.right === next.right ? prev : next,
+      );
+    };
+    syncWindow();
+    element.addEventListener("scroll", syncWindow, { passive: true });
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(syncWindow);
+    observer?.observe(element);
+    return () => {
+      element.removeEventListener("scroll", syncWindow);
+      observer?.disconnect();
+    };
   }, [openedAt, range.from]);
 
   const ids = useMemo(() => channels.map((channel) => channel.id), [channels]);
@@ -180,15 +205,22 @@ export function GuideGrid({
                     No guide
                   </div>
                 ) : (
-                  blocksFor(programmes, range.from, range.to, pxPerMinute).map((block) => (
-                    <ProgrammeBlock
-                      key={`${block.programme.channelId}:${block.programme.start}`}
-                      block={block}
-                      now={now}
-                      onPlay={() => void play(channel, group)}
-                      onOpen={(programme) => setDetails({ programme, channel })}
-                    />
-                  ))
+                  blocksFor(programmes, range.from, range.to, pxPerMinute)
+                    .filter(
+                      (block) =>
+                        !horizWindow ||
+                        (block.left + block.width >= horizWindow.left &&
+                          block.left <= horizWindow.right),
+                    )
+                    .map((block) => (
+                      <ProgrammeBlock
+                        key={`${block.programme.channelId}:${block.programme.start}`}
+                        block={block}
+                        now={now}
+                        onPlay={() => void play(channel, group)}
+                        onOpen={(programme) => setDetails({ programme, channel })}
+                      />
+                    ))
                 )}
               </div>
             </div>
@@ -221,8 +253,9 @@ function ChannelLogo({ channel }: { channel: Channel }) {
   }
   return (
     <img
+      decoding="async"
       alt=""
-      src={channel.logo}
+      src={viaProxy(channel.logo)}
       loading="lazy"
       className="size-9 rounded-md object-contain"
       onError={() => setBroken(true)}

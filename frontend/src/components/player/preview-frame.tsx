@@ -30,6 +30,7 @@ export function PreviewFrame({
     >
       {preview.url !== undefined && (
         <img
+          decoding="async"
           src={preview.url}
           alt=""
           width={preview.w}

@@ -1,6 +1,6 @@
 import { Slider } from "@base-ui/react/slider";
 import { Minus, Plus, RotateCcw } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -89,6 +89,8 @@ export function PanelSlider({
   // Fill from the middle (a value that can go either way).
   center?: boolean;
 }) {
+  const dragAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => dragAbort.current?.abort(), []);
   const percent = ((value - min) / (max - min)) * 100;
   const middle = ((0 - min) / (max - min)) * 100;
   return (
@@ -104,8 +106,16 @@ export function PanelSlider({
       <Slider.Control
         onPointerDown={() => {
           if (!onActive) return;
+          dragAbort.current?.abort();
+          const controller = new AbortController();
+          dragAbort.current = controller;
           onActive(true);
-          window.addEventListener("pointerup", () => onActive(false), { once: true });
+          const end = () => {
+            controller.abort();
+            onActive(false);
+          };
+          window.addEventListener("pointerup", end, { once: true, signal: controller.signal });
+          window.addEventListener("pointercancel", end, { once: true, signal: controller.signal });
         }}
         className="relative flex h-6 cursor-pointer touch-none items-center select-none"
       >

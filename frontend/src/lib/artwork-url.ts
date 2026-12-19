@@ -59,8 +59,8 @@ export type ArtworkDevice = "desktop" | "ios" | "compact";
 const anilistCover = /^(https:\/\/s4\.anilist\.co\/file\/anilistcdn\/media\/anime\/cover\/)large\//;
 
 const iosTmdbCap: Record<"ios" | "compact", Partial<Record<ArtworkUse, number>>> = {
-  ios: { backdrop: 1280, landscape: 780 },
-  compact: { backdrop: 1280, landscape: 780, poster: 342 },
+  ios: { backdrop: 1280, landscape: 780, poster: 500, avatar: 185 },
+  compact: { backdrop: 1280, landscape: 780, poster: 342, avatar: 185 },
 };
 
 export function sharper(

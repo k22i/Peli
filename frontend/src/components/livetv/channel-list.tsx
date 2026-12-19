@@ -1,13 +1,13 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueries } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Star } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { scrollParent } from "@/components/media/poster-grid";
 import { Button } from "@/components/ui/button";
+import { viaProxy } from "@/lib/artwork-url";
 import {
   clockLabel,
-  nowNextFor,
   nowNextQuery,
   progressOf,
   usePlayChannel,
@@ -15,10 +15,14 @@ import {
   type Channel,
   type NowNext,
 } from "@/lib/livetv";
+import { isIOS } from "@/lib/platform";
 
 // How often the rows' clock moves: a progress bar that never moved would say
 // the schedule had stopped.
 const tickMs = 30_000;
+// Fetch Now/Next in visible row chunks instead of passing all 5,000+ filtered
+// channel IDs over IPC on every filter keystroke.
+const chunkRows = 40;
 
 // The channels of the group that's on, one row each, in the page's order.
 // The list is virtualized (a large playlist is thousands of rows, #41's
@@ -44,7 +48,6 @@ export function ChannelList({
   const play = usePlayChannel();
   const toggle = useToggleFavourite(profileId);
   const ids = useMemo(() => channels.map((channel) => channel.id), [channels]);
-  const nowNext = useQuery(nowNextQuery(profileId, ids)).data;
   const [clock, setClock] = useState(() => Date.now());
 
   useEffect(() => {
@@ -81,9 +84,23 @@ export function ChannelList({
     getScrollElement: () => scrollElement,
     estimateSize: () => 76,
     scrollMargin: top,
-    overscan: 6,
+    overscan: isIOS() ? 3 : 6,
     initialRect: { width: 0, height: window.innerHeight },
   });
+
+  const virtualItems = virtualizer.getVirtualItems();
+  const chunks = [...new Set(virtualItems.map((item) => Math.floor(item.index / chunkRows)))];
+  const nowNextResults = useQueries({
+    queries: chunks.map((chunk) =>
+      nowNextQuery(profileId, ids.slice(chunk * chunkRows, chunk * chunkRows + chunkRows)),
+    ),
+  });
+  const nowNextById = new Map<string, NowNext>();
+  for (const result of nowNextResults) {
+    if (!result.data) continue;
+    for (const entry of result.data) nowNextById.set(entry.channelId, entry);
+  }
+  const favSet = useMemo(() => new Set(favourites), [favourites]);
 
   return (
     <ul
@@ -92,7 +109,7 @@ export function ChannelList({
       className="relative px-page"
       style={{ height: virtualizer.getTotalSize() }}
     >
-      {virtualizer.getVirtualItems().map((row) => {
+      {virtualItems.map((row) => {
         const channel = channels[row.index]!;
         return (
           <li
@@ -102,8 +119,8 @@ export function ChannelList({
           >
             <ChannelRow
               channel={channel}
-              entry={nowNextFor(nowNext, channel.id)}
-              favourite={favourites.includes(channel.id)}
+              entry={nowNextById.get(channel.id)}
+              favourite={favSet.has(channel.id)}
               clock={clock}
               group={group}
               play={play}
@@ -199,7 +216,8 @@ function ChannelLogo({ channel }: { channel: Channel }) {
     <span className="grid size-12 shrink-0 place-items-center rounded-lg bg-foreground/5">
       {channel.logo !== "" && !broken ? (
         <img
-          src={channel.logo}
+          decoding="async"
+          src={viaProxy(channel.logo)}
           alt=""
           loading="lazy"
           onError={() => setBroken(true)}

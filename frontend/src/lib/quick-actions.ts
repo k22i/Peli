@@ -66,10 +66,15 @@ type Details = { library: readonly LibraryItem[]; addons: readonly LoadedAddon[]
 // use. Mounted on iOS only.
 export function useQuickActionSync(profileId: number, locked: boolean) {
   const client = useQueryClient();
-  const library = useQuery(libraryQuery(profileId)).data;
-  const { addons, loading } = useLoadedAddons(profileId);
-  const { entries: watching, metaById } = useContinueWatching(profileId, addons, loading);
-  const entries = watching.slice(0, candidates);
+  const library = useQuery({ ...libraryQuery(profileId), enabled: !locked }).data;
+  const { addons, loading } = useLoadedAddons(locked ? 0 : profileId);
+  // Only evaluate at most `candidates` (4) up-next series instead of pinning
+  // all 24 full series Metas as permanently active queries on iOS.
+  const { entries: watching, metaById } = useContinueWatching(profileId, addons, loading, {
+    maxCandidates: candidates,
+    enabled: !locked,
+  });
+  const entries = locked ? [] : watching.slice(0, candidates);
   const details: Details = { library: library ?? [], addons };
   const metas = useQueries({
     queries: entries.map((entry) => {
