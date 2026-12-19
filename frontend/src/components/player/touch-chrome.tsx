@@ -16,6 +16,7 @@ import {
   Lock,
   Minus,
   Moon,
+  PictureInPicture2,
   Plus,
   Repeat,
   SlidersHorizontal,
@@ -119,6 +120,7 @@ export function TouchTopRow({
   onBack,
   tracks,
   party,
+  onPip,
   onLock,
   more,
   className,
@@ -132,6 +134,8 @@ export function TouchTopRow({
   // The watch party (ADR-0063): the sheet the desktop's W key opens, while
   // something plays or this device is already in a party.
   party?: { open: boolean; inParty: boolean; unread: boolean; onOpen: () => void } | undefined;
+  // Native iOS Picture-in-Picture.
+  onPip?: (() => void) | undefined;
   onLock?: (() => void) | undefined;
   more?: ReactNode;
   className?: string | false | undefined;
@@ -194,6 +198,11 @@ export function TouchTopRow({
                 className="absolute top-2 right-2 size-1.5 rounded-full bg-[#ffb547]"
               />
             )}
+          </GlassButton>
+        )}
+        {onPip && (
+          <GlassButton label="Picture in Picture" bare onClick={onPip}>
+            <PictureInPicture2 />
           </GlassButton>
         )}
         {onLock && (

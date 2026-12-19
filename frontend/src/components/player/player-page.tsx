@@ -2723,6 +2723,7 @@ function PlayerFile({
         title={playing?.title}
         episode={playing?.episode}
         onBack={leave}
+        onPip={ready && isIOS() ? () => void Player.SetMini(true).catch(() => {}) : undefined}
         onLock={ready ? lock : undefined}
         tracks={
           ready && (subtitlesMenu || audioTracks.length > 1)

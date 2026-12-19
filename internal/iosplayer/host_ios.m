@@ -12,6 +12,9 @@
 #define GLES_SILENCE_DEPRECATION 1
 #import <UIKit/UIKit.h>
 #import <AVFoundation/AVFoundation.h>
+#import <AVKit/AVKit.h>
+#import <CoreMedia/CoreMedia.h>
+#import <CoreVideo/CoreVideo.h>
 #import <MediaAccessibility/MediaAccessibility.h>
 #import <MediaPlayer/MediaPlayer.h>
 #import <objc/runtime.h>
@@ -239,6 +242,8 @@ static UIColor *g_rootBackground;
 
 static void volume_attach(UIView *root);
 static void volume_detach(void);
+static void pip_attach(UIView *host);
+static void pip_detach(void);
 
 static void *get_proc_address(void *ctx, const char *name) { return dlsym(RTLD_DEFAULT, name); }
 static void on_update(void *ctx) { [g_view requestDraw]; }
@@ -274,6 +279,7 @@ int peli_host_attach(void *vcHandle, void *mpvHandle) {
 		}
 		g_view = v;
 		volume_attach(root);
+		pip_attach(v);
 	};
 	if (NSThread.isMainThread) work(); else dispatch_sync(dispatch_get_main_queue(), work);
 	if (rc) return rc;
@@ -313,6 +319,7 @@ void peli_host_detach(void) {
 		[v releaseGL];
 	});
 	void (^work)(void) = ^{
+		pip_detach();
 		[v teardown];
 		[v removeFromSuperview];
 		volume_detach();
@@ -815,4 +822,188 @@ void peli_media_clear(void) {
 		info.nowPlayingInfo = nil;
 		info.playbackState = MPNowPlayingPlaybackStateStopped;
 	});
+}
+
+// ---- Native iOS Picture-in-Picture (AVKit + AVSampleBufferDisplayLayer) -----
+
+@interface PeliPiPController : NSObject <AVPictureInPictureControllerDelegate, AVPictureInPictureSampleBufferPlaybackDelegate>
+@property(nonatomic, strong) AVSampleBufferDisplayLayer *displayLayer;
+@property(nonatomic, strong) AVPictureInPictureController *pip;
+@property(nonatomic) BOOL paused;
+@property(nonatomic) double position;
+@property(nonatomic) double duration;
+@end
+
+@implementation PeliPiPController {
+	_Atomic int _active;
+}
+
+- (instancetype)initWithHostView:(UIView *)host {
+	if (!(self = [super init])) return nil;
+	if (!AVPictureInPictureController.isPictureInPictureSupported) return nil;
+	_displayLayer = [AVSampleBufferDisplayLayer layer];
+	_displayLayer.frame = CGRectMake(0, 0, 1, 1);
+	_displayLayer.videoGravity = AVLayerVideoGravityResizeAspect;
+	_displayLayer.opacity = 0.001f;
+	[host.layer addSublayer:_displayLayer];
+	AVPictureInPictureControllerContentSource *src =
+		[[AVPictureInPictureControllerContentSource alloc] initWithSampleBufferDisplayLayer:_displayLayer
+		                                                                   playbackDelegate:self];
+	_pip = [[AVPictureInPictureController alloc] initWithContentSource:src];
+	_pip.delegate = self;
+	_pip.canStartPictureInPictureAutomaticallyFromInline = YES;
+	return self;
+}
+
+- (BOOL)isActive { return atomic_load(&_active) != 0; }
+
+- (void)teardown {
+	if (_pip.isPictureInPictureActive) [_pip stopPictureInPicture];
+	_pip.delegate = nil;
+	_pip = nil;
+	[_displayLayer flushAndRemoveImage];
+	[_displayLayer removeFromSuperlayer];
+	_displayLayer = nil;
+	atomic_store(&_active, 0);
+}
+
+- (void)pictureInPictureControllerWillStartPictureInPicture:(AVPictureInPictureController *)controller {
+	atomic_store(&_active, 1);
+	peliPiPState(1);
+}
+
+- (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)controller {
+	atomic_store(&_active, 0);
+	[_displayLayer flushAndRemoveImage];
+	peliPiPState(0);
+}
+
+- (void)pictureInPictureController:(AVPictureInPictureController *)controller
+failedToStartPictureInPictureWithError:(NSError *)error {
+	atomic_store(&_active, 0);
+	peliPiPState(0);
+}
+
+- (void)pictureInPictureController:(AVPictureInPictureController *)controller
+restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:(void (^)(BOOL))completionHandler {
+	if (completionHandler) completionHandler(YES);
+}
+
+- (void)pictureInPictureController:(AVPictureInPictureController *)controller setPlaying:(BOOL)playing {
+	peliMediaCommand(playing ? PELI_MEDIA_PLAY : PELI_MEDIA_PAUSE, 0);
+}
+
+- (CMTimeRange)pictureInPictureControllerTimeRangeForPlayback:(AVPictureInPictureController *)controller {
+	if (_duration <= 0) return CMTimeRangeMake(kCMTimeZero, kCMTimePositiveInfinity);
+	return CMTimeRangeMake(kCMTimeZero, CMTimeMakeWithSeconds(_duration, 600));
+}
+
+- (BOOL)pictureInPictureControllerIsPlaybackPaused:(AVPictureInPictureController *)controller {
+	return _paused;
+}
+
+- (void)pictureInPictureController:(AVPictureInPictureController *)controller
+         didTransitionToRenderSize:(CMVideoDimensions)newRenderSize {}
+
+- (void)pictureInPictureController:(AVPictureInPictureController *)controller
+                    skipByInterval:(CMTime)skipInterval
+                 completionHandler:(void (^)(void))completionHandler {
+	peliMediaCommand(PELI_MEDIA_SEEK_BY, CMTimeGetSeconds(skipInterval));
+	if (completionHandler) completionHandler();
+}
+
+@end
+
+static PeliPiPController *g_pip;
+
+static void pip_attach(UIView *host) { // main thread
+	if (g_pip || !host) return;
+	g_pip = [[PeliPiPController alloc] initWithHostView:host];
+}
+
+static void pip_detach(void) { // main thread
+	if (!g_pip) return;
+	[g_pip teardown];
+	g_pip = nil;
+}
+
+int peli_pip_set(int on) {
+	__block int rc = -1;
+	on_main(^{
+		if (!g_pip || !g_pip.pip) return;
+		if (on) {
+			if (!g_pip.pip.isPictureInPictureActive) [g_pip.pip startPictureInPicture];
+		} else {
+			if (g_pip.pip.isPictureInPictureActive) [g_pip.pip stopPictureInPicture];
+		}
+		rc = 0;
+	});
+	return rc;
+}
+
+int peli_pip_active(void) {
+	return g_pip && [g_pip isActive] ? 1 : 0;
+}
+
+void peli_pip_update(int paused, double position, double duration) {
+	dispatch_async(dispatch_get_main_queue(), ^{
+		if (!g_pip) return;
+		g_pip.paused = paused != 0;
+		g_pip.position = position;
+		g_pip.duration = duration;
+		[g_pip.pip invalidatePlaybackState];
+	});
+}
+
+void peli_pip_enqueue_bgra(const void *data, int w, int h, int stride) {
+	if (!data || w <= 0 || h <= 0 || stride < w * 4) return;
+	PeliPiPController *pip = g_pip;
+	if (!pip || !pip.displayLayer) return;
+
+	CVPixelBufferRef pb = NULL;
+	NSDictionary *attrs = @{
+		(id)kCVPixelBufferIOSurfacePropertiesKey: @{},
+		(id)kCVPixelBufferCGImageCompatibilityKey: @YES,
+		(id)kCVPixelBufferCGBitmapContextCompatibilityKey: @YES,
+	};
+	if (CVPixelBufferCreate(kCFAllocatorDefault, (size_t)w, (size_t)h,
+	                        kCVPixelFormatType_32BGRA, (__bridge CFDictionaryRef)attrs, &pb) != kCVReturnSuccess || !pb) {
+		return;
+	}
+	CVPixelBufferLockBaseAddress(pb, 0);
+	uint8_t *dst = (uint8_t *)CVPixelBufferGetBaseAddress(pb);
+	size_t dstStride = CVPixelBufferGetBytesPerRow(pb);
+	const uint8_t *src = (const uint8_t *)data;
+	size_t copyBytes = (size_t)w * 4;
+	for (int y = 0; y < h; y++) {
+		memcpy(dst + (size_t)y * dstStride, src + (size_t)y * (size_t)stride, copyBytes);
+	}
+	CVPixelBufferUnlockBaseAddress(pb, 0);
+
+	CMVideoFormatDescriptionRef fmt = NULL;
+	if (CMVideoFormatDescriptionCreateForImageBuffer(kCFAllocatorDefault, pb, &fmt) != noErr || !fmt) {
+		CVPixelBufferRelease(pb);
+		return;
+	}
+	CMSampleTimingInfo timing = {
+		.duration = CMTimeMake(1, 30),
+		.presentationTimeStamp = CMClockGetTime(CMClockGetHostTimeClock()),
+		.decodeTimeStamp = kCMTimeInvalid,
+	};
+	CMSampleBufferRef sb = NULL;
+	if (CMSampleBufferCreateForImageBuffer(kCFAllocatorDefault, pb, true, NULL, NULL, fmt, &timing, &sb) == noErr && sb) {
+		CFArrayRef attachments = CMSampleBufferGetSampleAttachmentsArray(sb, true);
+		if (attachments && CFArrayGetCount(attachments) > 0) {
+			CFMutableDictionaryRef dict = (CFMutableDictionaryRef)CFArrayGetValueAtIndex(attachments, 0);
+			CFDictionarySetValue(dict, kCMSampleAttachmentKey_DisplayImmediately, kCFBooleanTrue);
+		}
+		AVSampleBufferDisplayLayer *layer = pip.displayLayer;
+		dispatch_async(dispatch_get_main_queue(), ^{
+			if (layer.status == AVQueuedSampleBufferRenderingStatusFailed) [layer flush];
+			[layer enqueueSampleBuffer:sb];
+			CFRelease(sb);
+		});
+	}
+	CFRelease(fmt);
+	CVPixelBufferRelease(pb);
 }

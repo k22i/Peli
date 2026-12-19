@@ -141,6 +141,9 @@ type Engine struct {
 	suspendMu sync.Mutex
 	held      bool
 
+	// pipCancel stops the background PiP frame feeder when PiP exits or closes.
+	pipCancel context.CancelFunc
+
 	watching    *playback.Watching
 	nowPlaying  playback.NowPlaying
 	mediaDirty  bool
@@ -520,6 +523,7 @@ func (e *Engine) Stop() error {
 // The footprint on either side of the teardown is logged, so a device's log
 // says whether closing a session gave its memory back (ios/README.md).
 func (e *Engine) closeSession(ses *session) {
+	e.stopPiPFeed()
 	e.stopAutoCrop()
 	e.stopSync()
 	// A file that still plays is ended while mpv is alive, as the desktop
@@ -672,6 +676,92 @@ func (e *Engine) setSmooth(on bool) float64 {
 		v = 1
 	}
 	return float64(C.peli_host_smooth(v))
+}
+
+// SetMini starts (true) or stops (false) native iOS Picture-in-Picture.
+func (e *Engine) SetMini(on bool) error {
+	if e.current() == nil {
+		return playback.ErrNotPlaying
+	}
+	v := C.int(0)
+	if on {
+		v = 1
+	}
+	if C.peli_pip_set(v) != 0 {
+		return playback.ErrUnavailable
+	}
+	return nil
+}
+
+//export peliPiPState
+func peliPiPState(active C.int) {
+	e := audioTarget.Load()
+	if e == nil {
+		return
+	}
+	if active != 0 {
+		e.startPiPFeed()
+	} else {
+		e.stopPiPFeed()
+	}
+}
+
+func (e *Engine) startPiPFeed() {
+	e.mu.Lock()
+	if e.pipCancel != nil {
+		e.mu.Unlock()
+		return
+	}
+	ses := e.s
+	if ses == nil {
+		e.mu.Unlock()
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	e.pipCancel = cancel
+	e.mu.Unlock()
+	safego.Go("iosplayer: pip", func() { e.feedPiP(ctx, ses) })
+}
+
+func (e *Engine) stopPiPFeed() {
+	e.mu.Lock()
+	if e.pipCancel != nil {
+		e.pipCancel()
+		e.pipCancel = nil
+	}
+	e.mu.Unlock()
+}
+
+// feedPiP pushes frames into AVSampleBufferDisplayLayer using mpv's
+// screenshot-raw (no OpenGL ES commands) so PiP renders safely in background.
+func (e *Engine) feedPiP(ctx context.Context, ses *session) {
+	ticker := time.NewTicker(time.Second / 24)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ses.done:
+			return
+		case <-ticker.C:
+		}
+		if e.Snapshot().Paused {
+			continue
+		}
+		v, err := ses.m.commandResult("screenshot-raw", "subtitles", "bgr0")
+		if err != nil {
+			continue
+		}
+		m, _ := v.(map[string]any)
+		data, _ := m["data"].([]byte)
+		w, _ := m["w"].(int64)
+		h, _ := m["h"].(int64)
+		stride, _ := m["stride"].(int64)
+		if len(data) == 0 || w <= 0 || h <= 0 || stride < w*4 {
+			continue
+		}
+		C.peli_pip_enqueue_bgra(unsafe.Pointer(&data[0]), C.int(w), C.int(h), C.int(stride))
+	}
 }
 
 func (e *Engine) SetMuted(muted bool) error { return e.set("mute", playback.YesNo(muted)) }
@@ -1390,6 +1480,7 @@ func (e *Engine) flush(ses *session) float64 {
 			paused = 1
 		}
 		C.peli_media_show(ct, ca, paused, C.double(media.position), C.double(media.duration), C.double(media.speed))
+		C.peli_pip_update(paused, C.double(media.position), C.double(media.duration))
 		C.free(unsafe.Pointer(ct))
 		C.free(unsafe.Pointer(ca))
 	}
@@ -1535,6 +1626,10 @@ func (e *Engine) Suspend() {
 	defer e.suspendMu.Unlock()
 	C.peli_host_park()
 	e.held = true
+	// When native PiP is active, keep playback running while GL stays parked.
+	if C.peli_pip_active() != 0 {
+		return
+	}
 	e.pauseNow()
 }
 

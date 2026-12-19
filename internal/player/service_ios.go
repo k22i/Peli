@@ -343,7 +343,12 @@ func (s *Service) SystemCaptions() bool {
 
 func (s *Service) FrameStep(back bool) error   { return ErrDesktopOnly }
 func (s *Service) SetFullscreen(on bool) error { return ErrDesktopOnly }
-func (s *Service) SetMini(on bool) error       { return ErrDesktopOnly }
+func (s *Service) SetMini(on bool) error {
+	if e, ok := s.engine_().(interface{ SetMini(bool) error }); ok {
+		return e.SetMini(on)
+	}
+	return ErrDesktopOnly
+}
 func (s *Service) AudioDevices() ([]AudioDevice, error) {
 	return nil, ErrDesktopOnly
 }

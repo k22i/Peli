@@ -111,5 +111,13 @@ void peliMediaCommand(int command, double value);
 void peli_media_start(void);
 void peli_media_show(const char *title, const char *artist, int paused, double position, double duration, double speed);
 void peli_media_clear(void);
+// Native iOS Picture-in-Picture (AVPictureInPictureController +
+// AVSampleBufferDisplayLayer). Frames are fed via peli_pip_enqueue_bgra with
+// zero OpenGL ES calls so PiP runs safely while the app is backgrounded.
+void peliPiPState(int active);
+int peli_pip_set(int on);
+int peli_pip_active(void);
+void peli_pip_update(int paused, double position, double duration);
+void peli_pip_enqueue_bgra(const void *data, int w, int h, int stride);
 
 #endif
