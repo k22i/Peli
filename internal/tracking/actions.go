@@ -535,10 +535,30 @@ func (s *Service) simklLists(ctx context.Context, profileID uint64, kind string)
 	} else if kind == "anime" {
 		items = lib.Anime
 	}
+	now := s.now()
 	s.listsMu.Lock()
-	s.lists[key] = cachedLists{at: s.now(), items: items}
+	for k, v := range s.lists {
+		if now.Sub(v.at) >= listsFetched {
+			delete(s.lists, k)
+		}
+	}
+	s.lists[key] = cachedLists{at: now, items: items}
 	s.listsMu.Unlock()
 	return items, nil
+}
+
+// ClearCaches drops cached tracker libraries and idle HTTP connections under
+// memory pressure.
+func (s *Service) ClearCaches() {
+	s.listsMu.Lock()
+	clear(s.lists)
+	s.listsMu.Unlock()
+	if s.simkl != nil {
+		s.simkl.CloseIdleConnections()
+	}
+	if s.anilist != nil {
+		s.anilist.CloseIdleConnections()
+	}
 }
 
 type listKey struct {

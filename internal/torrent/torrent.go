@@ -156,6 +156,7 @@ type Service struct {
 	mu      sync.Mutex
 	client  *torrent.Client
 	cache   *cache
+	evictCh chan pieceKey
 	server  *http.Server
 	base    string // http://127.0.0.1:<port>/<secret>
 	secret  string
@@ -374,18 +375,26 @@ func (s *Service) startLocked(max int64) error {
 	}
 	secret := make([]byte, 16)
 	_, _ = rand.Read(secret)
-	c.mu.Lock()
-	c.evicted = func(key pieceKey) {
-		// Not while the cache is locked: the client calls the cache under
-		// its own lock.
-		go func() {
+	evictCh := make(chan pieceKey, 256)
+	go func() {
+		for key := range evictCh {
 			if t, ok := client.Torrent(key.hash); ok && t.Info() != nil && key.index < t.NumPieces() {
 				t.Piece(key.index).UpdateCompletion()
 			}
-		}()
+		}
+	}()
+	c.mu.Lock()
+	c.evicted = func(key pieceKey) {
+		// Not while the cache is locked: the client calls the cache under
+		// its own lock. Route through a bounded worker rather than spawning
+		// one goroutine per evicted piece.
+		select {
+		case evictCh <- key:
+		default:
+		}
 	}
 	c.mu.Unlock()
-	s.client, s.cache, s.secret = client, c, hex.EncodeToString(secret)
+	s.client, s.cache, s.evictCh, s.secret = client, c, evictCh, hex.EncodeToString(secret)
 	s.base = "http://" + listener.Addr().String() + "/" + s.secret
 	s.server = &http.Server{Handler: s, ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = s.server.Serve(listener) }()
@@ -438,7 +447,16 @@ func (s *Service) closeLocked() {
 		s.server = nil
 	}
 	if s.client != nil {
+		if s.cache != nil {
+			s.cache.mu.Lock()
+			s.cache.evicted = func(pieceKey) {}
+			s.cache.mu.Unlock()
+		}
 		s.client.Close()
+		if s.evictCh != nil {
+			close(s.evictCh)
+			s.evictCh = nil
+		}
 		s.client, s.cache = nil, nil
 	}
 }
@@ -599,7 +617,8 @@ func (ses *session) measure() {
 
 func window(samples []int64) []int64 {
 	if len(samples) > 4 {
-		return samples[len(samples)-4:]
+		copy(samples, samples[len(samples)-4:])
+		return samples[:4]
 	}
 	return samples
 }

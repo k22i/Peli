@@ -7,6 +7,8 @@
 package animelist
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -237,42 +239,72 @@ func (l *List) download(ctx context.Context) ([]Entry, error) {
 	if res.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("HTTP %d", res.StatusCode)
 	}
-	data, err := io.ReadAll(io.LimitReader(res.Body, 64<<20))
-	if err != nil {
-		return nil, err
-	}
-	entries, err := parse(data)
-	if err != nil {
-		return nil, err
-	}
-	if err := os.MkdirAll(filepath.Dir(l.path), 0o700); err == nil {
-		tmp := l.path + ".tmp"
-		if err := os.WriteFile(tmp, data, 0o600); err == nil {
-			_ = os.Rename(tmp, l.path)
+	limited := io.LimitReader(res.Body, 64<<20)
+	// Stream to disk first when a path is configured so the ~6 MB raw JSON
+	// never sits in RAM alongside the decoded entries.
+	if l.path != "" {
+		if err := os.MkdirAll(filepath.Dir(l.path), 0o700); err == nil {
+			tmp := l.path + ".tmp"
+			if f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600); err == nil {
+				_, copyErr := io.Copy(f, limited)
+				closeErr := f.Close()
+				if copyErr != nil || closeErr != nil {
+					_ = os.Remove(tmp)
+					if copyErr != nil {
+						return nil, copyErr
+					}
+					return nil, closeErr
+				}
+				entries, parseErr := readFile(tmp)
+				if parseErr != nil {
+					_ = os.Remove(tmp)
+					return nil, parseErr
+				}
+				_ = os.Rename(tmp, l.path)
+				return entries, nil
+			}
 		}
 	}
-	return entries, nil
+	return parseReader(limited)
 }
 
 func readFile(path string) ([]Entry, error) {
-	data, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
-	return parse(data)
+	defer f.Close()
+	return parseReader(bufio.NewReaderSize(f, 32<<10))
 }
 
 func parse(data []byte) ([]Entry, error) {
-	var rows []wire
-	if err := json.Unmarshal(data, &rows); err != nil {
+	return parseReader(bytes.NewReader(data))
+}
+
+type tmdbWire struct {
+	Movie json.RawMessage `json:"movie"`
+	TV    json.RawMessage `json:"tv"`
+}
+
+func parseReader(r io.Reader) ([]Entry, error) {
+	dec := json.NewDecoder(r)
+	tok, err := dec.Token()
+	if err != nil {
 		return nil, err
 	}
-	entries := make([]Entry, 0, len(rows))
-	for _, row := range rows {
+	if delim, ok := tok.(json.Delim); !ok || delim != '[' {
+		return nil, errors.New("animelist: expected JSON array")
+	}
+	entries := make([]Entry, 0, 1024)
+	for dec.More() {
+		var row wire
+		if err := dec.Decode(&row); err != nil {
+			return nil, err
+		}
 		if row.AniList == 0 {
 			continue
 		}
-		e := Entry{AniList: row.AniList, Kitsu: row.Kitsu, MAL: row.MAL, IMDb: row.IMDb, Type: row.Type}
+		e := Entry{AniList: row.AniList, Kitsu: row.Kitsu, MAL: row.MAL, IMDb: row.IMDb, Type: internType(row.Type)}
 		if row.Season != nil && row.Season.TVDB != nil {
 			season := *row.Season.TVDB
 			e.Season = &season
@@ -280,20 +312,65 @@ func parse(data []byte) ([]Entry, error) {
 		if row.Offset != nil && row.Offset.TVDB != nil {
 			e.Offset = *row.Offset.TVDB
 		}
-		var tmdb map[string]json.RawMessage
-		if json.Unmarshal(row.TMDB, &tmdb) == nil {
-			if _, ok := tmdb["movie"]; ok {
-				e.TMDB = "movie"
-			} else if _, ok := tmdb["tv"]; ok {
-				e.TMDB = "tv"
+		if raw := bytes.TrimSpace(row.TMDB); len(raw) > 0 && raw[0] == '{' {
+			var tmdb tmdbWire
+			if json.Unmarshal(raw, &tmdb) == nil {
+				if len(tmdb.Movie) > 0 {
+					e.TMDB = "movie"
+				} else if len(tmdb.TV) > 0 {
+					e.TMDB = "tv"
+				}
 			}
 		}
 		entries = append(entries, e)
+	}
+	if _, err := dec.Token(); err != nil {
+		return nil, err
 	}
 	if len(entries) == 0 {
 		return nil, errors.New("animelist: empty list")
 	}
 	return entries, nil
+}
+
+func internType(s string) string {
+	switch s {
+	case "TV":
+		return "TV"
+	case "MOVIE":
+		return "MOVIE"
+	case "OVA":
+		return "OVA"
+	case "ONA":
+		return "ONA"
+	case "SPECIAL":
+		return "SPECIAL"
+	case "MUSIC":
+		return "MUSIC"
+	default:
+		return s
+	}
+}
+
+// Unload drops the in-memory lookup maps so GC can reclaim them under memory
+// pressure; the next lookup reloads transparently from disk.
+func (l *List) Unload() {
+	if l.path == "" {
+		return
+	}
+	l.mu.Lock()
+	l.anilist = nil
+	l.kitsu = nil
+	l.mal = nil
+	l.imdb = nil
+	l.mu.Unlock()
+}
+
+// CloseIdleConnections drops idle pooled HTTP connections.
+func (l *List) CloseIdleConnections() {
+	if l.http != nil {
+		l.http.CloseIdleConnections()
+	}
 }
 
 // swap indexes entries outside the lock and puts the maps in place.
@@ -309,7 +386,9 @@ func (l *List) swap(entries []Entry, loaded time.Time) {
 // index replaces the maps. Call with l.mu held, or before l is shared.
 func (l *List) index(entries []Entry) {
 	l.anilist = make(map[int]*Entry, len(entries))
-	l.kitsu, l.mal, l.imdb = map[int]*Entry{}, map[int]*Entry{}, map[string][]*Entry{}
+	l.kitsu = make(map[int]*Entry, len(entries)/2)
+	l.mal = make(map[int]*Entry, len(entries))
+	l.imdb = make(map[string][]*Entry, len(entries)/3)
 	for i := range entries {
 		e := &entries[i]
 		l.anilist[e.AniList] = e

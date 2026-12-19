@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -23,13 +24,26 @@ const (
 	imageTimeout = 15 * time.Second
 )
 
-var imageClient = &http.Client{
-	Timeout: imageTimeout,
-	Transport: &http.Transport{
-		MaxIdleConns:        32,
-		MaxIdleConnsPerHost: 12,
-		IdleConnTimeout:     60 * time.Second,
+var imageClient = func() *http.Client {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.MaxIdleConns = 32
+	tr.MaxIdleConnsPerHost = 12
+	tr.IdleConnTimeout = 60 * time.Second
+	return &http.Client{
+		Timeout:   imageTimeout,
+		Transport: tr,
+	}
+}()
+
+var imageCopyPool = sync.Pool{
+	New: func() any {
+		buf := make([]byte, 32<<10)
+		return &buf
 	},
+}
+
+func closeImageProxyIdle() {
+	imageClient.CloseIdleConnections()
 }
 
 var imageSem = make(chan struct{}, 16)
@@ -83,6 +97,8 @@ func imageProxy(next http.Handler) http.Handler {
 		}
 		w.Header().Set("Content-Type", kind)
 		w.Header().Set("Cache-Control", "public, max-age=86400")
-		io.Copy(w, io.LimitReader(resp.Body, imageLimit))
+		bufp := imageCopyPool.Get().(*[]byte)
+		_, _ = io.CopyBuffer(w, io.LimitReader(resp.Body, imageLimit), *bufp)
+		imageCopyPool.Put(bufp)
 	})
 }

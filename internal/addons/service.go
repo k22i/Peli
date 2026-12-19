@@ -124,14 +124,28 @@ func (s *Service) Fetch(ctx context.Context, rawURL string) (Response, error) {
 		return Response{}, failure(ctx)
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, MaxBody+1))
+	var buf strings.Builder
+	if resp.ContentLength > 0 {
+		if resp.ContentLength > MaxBody {
+			return Response{}, ErrTooLarge
+		}
+		buf.Grow(int(resp.ContentLength))
+	}
+	n, err := io.Copy(&buf, io.LimitReader(resp.Body, MaxBody+1))
 	if err != nil {
 		return Response{}, failure(ctx)
 	}
-	if len(body) > MaxBody {
+	if n > MaxBody {
 		return Response{}, ErrTooLarge
 	}
-	return Response{Status: resp.StatusCode, Body: string(body)}, nil
+	return Response{Status: resp.StatusCode, Body: buf.String()}, nil
+}
+
+// CloseIdleConnections drops idle pooled HTTP connections.
+func (s *Service) CloseIdleConnections() {
+	if s.http != nil {
+		s.http.CloseIdleConnections()
+	}
 }
 
 // builtin answers u from the built-in addon its host names.

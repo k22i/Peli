@@ -101,7 +101,9 @@ func (s *Service) record(sess *session, e ActivityEntry) {
 	}
 	sess.activity.entries = append(sess.activity.entries, e)
 	if n := len(sess.activity.entries); n > activityKept {
-		sess.activity.entries = sess.activity.entries[n-activityKept:]
+		copy(sess.activity.entries, sess.activity.entries[n-activityKept:])
+		clear(sess.activity.entries[activityKept:])
+		sess.activity.entries = sess.activity.entries[:activityKept]
 	}
 	s.emit(EventActivity, activityOf(sess))
 }
@@ -204,7 +206,9 @@ func (s *Service) onActivityLog(sess *session, payload json.RawMessage) {
 	}
 	slices.SortStableFunc(sess.activity.entries, func(a, b ActivityEntry) int { return cmp.Compare(a.At, b.At) })
 	if n := len(sess.activity.entries); n > activityKept {
-		sess.activity.entries = sess.activity.entries[n-activityKept:]
+		copy(sess.activity.entries, sess.activity.entries[n-activityKept:])
+		clear(sess.activity.entries[activityKept:])
+		sess.activity.entries = sess.activity.entries[:activityKept]
 	}
 	s.emit(EventActivity, activityOf(sess))
 }

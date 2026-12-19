@@ -94,6 +94,7 @@ type peli struct {
 
 	client       *nuvio.Client
 	animeList    *animelist.List
+	anilistAddon *anilistaddon.Addon
 	addonFetcher *addons.Service
 }
 
@@ -170,8 +171,8 @@ func newPeli(dbPath string) *peli {
 	// Addon requests the webview's fetch can't make (#37), and the addons
 	// built into Peli (#107): AniList's lists and details (#108).
 	p.addonFetcher = addons.NewService(appinfo.Version)
-	p.addonFetcher.Register(anilistaddon.Name,
-		anilistaddon.New(anilistClient, p.animeList, anilistaddon.KitsuURL, appinfo.Version))
+	p.anilistAddon = anilistaddon.New(anilistClient, p.animeList, anilistaddon.KitsuURL, appinfo.Version)
+	p.addonFetcher.Register(anilistaddon.Name, p.anilistAddon)
 	safego.Go("animelist: download", func() { p.animeList.Warm(context.Background()) })
 	player.ReportTo(p.players, func(r playback.Report) {
 		p.watched.Report(r)

@@ -1,6 +1,7 @@
 package plugins
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -182,7 +183,7 @@ func (f *fetcher) do(ctx context.Context, r fetchRequest) fetchResult {
 	defer cancel()
 	var body io.Reader
 	if r.Body != nil {
-		body = strings.NewReader(string(r.Body))
+		body = bytes.NewReader(r.Body)
 	}
 	method := strings.ToUpper(strings.TrimSpace(r.Method))
 	if method == "" {

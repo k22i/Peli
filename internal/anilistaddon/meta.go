@@ -276,17 +276,27 @@ func (a *Addon) kitsuEpisodes(ctx context.Context, kitsuID string) map[int]kitsu
 	}
 	keep(eps, numbers)
 	pages := min((total+kitsuPage-1)/kitsuPage, kitsuMaxPages)
-	var wg sync.WaitGroup
-	sem := make(chan struct{}, 4)
-	for p := 1; p < pages; p++ {
-		wg.Go(func() {
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			if eps, numbers, _, err := page(p * kitsuPage); err == nil {
-				keep(eps, numbers)
-			}
-		})
+	if pages > 1 {
+		jobs := make(chan int, pages-1)
+		for p := 1; p < pages; p++ {
+			jobs <- p
+		}
+		close(jobs)
+		workers := min(4, pages-1)
+		var wg sync.WaitGroup
+		for range workers {
+			wg.Go(func() {
+				for p := range jobs {
+					if ctx.Err() != nil {
+						return
+					}
+					if eps, numbers, _, err := page(p * kitsuPage); err == nil {
+						keep(eps, numbers)
+					}
+				}
+			})
+		}
+		wg.Wait()
 	}
-	wg.Wait()
 	return byNumber
 }

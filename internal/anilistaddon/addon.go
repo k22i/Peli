@@ -48,6 +48,9 @@ const (
 // where the first visit to the Anime tab may be on mobile data (#128).
 var waitForList = runtime.GOOS != "ios"
 
+// cacheMaxBytes caps total marshaled JSON bytes held in the in-memory cache.
+var cacheMaxBytes = map[bool]int{false: 24 << 20, true: 6 << 20}[runtime.GOOS == "ios"]
+
 // burst is how many AniList requests go at once before the limiter spaces
 // them: a Home page's rows on the desktop. A phone asks fewer at a time
 // (#128), so a burst of tab switches doesn't use up AniList's minute.
@@ -64,10 +67,11 @@ type Addon struct {
 
 	limit *rate.Limiter
 
-	mu       sync.Mutex
-	cache    map[string]cached
-	inflight map[string]*inflightCall
-	blocked  time.Time // AniList said to wait until then
+	mu         sync.Mutex
+	cache      map[string]cached
+	cacheBytes int
+	inflight   map[string]*inflightCall
+	blocked    time.Time // AniList said to wait until then
 }
 
 type cached struct {
@@ -180,31 +184,42 @@ func (a *Addon) serveCached(w http.ResponseWriter, ctx context.Context, key stri
 	a.mu.Lock()
 	delete(a.inflight, key)
 	if err == nil {
-		if len(a.cache) >= cacheCap {
+		if prev, ok := a.cache[key]; ok {
+			a.cacheBytes -= len(prev.body)
+		}
+		if len(a.cache) >= cacheCap || a.cacheBytes+len(body) > cacheMaxBytes {
 			for k, c := range a.cache {
 				if !now.Before(c.expires) {
+					a.cacheBytes -= len(c.body)
 					delete(a.cache, k)
 				}
 			}
-			if len(a.cache) >= cacheCap {
+			if len(a.cache) >= cacheCap || a.cacheBytes+len(body) > cacheMaxBytes {
 				type entry struct {
 					key     string
 					expires time.Time
+					size    int
 				}
 				entries := make([]entry, 0, len(a.cache))
 				for k, c := range a.cache {
-					entries = append(entries, entry{key: k, expires: c.expires})
+					entries = append(entries, entry{key: k, expires: c.expires, size: len(c.body)})
 				}
 				sort.Slice(entries, func(i, j int) bool {
 					return entries[i].expires.Before(entries[j].expires)
 				})
-				drop := max(1, len(entries)/4)
-				for _, e := range entries[:drop] {
+				targetCount := cacheCap - max(1, cacheCap/4)
+				targetBytes := cacheMaxBytes - max(len(body), cacheMaxBytes/4)
+				for _, e := range entries {
+					if len(a.cache) <= targetCount && a.cacheBytes <= targetBytes {
+						break
+					}
+					a.cacheBytes -= e.size
 					delete(a.cache, e.key)
 				}
 			}
 		}
 		a.cache[key] = cached{body: body, expires: now.Add(ttl)}
+		a.cacheBytes += len(body)
 	}
 	close(call.done)
 	a.mu.Unlock()
@@ -214,6 +229,21 @@ func (a *Addon) serveCached(w http.ResponseWriter, ctx context.Context, key stri
 		return
 	}
 	writeRaw(w, http.StatusOK, body)
+}
+
+// ClearCache drops cached responses under memory pressure.
+func (a *Addon) ClearCache() {
+	a.mu.Lock()
+	clear(a.cache)
+	a.cacheBytes = 0
+	a.mu.Unlock()
+}
+
+// CloseIdleConnections drops idle pooled HTTP connections.
+func (a *Addon) CloseIdleConnections() {
+	if a.http != nil {
+		a.http.CloseIdleConnections()
+	}
 }
 
 func writeAddonError(w http.ResponseWriter, ctx context.Context, err error) {

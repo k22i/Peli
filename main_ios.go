@@ -6,7 +6,9 @@ import (
 	"context"
 	"log"
 	"log/slog"
+	"net/http"
 	"path/filepath"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -43,6 +45,10 @@ const backgroundFlush = 20 * time.Second
 // The frontend's bindings for the left-out services stay generated, and a
 // call to one fails with "unknown bound method" (see docs/adr/0055).
 func main() {
+	// Keep Go's GC aggressive under iOS jetsam limits so transient Go spikes
+	// don't push the process over the limit alongside libmpv and WebKit.
+	debug.SetMemoryLimit(80 << 20)
+
 	// Logs to stderr and the ring first, so everything below is in what
 	// Settings › About › Diagnostics shares (#127); Go's crash output goes to
 	// this run's crash file.
@@ -59,7 +65,6 @@ func main() {
 		},
 	})
 	diagnostics.Start(diag, time.Now())
-	recoverWebview(diag)
 
 	p := newPeli(dbPath)
 	p.diag = diag
@@ -118,6 +123,7 @@ func main() {
 	// If PiP closes while Peli is in the background, close the party socket
 	// cleanly before iOS suspends the process.
 	engine.OnPiPStop(func() { party.Away(p.parties) })
+	recoverWebview(diag, func() { p.trimMemory(engine, true) })
 
 	// The floating tab bar goes over the webview in the same controller.
 	shell.UseWindow(window.NativeWindow)
@@ -226,22 +232,69 @@ func (p *peli) enterBackground(engine *iosplayer.Engine) {
 			log.Printf("flushing progress on the way to the background: %v", err)
 		}
 		wg.Wait()
+		if !engine.PiPActive() {
+			p.trimMemory(engine, false)
+		}
 	}()
+}
+
+// trimMemory releases reclaimable caches, idle decoders, and idle pooled HTTP
+// connections on iOS memory warnings (aggressive=true) and before suspension
+// (aggressive=false).
+func (p *peli) trimMemory(engine *iosplayer.Engine, aggressive bool) {
+	if engine != nil {
+		engine.TrimMemory()
+	}
+	if p.previews != nil {
+		p.previews.Trim(aggressive)
+	}
+	if p.liveTV != nil {
+		p.liveTV.EvictCache()
+		p.liveTV.CloseIdleConnections()
+	}
+	if p.anilistAddon != nil {
+		p.anilistAddon.ClearCache()
+		p.anilistAddon.CloseIdleConnections()
+	}
+	if p.animeList != nil {
+		p.animeList.Unload()
+		p.animeList.CloseIdleConnections()
+	}
+	if p.trackers != nil {
+		p.trackers.ClearCaches()
+	}
+	if p.addonFetcher != nil {
+		p.addonFetcher.CloseIdleConnections()
+	}
+	if p.client != nil {
+		p.client.CloseIdleConnections()
+	}
+	if p.downloads != nil {
+		p.downloads.CloseIdleConnections()
+	}
+	closeImageProxyIdle()
+	http.DefaultClient.CloseIdleConnections()
+	debug.FreeOSMemory()
 }
 
 // recoverWebview connects the native shell's handlers (internal/iosshell)
 // to diagnostics: a content-process kill reloads the page by the loop
 // guard's rules, failed loads and memory warnings are logged, and the
 // panic gesture (the iPad black screen) reloads the page by hand.
-func recoverWebview(diag *diagnostics.Service) {
+func recoverWebview(diag *diagnostics.Service, onMemoryWarning func()) {
 	iosshell.Handle(iosshell.Handlers{
 		Terminated: func(current string) (int, string) {
 			action, url := diagnostics.Terminated(diag, current, time.Now())
 			return int(action), url
 		},
 		NavigationFailed: diagnostics.NavigationFailed,
-		MemoryWarning:   func() { diagnostics.MemoryWarning(diag) },
-		PanicGesture:    func() { diagnostics.RecoverWebview(diag, "panic") },
+		MemoryWarning: func() {
+			if onMemoryWarning != nil {
+				onMemoryWarning()
+			}
+			diagnostics.MemoryWarning(diag)
+		},
+		PanicGesture: func() { diagnostics.RecoverWebview(diag, "panic") },
 	})
 }
 

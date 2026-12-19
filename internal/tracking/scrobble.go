@@ -51,13 +51,20 @@ type scrobbler struct {
 	updated bool
 
 	// busy counts reports not yet handled, for drain.
-	mu   sync.Mutex
-	busy int
-	idle *sync.Cond
+	mu     sync.Mutex
+	busy   int
+	closed bool
+	idle   *sync.Cond
+	stop   chan struct{}
 }
 
 func newScrobbler(s *Service) *scrobbler {
-	sc := &scrobbler{s: s, reports: make(chan playback.Report, 64), kick: make(chan struct{}, 1)}
+	sc := &scrobbler{
+		s:       s,
+		reports: make(chan playback.Report, 64),
+		kick:    make(chan struct{}, 1),
+		stop:    make(chan struct{}),
+	}
 	sc.idle = sync.NewCond(&sc.mu)
 	return sc
 }
@@ -66,13 +73,25 @@ func newScrobbler(s *Service) *scrobbler {
 // and the player busy) periodic reports are dropped first.
 func (sc *scrobbler) report(r playback.Report) {
 	sc.mu.Lock()
+	if sc.closed {
+		sc.mu.Unlock()
+		return
+	}
 	sc.busy++
 	sc.mu.Unlock()
 	select {
 	case sc.reports <- r:
+	case <-sc.stop:
+		sc.done()
 	default:
 		if r.Why != playback.ReportPlaying {
-			go func() { sc.reports <- r }()
+			go func() {
+				select {
+				case sc.reports <- r:
+				case <-sc.stop:
+					sc.done()
+				}
+			}()
 			return
 		}
 		sc.done()
@@ -93,20 +112,29 @@ func (sc *scrobbler) drain(d time.Duration) {
 	finished := make(chan struct{})
 	go func() {
 		sc.mu.Lock()
-		for sc.busy > 0 {
+		for sc.busy > 0 && !sc.closed {
 			sc.idle.Wait()
 		}
 		sc.mu.Unlock()
 		close(finished)
 	}()
+	timer := time.NewTimer(d)
+	defer timer.Stop()
 	select {
 	case <-finished:
-	case <-time.After(d):
+	case <-timer.C:
 	}
 }
 
 // run handles reports, and sends kept jobs when they're due.
 func (sc *scrobbler) run(ctx context.Context) {
+	defer func() {
+		close(sc.stop)
+		sc.mu.Lock()
+		sc.closed = true
+		sc.idle.Broadcast()
+		sc.mu.Unlock()
+	}()
 	retry := time.NewTimer(time.Minute)
 	defer retry.Stop()
 	for {

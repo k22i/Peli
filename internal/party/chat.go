@@ -231,7 +231,9 @@ func (s *Service) mergeChat(sess *session, incoming []backend.PartyMessage, repl
 	slices.SortStableFunc(confirmed, func(a, b chatEntry) int { return int(a.id - b.id) })
 	merged := append(confirmed, pending...)
 	if len(merged) > messagesKept {
-		merged = merged[len(merged)-messagesKept:]
+		trimmed := make([]chatEntry, messagesKept)
+		copy(trimmed, merged[len(merged)-messagesKept:])
+		merged = trimmed
 	}
 	sess.chat.entries = merged
 	if count && !s.chatOpen {

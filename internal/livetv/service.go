@@ -346,10 +346,11 @@ func (s *Service) Guide(profileID uint64, channelIDs []string, from, to int64) (
 		return nil, err
 	}
 	out := make([]ChannelGuide, 0, len(channelIDs))
+	s.mu.Lock()
 	for _, channelID := range channelIDs {
 		guide := ChannelGuide{ChannelID: channelID, Programmes: []Programme{}}
 		if source := sourceOfChannel(channelID); allowed[source] {
-			for _, programme := range s.programmes(source, channelID) {
+			for _, programme := range s.ensureLocked(source).guide[channelID] {
 				if programme.Stop > from && programme.Start < to {
 					guide.Programmes = append(guide.Programmes, programme)
 				}
@@ -357,6 +358,7 @@ func (s *Service) Guide(profileID uint64, channelIDs []string, from, to int64) (
 		}
 		out = append(out, guide)
 	}
+	s.mu.Unlock()
 	return out, nil
 }
 
@@ -376,10 +378,11 @@ func (s *Service) NowNext(profileID uint64, channelIDs []string) ([]NowNext, err
 	}
 	t := s.now().UnixMilli()
 	out := make([]NowNext, 0, len(channelIDs))
+	s.mu.Lock()
 	for _, channelID := range channelIDs {
 		nowNext := NowNext{ChannelID: channelID}
 		if source := sourceOfChannel(channelID); allowed[source] {
-			programmes := s.programmes(source, channelID)
+			programmes := s.ensureLocked(source).guide[channelID]
 			from := t
 			for _, programme := range programmes {
 				if programme.Start <= t && t < programme.Stop {
@@ -397,6 +400,7 @@ func (s *Service) NowNext(profileID uint64, channelIDs []string) ([]NowNext, err
 		}
 		out = append(out, nowNext)
 	}
+	s.mu.Unlock()
 	return out, nil
 }
 
@@ -684,7 +688,7 @@ func (s *Service) remember(db *store.Store, profileID uint64, channelID string) 
 // view is a source's record and its last refresh, as the frontend sees it.
 func (s *Service) view(rec store.LiveSource) Source {
 	s.mu.Lock()
-	st := s.ensureLocked(rec.ID).status
+	st := s.statusLocked(rec.ID)
 	refreshing := s.refreshing[rec.ID]
 	s.mu.Unlock()
 	return Source{
@@ -722,24 +726,23 @@ func (s *Service) hasChannel(id, channelID string) bool {
 	return ok
 }
 
-// entryOf copies out a channel's playlist entry, which holds its stream.
-func (s *Service) entryOf(id, channelID string) (Entry, bool) {
+// entryOf copies out a channel's stream info.
+func (s *Service) entryOf(id, channelID string) (entryStream, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	l := s.ensureLocked(id)
 	i, ok := l.index[channelID]
-	if !ok || i < 0 || i >= len(l.entries) {
-		return Entry{}, false
+	if !ok || i < 0 || i >= len(l.streams) {
+		return entryStream{}, false
 	}
-	return l.entries[i], true
+	return l.streams[i], true
 }
 
-// programmes copies a channel's guide entries, in order.
-func (s *Service) programmes(id, channelID string) []Programme {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	list := s.ensureLocked(id).guide[channelID]
-	return append([]Programme(nil), list...)
+// CloseIdleConnections drops idle pooled HTTP connections (e.g. on memory warning).
+func (s *Service) CloseIdleConnections() {
+	if s.httpc != nil {
+		s.httpc.CloseIdleConnections()
+	}
 }
 
 // copyProgramme is a programme of its own, so a caller can't reach into the

@@ -109,13 +109,17 @@ func (s *Service) run(ctx context.Context, plugin Plugin, query Query) ([]Stream
 	})
 }
 
+// maxCodeCacheBytes caps total downloaded plugin JS held in memory.
+const maxCodeCacheBytes = 16 << 20
+
 // code is the plugin's source, downloaded or from the last ten minutes.
 func (s *Service) code(ctx context.Context, plugin Plugin) (string, error) {
 	key := plugin.URL + "#" + plugin.Version
+	now := time.Now()
 	s.mu.Lock()
 	cached, ok := s.codes[key]
 	s.mu.Unlock()
-	if ok && time.Since(cached.at) < codeFor {
+	if ok && now.Sub(cached.at) < codeFor {
 		return cached.source, nil
 	}
 	data, err := s.get(ctx, plugin.URL, maxCode)
@@ -124,7 +128,26 @@ func (s *Service) code(ctx context.Context, plugin Plugin) (string, error) {
 	}
 	source := string(data)
 	s.mu.Lock()
-	s.codes[key] = code{source: source, at: time.Now()}
+	total := len(source)
+	for k, c := range s.codes {
+		if now.Sub(c.at) >= codeFor || k == key {
+			delete(s.codes, k)
+			continue
+		}
+		total += len(c.source)
+	}
+	for total > maxCodeCacheBytes && len(s.codes) > 0 {
+		var oldestKey string
+		var oldestAt time.Time
+		for k, c := range s.codes {
+			if oldestKey == "" || c.at.Before(oldestAt) {
+				oldestKey, oldestAt = k, c.at
+			}
+		}
+		total -= len(s.codes[oldestKey].source)
+		delete(s.codes, oldestKey)
+	}
+	s.codes[key] = code{source: source, at: now}
 	s.mu.Unlock()
 	return source, nil
 }

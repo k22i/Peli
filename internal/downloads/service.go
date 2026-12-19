@@ -311,6 +311,13 @@ func NewService(cfg Config) *Service {
 	}
 }
 
+// CloseIdleConnections drops idle pooled HTTP connections.
+func (s *Service) CloseIdleConnections() {
+	if s.httpc != nil {
+		s.httpc.CloseIdleConnections()
+	}
+}
+
 // ServiceStartup has the service send its events, recovers the queue and
 // starts it.
 func (s *Service) ServiceStartup(context.Context, application.ServiceOptions) error {

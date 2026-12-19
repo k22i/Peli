@@ -245,7 +245,9 @@ func (r *runner) tick(force bool) {
 		}
 		r.samples = append(r.samples, sample{now, r.have})
 		if len(r.samples) > rateSamples {
-			r.samples = r.samples[len(r.samples)-rateSamples:]
+			shift := len(r.samples) - rateSamples
+			copy(r.samples, r.samples[shift:])
+			r.samples = r.samples[:rateSamples]
 		}
 		r.lastEmit = now
 		r.s.emit(EventProgress, Progress{ID: r.d.ID, Bytes: r.have, Total: r.d.Total, Rate: max(rate, 0)})
@@ -673,20 +675,28 @@ func (r *runner) saveSubtitle(n int, raw string) (string, error) {
 	if resp.StatusCode != http.StatusOK {
 		return "", errors.New("subtitle answered " + strconv.Itoa(resp.StatusCode))
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxSubtitle+1))
-	if err != nil {
-		return "", errors.New("subtitle cut off")
-	}
-	if len(body) > maxSubtitle {
-		return "", errors.New("subtitle too large")
-	}
 	rel := r.d.ID + "/subs/" + strconv.Itoa(n) + subtitleExt(raw)
 	full := filepath.Join(r.root, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(full, body, 0o600); err != nil {
+	f, err := os.OpenFile(full, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
 		return "", err
+	}
+	written, copyErr := io.Copy(f, io.LimitReader(resp.Body, maxSubtitle+1))
+	closeErr := f.Close()
+	if copyErr != nil {
+		_ = os.Remove(full)
+		return "", errors.New("subtitle cut off")
+	}
+	if written > maxSubtitle {
+		_ = os.Remove(full)
+		return "", errors.New("subtitle too large")
+	}
+	if closeErr != nil {
+		_ = os.Remove(full)
+		return "", closeErr
 	}
 	return rel, nil
 }

@@ -51,13 +51,22 @@ type status struct {
 	GuideURLs         []string `json:"guideUrls,omitempty"`
 }
 
-// loaded is a source kept in memory: its status and what was parsed. The
-// playlist's stream URLs are here, so it never leaves the process except
-// through Stream.
+// entryStream keeps only the stream fields from Entry, avoiding duplicating
+// Channel's metadata strings (Name, TvgID, TvgName, Logo, Group) in memory.
+type entryStream struct {
+	URL       string
+	Headers   map[string]string
+	UserAgent string
+}
+
+// loaded is a source kept in memory: its status and, when full is true, its
+// parsed playlist and guide. The playlist's stream URLs are here, so it never
+// leaves the process except through Stream.
 type loaded struct {
 	status   status
+	full     bool
 	channels []Channel
-	entries  []Entry
+	streams  []entryStream
 	index    map[string]int // channel id → index
 	guide    map[string][]Programme
 }
@@ -65,12 +74,69 @@ type loaded struct {
 // put replaces what was parsed of the playlist. index is how a channel id
 // finds its entry, since ChannelsOf and ParsePlaylist share an order.
 func (l *loaded) put(p playlistFile) {
-	l.entries = p.Entries
+	l.full = true
 	l.channels = p.Channels
+	l.streams = make([]entryStream, len(p.Entries))
+	for i, e := range p.Entries {
+		var hdrs map[string]string
+		if len(e.Headers) > 0 {
+			hdrs = e.Headers
+		}
+		l.streams[i] = entryStream{
+			URL:       e.URL,
+			Headers:   hdrs,
+			UserAgent: e.UserAgent,
+		}
+	}
 	l.index = make(map[string]int, len(p.Channels))
 	for i, channel := range p.Channels {
 		l.index[channel.ID] = i
 	}
+}
+
+// statusLocked returns id's status without loading playlist.json or guide.json
+// from disk. s.mu must be held on entry and remains held on return.
+func (s *Service) statusLocked(id string) status {
+	if l, ok := s.sources[id]; ok {
+		return l.status
+	}
+	if !s.caching() {
+		l := &loaded{full: true, index: map[string]int{}, guide: map[string][]Programme{}}
+		s.sources[id] = l
+		return l.status
+	}
+	folder := s.folder(id)
+	s.mu.Unlock()
+	var st status
+	if err := readJSON(filepath.Join(folder, fileStatus), &st); err != nil {
+		warnCache(id, "status", err)
+	}
+	s.mu.Lock()
+	if l, ok := s.sources[id]; ok {
+		return l.status
+	}
+	s.sources[id] = &loaded{status: st}
+	return st
+}
+
+// EvictCache drops in-memory playlists and guides for disk-backed sources,
+// keeping only their tiny status structs so Sources() and due() stay fast.
+// Channels and guides reload transparently from disk on next Live TV access.
+func (s *Service) EvictCache() {
+	if !s.caching() {
+		return
+	}
+	s.mu.Lock()
+	for _, l := range s.sources {
+		if l.full {
+			l.channels = nil
+			l.streams = nil
+			l.index = nil
+			l.guide = nil
+			l.full = false
+		}
+	}
+	s.mu.Unlock()
 }
 
 // folder is where a source's cache lives.
@@ -82,12 +148,12 @@ func (s *Service) folder(id string) string {
 // results stay in memory only.
 func (s *Service) caching() bool { return s.cfg.CacheDir != "" }
 
-// ensureLocked returns id's loaded state, reading it from the disk outside
+// ensureLocked returns id's fully loaded state, reading it from the disk outside
 // s.mu the first time. s.mu must be held on entry and remains held on return;
 // concurrent misses for the same id share one disk load.
 func (s *Service) ensureLocked(id string) *loaded {
 	for {
-		if l, ok := s.sources[id]; ok {
+		if l, ok := s.sources[id]; ok && l.full {
 			return l
 		}
 		if ch, ok := s.loading[id]; ok {
@@ -103,12 +169,12 @@ func (s *Service) ensureLocked(id string) *loaded {
 		s.mu.Lock()
 		if s.loading[id] == ch {
 			delete(s.loading, id)
-			if _, exists := s.sources[id]; !exists {
+			if existing, ok := s.sources[id]; !ok || !existing.full {
 				s.sources[id] = l
 			}
 		}
 		close(ch)
-		if existing, ok := s.sources[id]; ok {
+		if existing, ok := s.sources[id]; ok && existing.full {
 			return existing
 		}
 		return l
@@ -118,7 +184,7 @@ func (s *Service) ensureLocked(id string) *loaded {
 // readSource reads id's cache folder. A missing or corrupt file counts as
 // empty: the next refresh writes it again.
 func (s *Service) readSource(id string) *loaded {
-	l := &loaded{index: map[string]int{}, guide: map[string][]Programme{}}
+	l := &loaded{full: true, index: map[string]int{}, guide: map[string][]Programme{}}
 	if !s.caching() {
 		return l
 	}
@@ -188,16 +254,15 @@ func warnCache(id, part string, err error) {
 	slog.Warn("livetv: cache", "source", id, "part", part, "code", CodeFailed)
 }
 
-// readJSON reads a cache file into v.
+// readJSON streams a cache file into v without holding the raw JSON bytes and
+// decoded structs in memory at the same time.
 func readJSON(path string, v any) error {
-	data, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
 		return err
 	}
-	if err := json.Unmarshal(data, v); err != nil {
-		return err
-	}
-	return nil
+	defer f.Close()
+	return json.NewDecoder(bufio.NewReader(f)).Decode(v)
 }
 
 // writeJSON writes v to path atomically, readable only by the user: the file

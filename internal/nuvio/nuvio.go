@@ -154,6 +154,13 @@ func New(baseURL, version string) *Client {
 // the backend records with each change.
 func (c *Client) OriginClientID() string { return c.originID }
 
+// CloseIdleConnections drops idle pooled HTTP connections.
+func (c *Client) CloseIdleConnections() {
+	if c.http != nil {
+		c.http.CloseIdleConnections()
+	}
+}
+
 // Ping checks that the backend can be reached, with the discovery document:
 // no session, no key, and nothing written. It returns ErrUnreachable or
 // ErrUnavailable as any other call would.

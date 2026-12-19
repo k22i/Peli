@@ -285,7 +285,18 @@ func trimGuideProgrammes(programmes []Programme, fromMS, toMS int64) []Programme
 		}
 		window = append(window, p)
 	}
-	return window
+	// Copy to a tight slice when many programmes were filtered out so dropped
+	// Programme strings/slices aren't pinned in the oversized backing array.
+	if len(window) == 0 {
+		return nil
+	}
+	if cap(window) > len(window)*2 {
+		tight := make([]Programme, len(window))
+		copy(tight, window)
+		return tight
+	}
+	clear(window[len(window):cap(window)])
+	return window[:len(window):len(window)]
 }
 
 // attrValue is the attribute called name on se, trimmed.

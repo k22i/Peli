@@ -12,6 +12,7 @@
 package party
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -635,7 +636,7 @@ func (s *Service) hosting() (*session, error) {
 func (s *Service) changed() {
 	state := s.state()
 	data, _ := json.Marshal(state)
-	if string(data) == string(s.lastState) {
+	if bytes.Equal(data, s.lastState) {
 		return
 	}
 	s.lastState = data

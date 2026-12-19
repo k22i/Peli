@@ -105,9 +105,16 @@ func (m *Matcher) Resolve(guide []GuideChannel) map[string][]string {
 		if len(resolved[gc.ID]) > 0 {
 			continue
 		}
-		candidates := make(map[string]bool)
+		var candidates map[string]bool
 		for _, name := range gc.Names {
-			for _, id := range m.byName[NormaliseName(name)] {
+			ids := m.byName[NormaliseName(name)]
+			if len(ids) == 0 {
+				continue
+			}
+			if candidates == nil {
+				candidates = make(map[string]bool, len(ids))
+			}
+			for _, id := range ids {
 				candidates[id] = true
 			}
 		}

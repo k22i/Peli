@@ -301,18 +301,17 @@ func (c *Client) query(ctx context.Context, token, query string, variables map[s
 		return fmt.Errorf("%w: %w", ErrUnreachable, err)
 	}
 	defer res.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(res.Body, 32<<20))
-	if err != nil {
-		return fmt.Errorf("%w: %w", ErrUnreachable, err)
-	}
 	var answer struct {
-		Data   json.RawMessage `json:"data"`
+		Data   any `json:"data"`
 		Errors []struct {
 			Message string `json:"message"`
 			Status  int    `json:"status"`
 		} `json:"errors"`
 	}
-	_ = json.Unmarshal(body, &answer)
+	if res.StatusCode == http.StatusOK && out != nil {
+		answer.Data = out
+	}
+	decErr := json.NewDecoder(io.LimitReader(res.Body, 32<<20)).Decode(&answer)
 	status := res.StatusCode
 	for _, e := range answer.Errors {
 		if e.Status != 0 && status == http.StatusOK {
@@ -342,8 +341,15 @@ func (c *Client) query(ctx context.Context, token, query string, variables map[s
 	if out == nil {
 		return nil
 	}
-	if err := json.Unmarshal(answer.Data, out); err != nil {
-		return fmt.Errorf("%w: %w", ErrUnavailable, err)
+	if decErr != nil {
+		return fmt.Errorf("%w: %w", ErrUnavailable, decErr)
 	}
 	return nil
+}
+
+// CloseIdleConnections drops idle pooled HTTP connections.
+func (c *Client) CloseIdleConnections() {
+	if c.http != nil {
+		c.http.CloseIdleConnections()
+	}
 }

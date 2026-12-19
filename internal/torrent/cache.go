@@ -380,7 +380,9 @@ func (c *cache) drop(e *list.Element) {
 	c.lru.Remove(e)
 	delete(c.index, en.key)
 	c.size -= en.size
-	c.evicted(en.key)
+	if c.evicted != nil {
+		c.evicted(en.key)
+	}
 }
 
 // removeEmpty deletes the folders of torrents with no pieces left.

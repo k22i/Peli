@@ -437,20 +437,32 @@ func (c *Client) do(req *http.Request, out any) error {
 		return fmt.Errorf("%w: %w", ErrUnreachable, err)
 	}
 	defer res.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(res.Body, 64<<20))
-	if err != nil {
-		return fmt.Errorf("%w: %w", ErrUnreachable, err)
-	}
+	limited := io.LimitReader(res.Body, 64<<20)
 	if res.StatusCode >= 200 && res.StatusCode < 300 {
-		if out == nil || len(bytes.TrimSpace(data)) == 0 {
+		if out == nil {
+			_, _ = io.Copy(io.Discard, limited)
 			return nil
 		}
-		if err := json.Unmarshal(data, out); err != nil {
+		if err := json.NewDecoder(limited).Decode(out); err != nil {
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
 			return fmt.Errorf("%w: %w", ErrUnavailable, err)
 		}
 		return nil
 	}
+	data, err := io.ReadAll(limited)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrUnreachable, err)
+	}
 	return statusErr(res, data)
+}
+
+// CloseIdleConnections drops idle pooled HTTP connections.
+func (c *Client) CloseIdleConnections() {
+	if c.http != nil {
+		c.http.CloseIdleConnections()
+	}
 }
 
 // statusErr turns a failed answer into one of the package's errors. The

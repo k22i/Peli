@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"math"
 	"regexp"
+	"strconv"
 	"time"
 
 	"github.com/k22i/Peli/internal/backend"
@@ -484,8 +485,7 @@ func identityOf(pb *backend.PartyPlayback) string {
 }
 
 func itoa(n int64) string {
-	b, _ := json.Marshal(n)
-	return string(b)
+	return strconv.FormatInt(n, 10)
 }
 
 func abs(n int64) int64 {

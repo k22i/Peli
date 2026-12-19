@@ -1,7 +1,7 @@
 package diagnostics
 
 import (
-	"bytes"
+	"bufio"
 	"io"
 	"log/slog"
 	"os"
@@ -18,10 +18,12 @@ const RingLines = 2000
 // happened without a Mac on its console. It is an io.Writer: each Write is
 // one line (a slog text record), split again on newlines to be safe.
 type Ring struct {
-	mu    sync.Mutex
-	lines []string
-	next  int
-	full  bool
+	mu      sync.Mutex
+	lines   []string
+	next    int
+	full    bool
+	seq     uint64
+	flushed uint64
 }
 
 // NewRing keeps the last n lines.
@@ -41,6 +43,7 @@ func (r *Ring) Write(p []byte) (int, error) {
 		if r.next == 0 {
 			r.full = true
 		}
+		r.seq++
 	}
 	r.mu.Unlock()
 	return len(p), nil
@@ -59,21 +62,66 @@ func (r *Ring) Lines() []string {
 }
 
 // WriteFile writes the ring to path, replacing it whole (a temporary file,
-// then a rename, so a crash mid-write leaves the old file).
+// then a rename, so a crash mid-write leaves the old file). Skips writing if
+// no new lines arrived since the last flush to path.
 func (r *Ring) WriteFile(path string) error {
-	var buf bytes.Buffer
-	for _, line := range r.Lines() {
-		buf.WriteString(line)
-		buf.WriteByte('\n')
+	r.mu.Lock()
+	seq := r.seq
+	if seq == r.flushed {
+		if _, err := os.Stat(path); err == nil {
+			r.mu.Unlock()
+			return nil
+		}
 	}
+	var lines []string
+	if !r.full {
+		lines = append([]string(nil), r.lines[:r.next]...)
+	} else {
+		lines = make([]string, 0, len(r.lines))
+		lines = append(lines, r.lines[r.next:]...)
+		lines = append(lines, r.lines[:r.next]...)
+	}
+	r.mu.Unlock()
+
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, buf.Bytes(), 0o644); err != nil {
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	bw := bufio.NewWriterSize(f, 16<<10)
+	for _, line := range lines {
+		if _, err := bw.WriteString(line); err != nil {
+			f.Close()
+			_ = os.Remove(tmp)
+			return err
+		}
+		if err := bw.WriteByte('\n'); err != nil {
+			f.Close()
+			_ = os.Remove(tmp)
+			return err
+		}
+	}
+	if err := bw.Flush(); err != nil {
+		f.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return err
+	}
+	r.mu.Lock()
+	if seq > r.flushed {
+		r.flushed = seq
+	}
+	r.mu.Unlock()
+	return nil
 }
 
 // NewHandler is slog's text handler writing to both out (stderr, for the

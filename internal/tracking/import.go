@@ -170,7 +170,9 @@ func (s *Service) importSimkl(ctx context.Context, db *store.Store, profileID ui
 			}(i, name)
 		}
 		wg.Wait()
-		for _, r := range results {
+		for i := range results {
+			r := results[i]
+			results[i] = libResult{}
 			if r.err != nil {
 				// Keep the old time, so the next import asks again.
 				return added, wrap("SIMKL "+r.name, r.err)

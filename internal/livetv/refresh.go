@@ -195,6 +195,9 @@ func (s *Service) readGuide(raw string, channels []Channel, now time.Time) (Guid
 	if err != nil {
 		return Guide{}, err
 	}
+	if c, ok := unzipped.(io.Closer); ok {
+		defer c.Close()
+	}
 	capped := &limitBody{
 		reader: &limitReader{r: unzipped, left: guideUnzippedLimit},
 		closer: io.NopCloser(unzipped),
@@ -309,7 +312,7 @@ func (s *Service) due(id string) bool {
 	if s.refreshing[id] {
 		return false
 	}
-	return s.staleness(s.ensureLocked(id).status)
+	return s.staleness(s.statusLocked(id))
 }
 
 // tick refreshes the stale sources of the profile in use. A kids profile has
