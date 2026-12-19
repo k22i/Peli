@@ -1549,7 +1549,7 @@ function PlayerFile({
   useEffect(() => {
     if (sleep.kind !== "minutes") return undefined;
     setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 250);
+    const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [sleep]);
   const sleepFor = sleepLeft(sleep, now, {
@@ -2622,6 +2622,67 @@ function PlayerFile({
     notTap: boolean;
   }>({ state: gestureIdle, points: new Map(), notTap: false });
   const insetProbe = useRef<HTMLDivElement>(null);
+  const cachedBox = useRef<DOMRect | null>(null);
+  const cachedInsets = useRef<{ top: number; right: number; bottom: number; left: number } | null>(
+    null,
+  );
+  useEffect(() => {
+    const invalidate = () => {
+      cachedBox.current = null;
+      cachedInsets.current = null;
+    };
+    window.addEventListener("resize", invalidate);
+    return () => window.removeEventListener("resize", invalidate);
+  }, []);
+  const pendingGestureFrame = useRef<number | null>(null);
+  const pendingScrub = useRef<{ from: number; to: number; cancelling?: boolean } | undefined>(
+    undefined,
+  );
+  const pendingHud = useRef<{ side: LevelSide; value: number; fadeSoon: boolean } | undefined>(
+    undefined,
+  );
+  const pendingBackDrag = useRef<{ progress: number; armed: boolean } | undefined>(undefined);
+  const applyGestureUpdates = () => {
+    if (pendingScrub.current !== undefined) {
+      const scrubUpdate = pendingScrub.current;
+      pendingScrub.current = undefined;
+      setScrub(scrubUpdate);
+    }
+    if (pendingHud.current !== undefined) {
+      const hudUpdate = pendingHud.current;
+      pendingHud.current = undefined;
+      showHud(hudUpdate.side, hudUpdate.value, hudUpdate.fadeSoon);
+    }
+    if (pendingBackDrag.current !== undefined) {
+      const backDragUpdate = pendingBackDrag.current;
+      pendingBackDrag.current = undefined;
+      setBackDrag(backDragUpdate);
+    }
+  };
+  const flushGestureUpdates = () => {
+    if (pendingGestureFrame.current !== null) {
+      cancelAnimationFrame(pendingGestureFrame.current);
+      pendingGestureFrame.current = null;
+    }
+    applyGestureUpdates();
+  };
+  const scheduleGestureFlush = () => {
+    if (typeof requestAnimationFrame !== "function") {
+      flushGestureUpdates();
+      return;
+    }
+    if (pendingGestureFrame.current !== null) return;
+    pendingGestureFrame.current = requestAnimationFrame(() => {
+      pendingGestureFrame.current = null;
+      applyGestureUpdates();
+    });
+  };
+  useEffect(
+    () => () => {
+      if (pendingGestureFrame.current !== null) cancelAnimationFrame(pendingGestureFrame.current);
+    },
+    [],
+  );
   // The levels a swipe starts from; Go reads them, and the system volume's
   // changes come as an event (the hardware buttons' too).
   const levels = useRef({ brightness: -1, volume: -1 });
@@ -2660,61 +2721,77 @@ function PlayerFile({
   }, [touchLayout]);
   const [holding, setHolding] = useState(false);
   const heldSpeed = useRef<number>(undefined);
-  const gestureContext = (box: DOMRect) => {
-    const probe = insetProbe.current && getComputedStyle(insetProbe.current);
-    return {
-      width: box.width,
-      height: box.height,
-      insets: {
+  const readInsets = () => {
+    if (!cachedInsets.current) {
+      const probe = insetProbe.current && getComputedStyle(insetProbe.current);
+      cachedInsets.current = {
         top: px(probe?.paddingTop),
         right: px(probe?.paddingRight),
         bottom: px(probe?.paddingBottom),
         left: px(probe?.paddingLeft),
-      },
-      brightness: levels.current.brightness >= 0 ? levels.current.brightness : 0.5,
-      volume: levels.current.volume >= 0 ? levels.current.volume : 0.5,
-      position: positionRef.current,
-      duration: known ? state.duration : 0,
-      levels: ready && gestureSettings?.levelSwipes !== false,
-      seek: ready && known && gestureSettings?.seekSwipe !== false,
-      hold: ready && !paused && gestureSettings?.holdForSpeed !== false,
-    };
+      };
+    }
+    return cachedInsets.current;
   };
+  const gestureContext = (box: DOMRect) => ({
+    width: box.width,
+    height: box.height,
+    insets: readInsets(),
+    brightness: levels.current.brightness >= 0 ? levels.current.brightness : 0.5,
+    volume: levels.current.volume >= 0 ? levels.current.volume : 0.5,
+    position: positionRef.current,
+    duration: known ? state.duration : 0,
+    levels: ready && gestureSettings?.levelSwipes !== false,
+    seek: ready && known && gestureSettings?.seekSwipe !== false,
+    hold: ready && !paused && gestureSettings?.holdForSpeed !== false,
+  });
   const actOn = (out: GestureOutput | undefined) => {
     if (!out) return;
     switch (out.type) {
       case "level":
         levels.current[out.side] = out.value;
-        showHud(out.side, out.value, false);
+        pendingHud.current = { side: out.side, value: out.value, fadeSoon: false };
+        scheduleGestureFlush();
         if (out.side === "brightness") brightener(out.value);
         else systemVolumer(out.value);
         if (out.bump) haptic("light");
         return;
       case "level-end":
+        flushGestureUpdates();
         if (hud) showHud(out.side, levels.current[out.side], true);
         return;
       case "scrub":
-        setScrub({ from: out.from, to: out.to, cancelling: out.cancelling });
+        pendingScrub.current = { from: out.from, to: out.to, cancelling: out.cancelling };
+        scheduleGestureFlush();
         seeker({ to: out.to, exact: false });
         return;
       case "seek":
+        pendingScrub.current = undefined;
+        flushGestureUpdates();
         setScrub(undefined);
         seek(out.to);
         return;
       case "seek-cancel":
+        pendingScrub.current = undefined;
+        flushGestureUpdates();
         setScrub(undefined);
         seek(out.from);
         return;
       case "back-drag":
-        setBackDrag({ progress: out.progress, armed: out.armed });
+        pendingBackDrag.current = { progress: out.progress, armed: out.armed };
+        scheduleGestureFlush();
         if (out.bump) haptic("light");
         return;
       case "back":
+        pendingBackDrag.current = undefined;
+        flushGestureUpdates();
         setBackDrag(undefined);
         haptic("medium");
         leave();
         return;
       case "back-cancel":
+        pendingBackDrag.current = undefined;
+        flushGestureUpdates();
         setBackDrag(undefined);
         return;
       case "hold":
@@ -2768,7 +2845,11 @@ function PlayerFile({
   }, [gesturesOn]);
   useEffect(() => () => clearTimeout(gesture.current.holdTimer), []);
   const pointer = (type: "down" | "move" | "up" | "cancel", event: React.PointerEvent) => {
-    const box = event.currentTarget.getBoundingClientRect();
+    if (type === "down" || !cachedBox.current) {
+      cachedBox.current = event.currentTarget.getBoundingClientRect();
+      cachedInsets.current = null;
+    }
+    const box = cachedBox.current;
     const x = event.clientX - box.left;
     const y = event.clientY - box.top;
     const t = performance.now();
@@ -2777,8 +2858,13 @@ function PlayerFile({
       event.currentTarget.setPointerCapture?.(event.pointerId);
       feed({ type, id: event.pointerId, x, y, t }, box);
     } else if (type === "move") feed({ type, id: event.pointerId, x, y }, box);
-    else if (type === "up") feed({ type, id: event.pointerId, t }, box);
-    else feed({ type, id: event.pointerId }, box);
+    else if (type === "up") {
+      feed({ type, id: event.pointerId, t }, box);
+      if (gesture.current.points.size === 0) cachedBox.current = null;
+    } else {
+      feed({ type, id: event.pointerId }, box);
+      if (gesture.current.points.size === 0) cachedBox.current = null;
+    }
   };
   const lock = () => {
     haptic("medium");

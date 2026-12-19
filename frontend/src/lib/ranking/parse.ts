@@ -396,12 +396,15 @@ function readGroup(text: string): string | null {
   // when an encode token comes before it: "The Amazing Spider-Man" has none.
   const stripped = base.replace(/(\s*[[(][^\])]*[\])])+\s*$/g, "");
   const segments = stripped.split("-");
+  let end = stripped.length;
   for (let i = segments.length - 1; i >= Math.max(1, segments.length - 2); i--) {
+    const prefixEnd = end - segments[i]!.length - 1;
+    end = prefixEnd;
     const segment = segments[i]!.trim();
     // "-HEVC-PSA-CZ", "1080P-Dual-Lat"
     if (langOrSub.test(segment)) continue;
     const group = groupFromSegment(segment);
-    if (group && hasTech(segments.slice(0, i).join("-"))) return group;
+    if (group && hasTech(stripped.slice(0, prefixEnd))) return group;
     break;
   }
   // "… x264.seleZen", "… ac3 mHDgz", "… HDR.NEWCOMERS": a last word right after
@@ -525,7 +528,8 @@ const subtitleList = /(\[[A-Z]{2,3}(-[A-Z]{2})?\]\s*){3,}/g;
 
 function readLanguages(p: Pieces, group: string | null, extra: unknown, anime: boolean): string[] {
   const out = new Set<string>();
-  const names = p.releases.join(" | ").replace(subtitleList, " ");
+  const rawNames = p.releases.join(" | ");
+  const names = rawNames.includes("][") ? rawNames.replace(subtitleList, " ") : rawNames;
   const text = group ? names.split(group).join(" ") : names;
   // "sub ita.eng", "ESub" and "Eng Sub" are subtitles; "DOBLADA EN
   // CASTELLANO" is Spanish, not English.

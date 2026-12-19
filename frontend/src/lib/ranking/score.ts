@@ -139,10 +139,10 @@ export const collapsedTiers: ReadonlySet<Tier> = new Set(["Low quality", "Likely
 // (#98) follow the ones that fit, the nearest to the cap first, but stay ahead
 // of the collapsed groups.
 export function tierOrder(prefs: Prefs): readonly Tier[] {
-  const cap = resolutionOrder.indexOf(prefs.maxResolution);
+  const cap = resolutionRank[prefs.maxResolution];
   const over = tiers.filter((tier) => {
     const lowest = tierLowest[tier];
-    return lowest !== undefined && resolutionOrder.indexOf(lowest) > cap;
+    return lowest !== undefined && resolutionRank[lowest] > cap;
   });
   const ordered = over.length ? withoutOver(over) : tiers;
 
@@ -151,12 +151,13 @@ export function tierOrder(prefs: Prefs): readonly Tier[] {
   // under 1080p and ahead of 720p.
   const preferred = prefs.preferredResolution;
   if (!preferred) return ordered;
+  const preferredRank = resolutionRank[preferred];
   const above = ordered
     .filter((tier) => {
       const lowest = tierLowest[tier];
       if (lowest === undefined) return false;
-      const rank = resolutionOrder.indexOf(lowest);
-      return rank > resolutionOrder.indexOf(preferred) && rank <= cap;
+      const rank = resolutionRank[lowest];
+      return rank > preferredRank && rank <= cap;
     })
     .toSorted(byTierResolution);
   const anchor = ordered.findIndex((tier) => tierLowest[tier] === preferred);
@@ -176,7 +177,7 @@ function withoutOver(over: readonly Tier[]): readonly Tier[] {
 
 // Lowest resolution first: the tier nearest the preferred one comes first.
 const byTierResolution = (a: Tier, b: Tier) =>
-  resolutionOrder.indexOf(tierLowest[a]!) - resolutionOrder.indexOf(tierLowest[b]!);
+  resolutionRank[tierLowest[a]!] - resolutionRank[tierLowest[b]!];
 
 // The smallest resolution a tier holds, for those that hold one.
 const tierLowest: Partial<Record<Tier, Resolution>> = {
@@ -204,6 +205,16 @@ export const resolutionOrder: Resolution[] = [
   "2160p",
 ];
 
+export const resolutionRank: Readonly<Record<Resolution, number>> = {
+  "360p": 0,
+  "480p": 1,
+  "576p": 2,
+  "720p": 3,
+  "1080p": 4,
+  "1440p": 5,
+  "2160p": 6,
+};
+
 export function scoreStream(
   p: Parsed,
   v: Verdict,
@@ -220,11 +231,7 @@ export function scoreStream(
 
   const res = p.resolution ?? "unknown";
   const preferred = prefs.preferredResolution;
-  if (
-    preferred &&
-    p.resolution &&
-    resolutionOrder.indexOf(p.resolution) > resolutionOrder.indexOf(preferred)
-  ) {
+  if (preferred && p.resolution && resolutionRank[p.resolution] > resolutionRank[preferred]) {
     // Above the profile's preferred quality: it scores as the preferred one
     // does, less `abovePreferred`, so it follows the preferred streams and
     // leads every lower one.
@@ -232,10 +239,7 @@ export function scoreStream(
   } else {
     s += w.resolution[res];
   }
-  if (
-    p.resolution &&
-    resolutionOrder.indexOf(p.resolution) > resolutionOrder.indexOf(prefs.maxResolution)
-  ) {
+  if (p.resolution && resolutionRank[p.resolution] > resolutionRank[prefs.maxResolution]) {
     s += w.aboveMaxResolution;
   }
   s += w.source[p.source ?? "unknown"];
@@ -271,19 +275,32 @@ const normName = (name: string) =>
     .replace(/\.[a-z0-9]{2,4}$/, "")
     .replace(/[^a-z0-9]+/g, "");
 
-// Same torrent and same file: the file by name when known, else by index
-// (Torrentio P2P); the bare hash covers single-file torrents.
-export function dedupKey(p: Parsed): string | null {
+const hasFileExt = /\.[a-z0-9]{2,4}$/i;
+const log101 = Math.log(1.01);
+
+function dedupKeyWithNorm(p: Parsed, norm: string | null): string | null {
   if (!p.infoHash) return null;
-  if (p.fileName) return `${p.infoHash}:${normName(p.fileName)}`;
+  if (norm !== null) return `${p.infoHash}:${norm}`;
   if (p.fileIdx !== null) return `${p.infoHash}:#${p.fileIdx}`;
   return p.infoHash;
 }
 
+function fileKeyWithNorm(p: Parsed, norm: string | null): string | null {
+  if (!p.fileName || norm === null || !p.sizeBytes || !hasFileExt.test(p.fileName)) return null;
+  return `${norm}:${Math.round(Math.log(p.sizeBytes) / log101)}`;
+}
+
+// Same torrent and same file: the file by name when known, else by index
+// (Torrentio P2P); the bare hash covers single-file torrents.
+export function dedupKey(p: Parsed): string | null {
+  if (!p.infoHash) return null;
+  return dedupKeyWithNorm(p, p.fileName ? normName(p.fileName) : null);
+}
+
 // Same file name with a size within 1%: the same file in another torrent.
 export function fileKey(p: Parsed): string | null {
-  if (!p.fileName || !p.sizeBytes || !/\.[a-z0-9]{2,4}$/i.test(p.fileName)) return null;
-  return `${normName(p.fileName)}:${Math.round(Math.log(p.sizeBytes) / Math.log(1.01))}`;
+  if (!p.fileName || !p.sizeBytes || !hasFileExt.test(p.fileName)) return null;
+  return `${normName(p.fileName)}:${Math.round(Math.log(p.sizeBytes) / log101)}`;
 }
 
 // --- Candidates ---------------------------------------------------------------
@@ -296,6 +313,7 @@ export type Alternate = { source: string; seq: number; stream: Stream };
 // stable. `alternates` are kept as fallbacks if it fails to resolve.
 export type Candidate = {
   key: string;
+  fileKey?: string | null;
   source: string;
   seq: number;
   stream: Stream;
@@ -330,8 +348,10 @@ export function candidate(
 ): Candidate {
   const parsed = parseStream(stream, { type: ctx.type, anime: ctx.anime });
   const verdict = judge(parsed, ctx);
+  const norm = parsed.fileName ? normName(parsed.fileName) : null;
   return {
-    key: dedupKey(parsed) ?? `${source}#${seq}`,
+    key: dedupKeyWithNorm(parsed, norm) ?? `${source}#${seq}`,
+    fileKey: fileKeyWithNorm(parsed, norm),
     source,
     seq,
     stream,

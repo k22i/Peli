@@ -1,5 +1,5 @@
 import { Events } from "@wailsio/runtime";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { Thumb } from "@bindings/previews";
 import { Service as Previews } from "@bindings/previews";
@@ -220,8 +220,8 @@ export function useSeekPreviews(input: {
   // On once there is a file to preview, its stream, the setting (on unless
   // this device turned it off) and a length to divide into buckets: the
   // player knows that a moment after load.
-  const on =
-    enabled && device?.seekPreviews !== false && isPreviewable(stream, source) && duration > 0;
+  const previewable = useMemo(() => isPreviewable(stream, source), [stream, source]);
+  const on = enabled && device?.seekPreviews !== false && previewable && duration > 0;
   const fromSmaller = on && device?.previewsFromSmaller === true;
   // Asked whether or not they're wanted, so a setting that flips doesn't
   // change the page's hooks. No profile yet, or no copies wanted, asks
@@ -242,13 +242,26 @@ export function useSeekPreviews(input: {
   const wholeSeconds = Math.round(duration);
 
   const waiting = sources.some((asked) => asked.status === "pending");
-  const found =
-    fromSmaller && !waiting && stream
-      ? smallerCopies(
-          sources.flatMap((asked) => asked.streams ?? []),
-          stream,
-        )
-      : noStreams;
+  const [stableStreamLists, setStableStreamLists] = useState<(readonly Stream[] | undefined)[]>(
+    () => sources.map((asked) => asked.streams),
+  );
+  const nextStreamLists = sources.map((asked) => asked.streams);
+  if (
+    nextStreamLists.length !== stableStreamLists.length ||
+    nextStreamLists.some((list, i) => list !== stableStreamLists[i])
+  ) {
+    setStableStreamLists(nextStreamLists);
+  }
+  const found = useMemo(
+    () =>
+      fromSmaller && !waiting && stream
+        ? smallerCopies(
+            stableStreamLists.flatMap((list) => list ?? []),
+            stream,
+          )
+        : noStreams,
+    [fromSmaller, waiting, stream, stableStreamLists],
+  );
   const copiesKey =
     found.length === 0 ? "" : `${playingUrl}\n${found.map((copy) => copy.url).join("\n")}`;
 

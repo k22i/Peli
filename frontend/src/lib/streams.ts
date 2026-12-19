@@ -18,7 +18,7 @@ import { profileKnown } from "@/lib/profile";
 import {
   RankingSession,
   emptyView,
-  resolutionOrder,
+  resolutionRank,
   type Prefs,
   type RankedView,
   type Remembered,
@@ -222,7 +222,7 @@ export function preferredResolutionOf(
 ): Resolution | null {
   const asked = preferredResolutions.find((res) => res === settings?.preferredQuality);
   if (!asked) return null;
-  return resolutionOrder.indexOf(asked) > resolutionOrder.indexOf(cap) ? null : asked;
+  return resolutionRank[asked] > resolutionRank[cap] ? null : asked;
 }
 
 const displayShowsHdr = () =>
@@ -237,16 +237,66 @@ const displayShowsHdr = () =>
 // by the video. `caughtUp` says the view has ranked every stream that has
 // come in, with the current `ctx` and `prefs`: until then, its top pick may
 // still change by itself.
+function sameStringArray(a: readonly string[] | undefined, b: readonly string[] | undefined) {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+function sameEpisodeMap(a: TitleContext["map"], b: TitleContext["map"]) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.season === b.season && a.episode === b.episode && a.absolute === b.absolute;
+}
+
+function sameRemembered(a: Prefs["remembered"], b: Prefs["remembered"]) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.source === b.source && a.resolution === b.resolution && a.group === b.group;
+}
+
+type RankingInputs = { ctx: TitleContext; prefs: Prefs };
+
+function sameRankingInputs(a: RankingInputs, b: RankingInputs): boolean {
+  const c1 = a.ctx;
+  const c2 = b.ctx;
+  const p1 = a.prefs;
+  const p2 = b.prefs;
+  return (
+    c1.id === c2.id &&
+    c1.type === c2.type &&
+    c1.name === c2.name &&
+    c1.year === c2.year &&
+    c1.runtimeMin === c2.runtimeMin &&
+    c1.season === c2.season &&
+    c1.episode === c2.episode &&
+    c1.anime === c2.anime &&
+    sameEpisodeMap(c1.map, c2.map) &&
+    sameStringArray(c1.aliases, c2.aliases) &&
+    p1.maxResolution === p2.maxResolution &&
+    p1.preferredResolution === p2.preferredResolution &&
+    p1.hdr === p2.hdr &&
+    p1.dolbyVision === p2.dolbyVision &&
+    sameStringArray(p1.languages, p2.languages) &&
+    sameRemembered(p1.remembered, p2.remembered)
+  );
+}
+
 export function useRankedStreams(
   sources: readonly StreamSource[],
   ctx: TitleContext,
   prefs: Prefs,
 ) {
-  // The view, which session (by its settings) it came from, and how many
+  // The view, which session (by its inputs) it came from, and how many
   // views that session still owes.
-  const [ranked, setRanked] = useState<{ view: RankedView; settings: string; waiting: number }>({
+  const [ranked, setRanked] = useState<{
+    view: RankedView;
+    inputs: RankingInputs | null;
+    waiting: number;
+  }>({
     view: emptyView,
-    settings: "",
+    inputs: null,
     waiting: 0,
   });
   const session = useRef<RankingSession>(null);
@@ -258,11 +308,13 @@ export function useRankedStreams(
   };
 
   // By value: a new object each render is the same session.
-  const settings = JSON.stringify([ctx, prefs]);
+  const [inputs, setInputs] = useState<RankingInputs>(() => ({ ctx, prefs }));
+  if (!sameRankingInputs(inputs, { ctx, prefs })) {
+    setInputs({ ctx, prefs });
+  }
   useEffect(() => {
-    const [context, preferences]: [TitleContext, Prefs] = JSON.parse(settings);
-    const ranking = new RankingSession(context, preferences, (view) =>
-      setRanked({ view, settings, waiting: ranking.waiting }),
+    const ranking = new RankingSession(inputs.ctx, inputs.prefs, (view) =>
+      setRanked({ view, inputs, waiting: ranking.waiting }),
     );
     for (const slice of fed.current) ranking.add(slice.source, slice.streams);
     if (pinned.current) ranking.pin();
@@ -271,7 +323,7 @@ export function useRankedStreams(
       ranking.close();
       session.current = null;
     };
-  }, [settings]);
+  }, [inputs]);
 
   const behind = useStreamFeed(sources, (slice) => {
     fed.current.push(slice);
@@ -286,7 +338,7 @@ export function useRankedStreams(
   );
   return {
     view: ranked.view,
-    caughtUp: !behind && ranked.waiting === 0 && (nothing || ranked.settings === settings),
+    caughtUp: !behind && ranked.waiting === 0 && (nothing || ranked.inputs === inputs),
     pin: () => {
       pinned.current = true;
       session.current?.pin();

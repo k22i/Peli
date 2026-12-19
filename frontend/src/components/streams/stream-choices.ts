@@ -71,7 +71,16 @@ export function useStreamChoices(
   const plugins = usePluginSources(type, id, video, meta);
   const sources = [...addonSources, ...plugins.sources];
   const loading = addonsLoading || plugins.loading;
-  const names = new Map(sources.map((source) => [source.key, source.name]));
+  const namesKey = sources.map((source) => `${source.key}\0${source.name}`).join("\n");
+  const names = useMemo(() => {
+    const map = new Map<string, string>();
+    if (!namesKey) return map;
+    for (const line of namesKey.split("\n")) {
+      const at = line.indexOf("\0");
+      map.set(line.slice(0, at), line.slice(at + 1));
+    }
+    return map;
+  }, [namesKey]);
   // A fresh answer from the source of an expired link (#53): its addon, or
   // its plugin.
   const refresh = async (source: string): Promise<readonly Stream[]> => {
@@ -113,7 +122,7 @@ export function useStreamChoices(
   };
   const saveDevice = useSaveDeviceSettings();
   const candidates = useMemo(() => offered(ranked), [ranked]);
-  const sorts = sortsAvailable(candidates);
+  const sorts = useMemo(() => sortsAvailable(candidates), [candidates]);
   const saved: StreamSort = isStreamSort(device?.streamSort) ? device.streamSort : "best";
   const sort = sorts.includes(saved) ? saved : "best";
   const setSort = (next: StreamSort) => {
@@ -124,15 +133,29 @@ export function useStreamChoices(
   const key = filtersKey(filters);
   const pinned = pins.get(key) ?? null;
   const maxResolution = prefs.maxResolution;
-  const view = filterView(ranked, filters, sort, { remembered: last, maxResolution, pinned });
+  const view = useMemo(
+    () => filterView(ranked, filters, sort, { remembered: last, maxResolution, pinned }),
+    [ranked, filters, sort, last, maxResolution, pinned],
+  );
   const pin = () => {
     pinRanked();
     const top = view.top;
     if (!isFiltered(filters) || !top) return;
     setPins((current) => (current.has(key) ? current : new Map(current).set(key, top.key)));
   };
-  const chipContext = { languages: audioLanguagesOf(settings), languageName, names };
-  const chips = facetChips(candidates, filters, chipContext);
+  const languagesKey = audioLanguagesOf(settings).join("\0");
+  const chipContext = useMemo(
+    () => ({
+      languages: languagesKey ? languagesKey.split("\0") : [],
+      languageName,
+      names,
+    }),
+    [languagesKey, names],
+  );
+  const chips = useMemo(
+    () => facetChips(candidates, filters, chipContext),
+    [candidates, filters, chipContext],
+  );
   const filtering: Filtering = {
     filters,
     setFilters,
@@ -167,6 +190,7 @@ export function useStreamChoices(
     !mapPending &&
     !(isSeriesType(type) && chosenQuery.isPending) &&
     device !== undefined;
+  const rows = useMemo(() => listRows(view, open), [view, open]);
   return {
     loading,
     answered,
@@ -179,7 +203,7 @@ export function useStreamChoices(
     view,
     ranked,
     pin,
-    rows: listRows(view, open),
+    rows,
     toggleGroup,
     refresh,
     usual: (candidate: Candidate) => !!last && rememberedMatch(last, candidate) > 0,

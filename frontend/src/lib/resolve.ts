@@ -276,7 +276,10 @@ async function tryAttempt(
 
   let fresh: Stream | undefined;
   try {
-    fresh = (await refresh(attempt.source)).find((stream) => sameStream(stream, attempt.stream));
+    const targetKey = dedupKey(parseStream(attempt.stream));
+    fresh = (await refresh(attempt.source)).find((stream) =>
+      sameStreamWithKey(stream, attempt.stream, targetKey),
+    );
   } catch {
     signal.throwIfAborted();
   }
@@ -302,14 +305,17 @@ function codeOf(error: unknown): string | undefined {
 
 const isGoCode = (code: string): code is FailureKind => goCodes.has(code);
 
-// The same file in a fresh answer: the same torrent and file when the
-// stream says, else the same name and text.
-export function sameStream(a: Stream, b: Stream): boolean {
-  const key = dedupKey(parseStream(b));
-  if (key) return dedupKey(parseStream(a)) === key;
+function sameStreamWithKey(a: Stream, b: Stream, targetKey: string | null): boolean {
+  if (targetKey) return dedupKey(parseStream(a)) === targetKey;
   return (
     a.name === b.name &&
     a.description === b.description &&
     a.behaviorHints?.filename === b.behaviorHints?.filename
   );
+}
+
+// The same file in a fresh answer: the same torrent and file when the
+// stream says, else the same name and text.
+export function sameStream(a: Stream, b: Stream): boolean {
+  return sameStreamWithKey(a, b, dedupKey(parseStream(b)));
 }

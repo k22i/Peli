@@ -58,13 +58,15 @@ export class StreamEngine {
   // than copies of ones already listed.
   add(source: string, streams: readonly Stream[]): number {
     const fresh: Candidate[] = [];
+    const freshIndex = new Map<Candidate, number>();
     const replaced = new Set<Candidate>();
     for (const stream of streams) {
       const c = candidate(source, stream, this.#seq++, this.ctx, this.prefs, this.weights);
-      const file = fileKey(c.parsed);
+      const file = c.fileKey !== undefined ? c.fileKey : fileKey(c.parsed);
       const existing = this.#byKey.get(c.key) ?? (file ? this.#byFile.get(file) : undefined);
       if (!existing) {
         this.#index(c, file);
+        freshIndex.set(c, fresh.length);
         fresh.push(c);
         this.#changed.add(c);
         continue;
@@ -78,12 +80,17 @@ export class StreamEngine {
         ];
         this.#index(c, file);
         if (existing.key !== c.key) this.#byKey.set(existing.key, c);
-        const existingFile = fileKey(existing.parsed);
+        const existingFile =
+          existing.fileKey !== undefined ? existing.fileKey : fileKey(existing.parsed);
         if (existingFile) this.#byFile.set(existingFile, c);
-        const at = fresh.indexOf(existing);
-        if (at >= 0) fresh.splice(at, 1, c);
-        else {
+        const at = freshIndex.get(existing);
+        if (at !== undefined) {
+          freshIndex.delete(existing);
+          freshIndex.set(c, at);
+          fresh[at] = c;
+        } else {
           replaced.add(existing);
+          freshIndex.set(c, fresh.length);
           fresh.push(c);
         }
         this.#changed.delete(existing);

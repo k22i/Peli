@@ -99,17 +99,38 @@ export function titleWords(text: string): string[] {
   return out;
 }
 
+const apostrophes = /['’`´]/;
+const apostrophesGlobal = /['’`´]/g;
+const titleWordsCache = new WeakMap<TitleContext, string[][]>();
+
+function ctxTitleWords(ctx: TitleContext): string[][] {
+  let cached = titleWordsCache.get(ctx);
+  if (!cached) {
+    cached = [];
+    for (const title of [ctx.name, ...(ctx.aliases ?? [])]) {
+      const want = [...new Set(titleWords(title))];
+      if (want.length) cached.push(want);
+    }
+    titleWordsCache.set(ctx, cached);
+  }
+  return cached;
+}
+
 // The share of a title's words that the release names have, for the best
 // matching of the name and aliases; null when no title has a word to compare.
 export function titleCoverage(p: Parsed, ctx: TitleContext): number | null {
   const names = p.releaseNames.join(" ");
   // An elision as "d'Amélie" is also read as "d" and "Amélie".
-  const have = new Set([...titleWords(names), ...titleWords(names.replace(/['’`´]/g, " "))]);
+  const baseWords = titleWords(names);
+  const have = apostrophes.test(names)
+    ? new Set([...baseWords, ...titleWords(names.replace(apostrophesGlobal, " "))])
+    : new Set(baseWords);
   let best: number | null = null;
-  for (const title of [ctx.name, ...(ctx.aliases ?? [])]) {
-    const want = [...new Set(titleWords(title))];
-    if (!want.length) continue;
-    best = Math.max(best ?? 0, want.filter((w) => have.has(w)).length / want.length);
+  for (const want of ctxTitleWords(ctx)) {
+    let hits = 0;
+    for (const w of want) if (have.has(w)) hits++;
+    const share = hits / want.length;
+    if (best === null || share > best) best = share;
   }
   return best;
 }
@@ -137,6 +158,19 @@ function covers(names: readonly string[], range: RegExp, n: number): boolean {
 // episode's, a range of seasons or of episodes covers it, or the file name
 // carries the absolute number; any other season is the wrong season.
 // Episode ranges and releases with no season or episode aren't judged.
+function hasStandaloneNumber(text: string, n: number): boolean {
+  const target = String(n);
+  const len = target.length;
+  let at = text.indexOf(target);
+  while (at >= 0) {
+    const prev = at > 0 ? text.charCodeAt(at - 1) : -1;
+    const next = at + len < text.length ? text.charCodeAt(at + len) : -1;
+    if (!(prev >= 48 && prev <= 57) && !(next >= 48 && next <= 57)) return true;
+    at = text.indexOf(target, at + 1);
+  }
+  return false;
+}
+
 function mappedNumbering(p: Parsed, ctx: TitleContext, map: EpisodeMap): Reason | null {
   const { season: S, episode: E, absolute: A } = map;
   const { season, episode } = p;
@@ -154,7 +188,7 @@ function mappedNumbering(p: Parsed, ctx: TitleContext, map: EpisodeMap): Reason 
   if (covers(names, seasonRange, S)) return null;
   if (longRunner) {
     if (covers(names, episodeRange, A)) return null;
-    if (p.fileName && new RegExp(`(?<![0-9])${A}(?![0-9])`).test(p.fileName)) return null;
+    if (p.fileName && hasStandaloneNumber(p.fileName, A)) return null;
   }
   return "wrong season";
 }

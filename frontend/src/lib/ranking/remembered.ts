@@ -1,5 +1,5 @@
 import type { Resolution } from "./parse";
-import { collapsedTiers, resolutionOrder, type Candidate } from "./score";
+import { collapsedTiers, resolutionRank, type Candidate } from "./score";
 
 // The source a profile last played a show from (#58, F19), as a
 // fingerprint: the addon (or plugin) it came from, its quality and its
@@ -40,12 +40,12 @@ export function rememberedPick(
   best: Candidate | null,
   maxResolution: Resolution = "2160p",
 ): Candidate | null {
-  const cap = resolutionOrder.indexOf(maxResolution);
+  const cap = resolutionRank[maxResolution];
   let pick: Candidate | null = null;
   let level = 0;
   for (const c of sorted) {
     if (collapsedTiers.has(c.tier)) continue;
-    if (c.parsed.resolution && resolutionOrder.indexOf(c.parsed.resolution) > cap) continue;
+    if (c.parsed.resolution && resolutionRank[c.parsed.resolution] > cap) continue;
     // Never downgrade from a cached debrid stream to an uncached or P2P stream.
     if (best?.parsed.cached === true && c.parsed.cached !== true) continue;
     if (c.parsed.cached === false && best?.parsed.cached !== false) continue;

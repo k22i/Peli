@@ -96,10 +96,21 @@ export function valuesOf(facet: Facet, { parsed, source }: Candidate): string[] 
 // The words of a search, lower case.
 const words = (text: string) => text.toLowerCase().split(/\s+/).filter(Boolean);
 
+const haystackCache = new WeakMap<Candidate, string>();
+
+function haystackOf(candidate: Candidate): string {
+  let cached = haystackCache.get(candidate);
+  if (cached === undefined) {
+    const { fileName, releaseNames } = candidate.parsed;
+    cached = [fileName ?? "", ...releaseNames].join("\n").toLowerCase();
+    haystackCache.set(candidate, cached);
+  }
+  return cached;
+}
+
 function matchesText(candidate: Candidate, terms: readonly string[]): boolean {
   if (terms.length === 0) return true;
-  const { fileName, releaseNames } = candidate.parsed;
-  const haystack = [fileName ?? "", ...releaseNames].join("\n").toLowerCase();
+  const haystack = haystackOf(candidate);
   return terms.every((term) => haystack.includes(term));
 }
 
@@ -108,12 +119,21 @@ function matchesFacet(candidate: Candidate, facet: Facet, chosen: readonly strin
   return valuesOf(facet, candidate).some((value) => chosen.includes(value));
 }
 
-// Whether a candidate passes every filter, or every one but `except`'s.
-export function matches(candidate: Candidate, filters: StreamFilters, except?: Facet): boolean {
+function matchesWithTerms(
+  candidate: Candidate,
+  filters: StreamFilters,
+  terms: readonly string[],
+  except?: Facet,
+): boolean {
   for (const facet of facets) {
     if (facet !== except && !matchesFacet(candidate, facet, filters.chosen[facet])) return false;
   }
-  return matchesText(candidate, words(filters.text));
+  return matchesText(candidate, terms);
+}
+
+// Whether a candidate passes every filter, or every one but `except`'s.
+export function matches(candidate: Candidate, filters: StreamFilters, except?: Facet): boolean {
+  return matchesWithTerms(candidate, filters, words(filters.text), except);
 }
 
 export const isFiltered = (filters: StreamFilters) =>
@@ -203,6 +223,7 @@ export function facetChips(
   filters: StreamFilters,
   context: ChipContext = {},
 ): FacetChips[] {
+  const terms = words(filters.text);
   const out: FacetChips[] = [];
   for (const facet of facets) {
     const chosen = filters.chosen[facet] ?? [];
@@ -211,7 +232,7 @@ export function facetChips(
     for (const candidate of candidates) {
       const values = valuesOf(facet, candidate);
       for (const value of values) all.set(value, (all.get(value) ?? 0) + 1);
-      if (!matches(candidate, filters, facet)) continue;
+      if (!matchesWithTerms(candidate, filters, terms, facet)) continue;
       for (const value of values) narrowed.set(value, (narrowed.get(value) ?? 0) + 1);
     }
     const differ = [...all.values()].some((count) => count < candidates.length);
@@ -323,24 +344,27 @@ export function filterView(
   sort: StreamSort,
   rule: TopRule = {},
 ): RankedView {
-  const filtered = isFiltered(filters);
+  const terms = words(filters.text);
+  const filtered = terms.length > 0 || facets.some((facet) => filters.chosen[facet]?.length);
   if (!filtered && sort === "best") return view;
   const groups = view.groups.flatMap(({ tier, items }) => {
-    const kept = filtered ? items.filter((c) => matches(c, filters)) : items;
+    const kept = filtered ? items.filter((c) => matchesWithTerms(c, filters, terms)) : items;
     return kept.length ? [{ tier, items: sortItems(kept, sort) }] : [];
   });
   const total = groups.reduce((sum, { items }) => sum + items.length, 0);
-  return { top: filteredTop(view, groups, filters, rule), groups, total };
+  return { top: filteredTop(view, groups, filters, terms, filtered, rule), groups, total };
 }
 
 function filteredTop(
   view: RankedView,
   groups: RankedView["groups"],
   filters: StreamFilters,
+  terms: readonly string[],
+  filtered: boolean,
   { remembered, maxResolution = "2160p", pinned }: TopRule,
 ): Candidate | null {
-  if (!isFiltered(filters)) return view.top;
-  if (view.top && matches(view.top, filters)) return view.top;
+  if (!filtered) return view.top;
+  if (view.top && matchesWithTerms(view.top, filters, terms)) return view.top;
   const ranked = groups.flatMap(({ items }) => items).toSorted(compare);
   if (pinned) {
     const kept = ranked.find((c) => c.key === pinned);
