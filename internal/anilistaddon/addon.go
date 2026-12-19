@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -63,9 +64,10 @@ type Addon struct {
 
 	limit *rate.Limiter
 
-	mu      sync.Mutex
-	cache   map[string]cached
-	blocked time.Time // AniList said to wait until then
+	mu       sync.Mutex
+	cache    map[string]cached
+	inflight map[string]*inflightCall
+	blocked  time.Time // AniList said to wait until then
 }
 
 type cached struct {
@@ -73,15 +75,25 @@ type cached struct {
 	expires time.Time
 }
 
+type inflightCall struct {
+	done chan struct{}
+	body []byte
+	err  error
+}
+
 // New returns the addon, asking AniList through client, mapping ids with
 // list and reading episodes from Kitsu's API at kitsu.
 func New(client *anilist.Client, list *animelist.List, kitsu, version string) *Addon {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.MaxIdleConns = 32
+	transport.MaxIdleConnsPerHost = 8
 	return &Addon{
 		anilist: client, list: list, kitsu: strings.TrimRight(kitsu, "/"),
-		http: &http.Client{Timeout: 20 * time.Second}, version: version, now: time.Now,
+		http: &http.Client{Timeout: 20 * time.Second, Transport: transport}, version: version, now: time.Now,
 		// About 85 a minute at most, in bursts (burst).
-		limit: rate.NewLimiter(rate.Every(700*time.Millisecond), burst),
-		cache: map[string]cached{},
+		limit:    rate.NewLimiter(rate.Every(700*time.Millisecond), burst),
+		cache:    map[string]cached{},
+		inflight: map[string]*inflightCall{},
 	}
 }
 
@@ -127,50 +139,96 @@ func (a *Addon) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // serveCached answers from the cache, or from answer, keeping what it gives.
+// Concurrent misses for the same key share one in-flight call.
 func (a *Addon) serveCached(w http.ResponseWriter, ctx context.Context, key string, ttl time.Duration, answer func(context.Context) (any, error)) {
 	now := a.now()
 	a.mu.Lock()
-	hit, ok := a.cache[key]
-	a.mu.Unlock()
-	if ok && now.Before(hit.expires) {
+	if hit, ok := a.cache[key]; ok && now.Before(hit.expires) {
+		a.mu.Unlock()
 		writeRaw(w, http.StatusOK, hit.body)
 		return
 	}
-	v, err := answer(ctx)
-	if err != nil {
-		var limited *anilist.RateLimited
-		switch {
-		case errors.Is(err, errNotFound), errors.Is(err, anilist.ErrNotFound):
-			writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
-		case errors.As(err, &limited), errors.Is(err, errBusy):
-			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "AniList asked Peli to wait"})
-		default:
-			if ctx.Err() == nil {
-				slog.Warn("anilistaddon: request failed", "error", err)
+	if a.inflight == nil {
+		a.inflight = map[string]*inflightCall{}
+	}
+	if call, ok := a.inflight[key]; ok {
+		a.mu.Unlock()
+		select {
+		case <-call.done:
+			if call.err != nil {
+				writeAddonError(w, ctx, call.err)
+				return
 			}
-			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "AniList didn't answer"})
+			writeRaw(w, http.StatusOK, call.body)
+		case <-ctx.Done():
+			writeAddonError(w, ctx, ctx.Err())
 		}
 		return
 	}
-	body, err := json.Marshal(v)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-		return
-	}
-	a.mu.Lock()
-	if len(a.cache) >= cacheCap {
-		for k, c := range a.cache {
-			if !now.Before(c.expires) {
-				delete(a.cache, k)
-			}
-		}
-		if len(a.cache) >= cacheCap {
-			a.cache = map[string]cached{}
-		}
-	}
-	a.cache[key] = cached{body: body, expires: now.Add(ttl)}
+	call := &inflightCall{done: make(chan struct{})}
+	a.inflight[key] = call
 	a.mu.Unlock()
+
+	v, err := answer(ctx)
+	var body []byte
+	if err == nil {
+		body, err = json.Marshal(v)
+	}
+	call.body = body
+	call.err = err
+
+	a.mu.Lock()
+	delete(a.inflight, key)
+	if err == nil {
+		if len(a.cache) >= cacheCap {
+			for k, c := range a.cache {
+				if !now.Before(c.expires) {
+					delete(a.cache, k)
+				}
+			}
+			if len(a.cache) >= cacheCap {
+				type entry struct {
+					key     string
+					expires time.Time
+				}
+				entries := make([]entry, 0, len(a.cache))
+				for k, c := range a.cache {
+					entries = append(entries, entry{key: k, expires: c.expires})
+				}
+				sort.Slice(entries, func(i, j int) bool {
+					return entries[i].expires.Before(entries[j].expires)
+				})
+				drop := max(1, len(entries)/4)
+				for _, e := range entries[:drop] {
+					delete(a.cache, e.key)
+				}
+			}
+		}
+		a.cache[key] = cached{body: body, expires: now.Add(ttl)}
+	}
+	close(call.done)
+	a.mu.Unlock()
+
+	if err != nil {
+		writeAddonError(w, ctx, err)
+		return
+	}
 	writeRaw(w, http.StatusOK, body)
+}
+
+func writeAddonError(w http.ResponseWriter, ctx context.Context, err error) {
+	var limited *anilist.RateLimited
+	switch {
+	case errors.Is(err, errNotFound), errors.Is(err, anilist.ErrNotFound):
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+	case errors.As(err, &limited), errors.Is(err, errBusy):
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "AniList asked Peli to wait"})
+	default:
+		if ctx.Err() == nil {
+			slog.Warn("anilistaddon: request failed", "error", err)
+		}
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "AniList didn't answer"})
+	}
 }
 
 // query asks AniList, within the rate limit, and waits out a 429 by

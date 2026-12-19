@@ -75,6 +75,21 @@ func (a *Addon) meta(ctx context.Context, typ, id string) (metaAnswer, error) {
 	if anilistID == 0 {
 		return metaAnswer{}, errNotFound
 	}
+	var (
+		kitsuCh     chan map[int]kitsuEpisode
+		cancelKitsu context.CancelFunc
+	)
+	if typ == "series" {
+		if prefix, rest, _ := strings.Cut(id, ":"); prefix == "kitsu" {
+			var kitsuCtx context.Context
+			kitsuCtx, cancelKitsu = context.WithCancel(ctx)
+			defer cancelKitsu()
+			kitsuCh = make(chan map[int]kitsuEpisode, 1)
+			go func() {
+				kitsuCh <- a.kitsuEpisodes(kitsuCtx, rest)
+			}()
+		}
+	}
 	var out struct {
 		Media *struct {
 			media
@@ -137,11 +152,12 @@ func (a *Addon) meta(ctx context.Context, typ, id string) (metaAnswer, error) {
 		schedule[m.Next.Episode] = m.Next.AiringAt
 	}
 	var kitsu map[int]kitsuEpisode
-	if prefix, rest, _ := strings.Cut(id, ":"); prefix == "kitsu" {
-		kitsu = a.kitsuEpisodes(ctx, rest)
-	} else if a.list == nil {
-	} else if e, ok := a.list.ByAniList(ctx, anilistID); ok && e.Kitsu != 0 {
-		kitsu = a.kitsuEpisodes(ctx, strconv.Itoa(e.Kitsu))
+	if kitsuCh != nil {
+		kitsu = <-kitsuCh
+	} else if a.list != nil {
+		if e, ok := a.list.ByAniList(ctx, anilistID); ok && e.Kitsu != 0 {
+			kitsu = a.kitsuEpisodes(ctx, strconv.Itoa(e.Kitsu))
+		}
 	}
 
 	count := m.Episodes

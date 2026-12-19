@@ -2,6 +2,7 @@ package livetv
 
 import (
 	"regexp"
+	"sort"
 	"strings"
 	"unicode"
 
@@ -32,6 +33,8 @@ var qualityWords = map[string]bool{
 // Matcher maps a guide's channels onto a playlist's channels.
 type Matcher struct {
 	channels []Channel
+	// indexByID maps each Channel.ID to its first index in channels.
+	indexByID map[string]int
 	// byTvgID and byName hold our Channel.IDs, in Channels order, under a
 	// lowercased trimmed tvg-id and under a NormaliseName of Name and TvgName.
 	byTvgID map[string][]string
@@ -41,9 +44,10 @@ type Matcher struct {
 // NewMatcher returns a Matcher for channels.
 func NewMatcher(channels []Channel) *Matcher {
 	m := &Matcher{
-		channels: channels,
-		byTvgID:  make(map[string][]string, len(channels)),
-		byName:   make(map[string][]string, 2*len(channels)),
+		channels:  channels,
+		indexByID: make(map[string]int, len(channels)),
+		byTvgID:   make(map[string][]string, len(channels)),
+		byName:    make(map[string][]string, 2*len(channels)),
 	}
 	add := func(index map[string][]string, key, id string) {
 		for _, have := range index[key] {
@@ -53,7 +57,10 @@ func NewMatcher(channels []Channel) *Matcher {
 		}
 		index[key] = append(index[key], id)
 	}
-	for _, c := range channels {
+	for i, c := range channels {
+		if _, exists := m.indexByID[c.ID]; !exists {
+			m.indexByID[c.ID] = i
+		}
 		if key := strings.ToLower(strings.TrimSpace(c.TvgID)); key != "" {
 			add(m.byTvgID, key, c.ID)
 		}
@@ -108,20 +115,25 @@ func (m *Matcher) Resolve(guide []GuideChannel) map[string][]string {
 			continue
 		}
 		// Our channels' order, and no channel that a tvg-id already spoke for.
-		var ids []string
-		added := make(map[string]bool, len(candidates))
-		for _, c := range m.channels {
-			if !candidates[c.ID] || added[c.ID] {
+		ids := make([]string, 0, len(candidates))
+		for id := range candidates {
+			if matched[id] {
 				continue
 			}
-			added[c.ID] = true
-			if matched[c.ID] {
+			idx, ok := m.indexByID[id]
+			if !ok {
 				continue
 			}
+			c := m.channels[idx]
 			if key := strings.ToLower(strings.TrimSpace(c.TvgID)); key != "" && guideIDs[key] {
 				continue
 			}
-			ids = append(ids, c.ID)
+			ids = append(ids, id)
+		}
+		if len(ids) > 1 {
+			sort.Slice(ids, func(i, j int) bool {
+				return m.indexByID[ids[i]] < m.indexByID[ids[j]]
+			})
 		}
 		if len(ids) > 0 {
 			resolved[gc.ID] = ids
@@ -149,15 +161,28 @@ func NormaliseName(name string) string {
 	s = bracketed.ReplaceAllString(s, "")
 	s = strings.ToLower(s)
 	// Accents are spelling, not identity: "Télé-Québec" is "telequebec".
-	s = norm.NFD.String(s)
-	s = strings.Map(func(r rune) rune {
-		if unicode.Is(unicode.Mn, r) {
-			return -1
+	ascii := true
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 128 {
+			ascii = false
+			break
 		}
-		return r
-	}, s)
-	s = strings.ReplaceAll(s, "&", " and ")
-	s = strings.ReplaceAll(s, "+", " plus ")
+	}
+	if !ascii {
+		s = norm.NFD.String(s)
+		s = strings.Map(func(r rune) rune {
+			if unicode.Is(unicode.Mn, r) {
+				return -1
+			}
+			return r
+		}, s)
+	}
+	if strings.Contains(s, "&") {
+		s = strings.ReplaceAll(s, "&", " and ")
+	}
+	if strings.Contains(s, "+") {
+		s = strings.ReplaceAll(s, "+", " plus ")
+	}
 	words := strings.FieldsFunc(s, func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 	})

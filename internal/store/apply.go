@@ -86,6 +86,13 @@ func applyChange(p *bolt.Bucket, c Change) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	return applyTarget(p, c, t)
+}
+
+func applyTarget(p *bolt.Bucket, c Change, t target) (bool, error) {
+	if c.Op != OpUpsert && c.Op != OpDelete {
+		return false, fmt.Errorf("unknown operation")
+	}
 	outbox := p.Bucket(bucketOutbox)
 	if queued := outbox.Get(joinKey(string(c.Surface), t.pushKey)); queued != nil {
 		// A watched upsert says only that the item is watched, so one from
@@ -179,7 +186,7 @@ func (s *Store) Reconcile(id uint64, surface Surface, snapshot []Change) (change
 				return fmt.Errorf("%w: %s snapshot: %v", ErrInvalidItem, surface, err)
 			}
 			keep[string(t.key)] = true
-			ok, err := applyChange(p, c)
+			ok, err := applyTarget(p, c, t)
 			if err != nil {
 				return fmt.Errorf("%w: %s snapshot: %v", ErrInvalidItem, surface, err)
 			}
@@ -193,11 +200,17 @@ func (s *Store) Reconcile(id uint64, surface Surface, snapshot []Change) (change
 			if keep[string(k)] {
 				return nil
 			}
-			t, err := targetOf(Change{Surface: surface, Op: OpDelete, Item: v})
-			if err != nil {
-				return nil // unreadable: leave it for the feed
+			var pushKey string
+			if surface == SurfaceLibrary || surface == SurfaceProgress {
+				pushKey = string(k)
+			} else {
+				t, err := targetOf(Change{Surface: surface, Op: OpDelete, Item: v})
+				if err != nil {
+					return nil // unreadable: leave it for the feed
+				}
+				pushKey = t.pushKey
 			}
-			if outbox.Get(joinKey(string(surface), t.pushKey)) != nil {
+			if outbox.Get(joinKey(string(surface), pushKey)) != nil {
 				return nil
 			}
 			gone = append(gone, bytes.Clone(k))

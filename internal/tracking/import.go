@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/k22i/Peli/internal/anilist"
@@ -62,22 +63,31 @@ func (s *Service) Import(ctx context.Context, profileID uint64) (Imported, error
 		return Imported{}, err
 	}
 	settings := s.settings(db, profileID)
-	var done Imported
-	var errs []error
+	var (
+		done     Imported
+		simklErr error
+		aniErr   error
+		wg       sync.WaitGroup
+	)
 	if t.Simkl != nil && !t.Simkl.NeedsReconnect && settings.SimklImport {
-		n, err := s.importSimkl(ctx, db, profileID, settings.SimklAnime)
-		done.Simkl = n
-		errs = append(errs, err)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			done.Simkl, simklErr = s.importSimkl(ctx, db, profileID, settings.SimklAnime)
+		}()
 	}
 	if t.AniList != nil && !t.AniList.NeedsReconnect && settings.AniListImport {
-		n, err := s.importAniList(ctx, db, profileID)
-		done.AniList = n
-		errs = append(errs, err)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			done.AniList, aniErr = s.importAniList(ctx, db, profileID)
+		}()
 	}
+	wg.Wait()
 	if done.Simkl+done.AniList > 0 {
 		s.emit(EventImported, profileID)
 	}
-	err = errors.Join(errs...)
+	err = errors.Join(simklErr, aniErr)
 	if errors.Is(err, ErrNotConnected) {
 		err = nil
 	}
@@ -130,22 +140,42 @@ func (s *Service) importSimkl(ctx context.Context, db *store.Store, profileID ui
 				group simkl.ActivityGroup
 			}{"anime", acts.Anime})
 		}
+		var due []string
 		for _, kind := range kinds {
 			// Only the lists that moved; RFC 3339 times in UTC compare as
 			// strings.
 			if since != "" && kind.group.All <= since {
 				continue
 			}
-			var lib simkl.Library
-			err := s.withSimkl(ctx, profileID, func(token string) error {
-				lib, err = s.simkl.WatchedLibrary(ctx, token, kind.name, since)
-				return err
-			})
-			if err != nil {
+			due = append(due, kind.name)
+		}
+		type libResult struct {
+			name string
+			lib  simkl.Library
+			err  error
+		}
+		results := make([]libResult, len(due))
+		var wg sync.WaitGroup
+		for i, name := range due {
+			wg.Add(1)
+			go func(i int, name string) {
+				defer wg.Done()
+				var lib simkl.Library
+				err := s.withSimkl(ctx, profileID, func(token string) error {
+					var innerErr error
+					lib, innerErr = s.simkl.WatchedLibrary(ctx, token, name, since)
+					return innerErr
+				})
+				results[i] = libResult{name: name, lib: lib, err: err}
+			}(i, name)
+		}
+		wg.Wait()
+		for _, r := range results {
+			if r.err != nil {
 				// Keep the old time, so the next import asks again.
-				return added, wrap("SIMKL "+kind.name, err)
+				return added, wrap("SIMKL "+r.name, r.err)
 			}
-			n, err := db.ImportWatched(profileID, s.simklMarks(ctx, lib))
+			n, err := db.ImportWatched(profileID, s.simklMarks(ctx, r.lib))
 			added += n
 			if err != nil {
 				return added, err

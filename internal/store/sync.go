@@ -85,6 +85,17 @@ func (s *Store) AckPush(id uint64, push Push) error {
 	})
 }
 
+// AckPushes removes pushes from the outbox in one transaction. Any item changed
+// since its push was read stays queued.
+func (s *Store) AckPushes(id uint64, pushes []Push) error {
+	if len(pushes) == 0 {
+		return nil
+	}
+	return s.updatePushes(id, pushes, func(outbox *bolt.Bucket, key []byte, _ Push) error {
+		return outbox.Delete(key)
+	})
+}
+
 // FailPush records a failed attempt to send push, keeping it queued.
 func (s *Store) FailPush(id uint64, push Push, cause error) error {
 	return s.updatePush(id, push, func(outbox *bolt.Bucket, key []byte, queued Push) error {
@@ -94,23 +105,46 @@ func (s *Store) FailPush(id uint64, push Push, cause error) error {
 	})
 }
 
+// FailPushes records a failed attempt to send pushes in one transaction,
+// keeping them queued.
+func (s *Store) FailPushes(id uint64, pushes []Push, cause error) error {
+	if len(pushes) == 0 {
+		return nil
+	}
+	msg := cause.Error()
+	return s.updatePushes(id, pushes, func(outbox *bolt.Bucket, key []byte, queued Push) error {
+		queued.Attempts++
+		queued.LastError = msg
+		return put(outbox, key, queued)
+	})
+}
+
 // updatePush runs fn on the queued copy of push if it hasn't changed since.
 func (s *Store) updatePush(id uint64, push Push, fn func(outbox *bolt.Bucket, key []byte, queued Push) error) error {
+	return s.updatePushes(id, []Push{push}, fn)
+}
+
+func (s *Store) updatePushes(id uint64, pushes []Push, fn func(outbox *bolt.Bucket, key []byte, queued Push) error) error {
 	return s.update(id, func(p *bolt.Bucket) error {
 		outbox := p.Bucket(bucketOutbox)
-		key := joinKey(string(push.Surface), push.Key)
-		data := outbox.Get(key)
-		if data == nil {
-			return nil
+		for _, push := range pushes {
+			key := joinKey(string(push.Surface), push.Key)
+			data := outbox.Get(key)
+			if data == nil {
+				continue
+			}
+			var queued Push
+			if err := json.Unmarshal(data, &queued); err != nil {
+				return err
+			}
+			if queued.Seq != push.Seq {
+				continue
+			}
+			if err := fn(outbox, key, queued); err != nil {
+				return err
+			}
 		}
-		var queued Push
-		if err := json.Unmarshal(data, &queued); err != nil {
-			return err
-		}
-		if queued.Seq != push.Seq {
-			return nil
-		}
-		return fn(outbox, key, queued)
+		return nil
 	})
 }
 

@@ -55,10 +55,11 @@ type Service struct {
 	closed   bool
 	tickStop chan struct{}
 
-	// mu guards sources, refreshing and everything inside a loaded. Writes to
-	// the disk happen outside it, from a copy.
+	// mu guards sources, loading, refreshing and everything inside a loaded.
+	// Disk loads and writes happen outside it.
 	mu         sync.Mutex
 	sources    map[string]*loaded
+	loading    map[string]chan struct{}
 	refreshing map[string]bool
 }
 
@@ -81,6 +82,7 @@ func NewService(cfg Config) *Service {
 		ctx:        ctx,
 		cancel:     cancel,
 		sources:    map[string]*loaded{},
+		loading:    map[string]chan struct{}{},
 		refreshing: map[string]bool{},
 	}
 }
@@ -613,6 +615,7 @@ func (s *Service) forget(db *store.Store, rec store.LiveSource) error {
 	s.forgetCache(rec.ID)
 	s.mu.Lock()
 	delete(s.sources, rec.ID)
+	delete(s.loading, rec.ID)
 	s.mu.Unlock()
 	if err := db.DeleteLiveSource(rec.ID); err != nil {
 		return err

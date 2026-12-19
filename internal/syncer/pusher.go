@@ -310,8 +310,8 @@ func (p *Pusher) flushProfile(ctx context.Context, db *store.Store, profile stor
 		}
 		ready, drop, wake = p.ready(profile, pending, m)
 	}
-	for _, push := range drop {
-		if err := db.AckPush(profile.ID, push); err != nil && !errors.Is(err, store.ErrProfileNotFound) {
+	if len(drop) > 0 {
+		if err := db.AckPushes(profile.ID, drop); err != nil && !errors.Is(err, store.ErrProfileNotFound) {
 			return wake, err
 		}
 	}
@@ -327,19 +327,25 @@ func (p *Pusher) flushProfile(ctx context.Context, db *store.Store, profile stor
 	now := p.now()
 	var errs []error
 	isAcked := map[pushID]bool{}
-	for _, push := range acked {
-		isAcked[idOf(push)] = true
-		if err := db.AckPush(profile.ID, push); err != nil && !errors.Is(err, store.ErrProfileNotFound) {
+	if len(acked) > 0 {
+		if err := db.AckPushes(profile.ID, acked); err != nil && !errors.Is(err, store.ErrProfileNotFound) {
 			errs = append(errs, err)
 		}
-		p.sent(profile, push, now)
+		for _, push := range acked {
+			isAcked[idOf(push)] = true
+			p.sent(profile, push, now)
+		}
 	}
 	if pushErr != nil {
+		var failed []store.Push
 		for _, push := range ready {
 			if !isAcked[idOf(push)] {
-				if err := db.FailPush(profile.ID, push, pushErr); err != nil && !errors.Is(err, store.ErrProfileNotFound) {
-					errs = append(errs, err)
-				}
+				failed = append(failed, push)
+			}
+		}
+		if len(failed) > 0 {
+			if err := db.FailPushes(profile.ID, failed, pushErr); err != nil && !errors.Is(err, store.ErrProfileNotFound) {
+				errs = append(errs, err)
 			}
 		}
 		errs = append(errs, pushErr)
@@ -448,12 +454,10 @@ func finishedWatchedKey(push store.Push) (string, bool) {
 	if json.Unmarshal(push.Item, &entry) != nil || entry.Duration < watchedMinDuration || entry.Position*10 < entry.Duration*9 {
 		return "", false
 	}
-	item, err := json.Marshal(store.WatchedItem{ContentID: entry.ContentID, ContentType: entry.ContentType, Season: entry.Season, Episode: entry.Episode})
-	if err != nil {
+	if entry.ContentID == "" || entry.ContentType == "" {
 		return "", false
 	}
-	key, err := store.PushKey(store.SurfaceWatched, item)
-	return key, err == nil
+	return store.WatchedPushKey(entry.ContentID, entry.Season, entry.Episode), true
 }
 
 // earliest is the earlier of two times, where the zero time means none.

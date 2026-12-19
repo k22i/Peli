@@ -1,6 +1,7 @@
 package livetv
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -37,16 +38,17 @@ type guideFile struct {
 // when to refresh again. Times are unix ms; lastTry is the last refresh's
 // start, so a failing source is left alone for a while.
 type status struct {
-	PlaylistAt        int64  `json:"playlistAt"`
-	GuideAt           int64  `json:"guideAt"`
-	PlaylistError     string `json:"playlistError"`
-	GuideError        string `json:"guideError"`
-	Channels          int    `json:"channels"`
-	GuideChannels     int    `json:"guideChannels"`
-	Programmes        int    `json:"programmes"`
-	GuideFromPlaylist bool   `json:"guideFromPlaylist"`
-	HasGuide          bool   `json:"hasGuide"`
-	LastTry           int64  `json:"lastTry"`
+	PlaylistAt        int64    `json:"playlistAt"`
+	GuideAt           int64    `json:"guideAt"`
+	PlaylistError     string   `json:"playlistError"`
+	GuideError        string   `json:"guideError"`
+	Channels          int      `json:"channels"`
+	GuideChannels     int      `json:"guideChannels"`
+	Programmes        int      `json:"programmes"`
+	GuideFromPlaylist bool     `json:"guideFromPlaylist"`
+	HasGuide          bool     `json:"hasGuide"`
+	LastTry           int64    `json:"lastTry"`
+	GuideURLs         []string `json:"guideUrls,omitempty"`
 }
 
 // loaded is a source kept in memory: its status and what was parsed. The
@@ -80,16 +82,37 @@ func (s *Service) folder(id string) string {
 // results stay in memory only.
 func (s *Service) caching() bool { return s.cfg.CacheDir != "" }
 
-// ensureLocked returns id's loaded state, reading it from the disk the first
-// time. s.mu must be held: every read and write of a source's state takes it,
-// so a refresh and a bound method never see half of each other's work.
+// ensureLocked returns id's loaded state, reading it from the disk outside
+// s.mu the first time. s.mu must be held on entry and remains held on return;
+// concurrent misses for the same id share one disk load.
 func (s *Service) ensureLocked(id string) *loaded {
-	if l, ok := s.sources[id]; ok {
+	for {
+		if l, ok := s.sources[id]; ok {
+			return l
+		}
+		if ch, ok := s.loading[id]; ok {
+			s.mu.Unlock()
+			<-ch
+			s.mu.Lock()
+			continue
+		}
+		ch := make(chan struct{})
+		s.loading[id] = ch
+		s.mu.Unlock()
+		l := s.readSource(id)
+		s.mu.Lock()
+		if s.loading[id] == ch {
+			delete(s.loading, id)
+			if _, exists := s.sources[id]; !exists {
+				s.sources[id] = l
+			}
+		}
+		close(ch)
+		if existing, ok := s.sources[id]; ok {
+			return existing
+		}
 		return l
 	}
-	l := s.readSource(id)
-	s.sources[id] = l
-	return l
 }
 
 // readSource reads id's cache folder. A missing or corrupt file counts as
@@ -123,6 +146,10 @@ func (s *Service) readSource(id string) *loaded {
 func (s *Service) cachedGuideURLs(id string) []string {
 	if !s.caching() {
 		return nil
+	}
+	var st status
+	if err := readJSON(filepath.Join(s.folder(id), fileStatus), &st); err == nil && len(st.GuideURLs) > 0 {
+		return st.GuideURLs
 	}
 	var playlist playlistFile
 	if err := readJSON(filepath.Join(s.folder(id), filePlaylist), &playlist); err != nil {
@@ -176,10 +203,6 @@ func readJSON(path string, v any) error {
 // writeJSON writes v to path atomically, readable only by the user: the file
 // can hold a channel's stream URL with a username and password in it.
 func writeJSON(path string, v any) error {
-	data, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
 	folder := filepath.Dir(path)
 	if err := os.MkdirAll(folder, folderMode); err != nil {
 		return err
@@ -195,7 +218,12 @@ func writeJSON(path string, v any) error {
 		f.Close()
 		return err
 	}
-	if _, err := f.Write(data); err != nil {
+	bw := bufio.NewWriter(f)
+	if err := json.NewEncoder(bw).Encode(v); err != nil {
+		f.Close()
+		return err
+	}
+	if err := bw.Flush(); err != nil {
 		f.Close()
 		return err
 	}

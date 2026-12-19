@@ -134,11 +134,14 @@ func (l *limiter) reserve() time.Duration {
 // New returns a client for the backend at baseURL. version is Peli's, for
 // the user agent.
 func New(baseURL, version string) *Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.MaxIdleConns = 64
+	transport.MaxIdleConnsPerHost = 16
 	return &Client{
 		home:      strings.TrimRight(baseURL, "/"),
 		baseURL:   strings.TrimRight(baseURL, "/"),
 		userAgent: fmt.Sprintf("Peli/%s (+https://github.com/k22i/Peli)", version),
-		http:      &http.Client{Timeout: 15 * time.Second},
+		http:      &http.Client{Timeout: 15 * time.Second, Transport: transport},
 		retries:   2,
 		backoff:   time.Second,
 		sleep:     sleep,

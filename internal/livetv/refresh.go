@@ -81,6 +81,7 @@ func (s *Service) refresh(id string, force bool) {
 			l.status.PlaylistAt = now.UnixMilli()
 			l.status.PlaylistError = ""
 			l.status.Channels = len(parsed.Channels)
+			l.status.GuideURLs = append([]string(nil), parsed.GuideURLs...)
 		}
 		s.mu.Unlock()
 		if code != "" {

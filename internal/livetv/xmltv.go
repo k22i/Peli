@@ -459,6 +459,7 @@ func charsetReader(charset string, input io.Reader) (io.Reader, error) {
 // latin1Reader reads single-byte text as UTF-8.
 type latin1Reader struct {
 	r   io.Reader
+	src [4096]byte
 	buf []byte
 	at  int
 }
@@ -468,13 +469,12 @@ func (l *latin1Reader) Read(p []byte) (int, error) {
 		if len(p) == 0 {
 			return 0, nil
 		}
-		src := make([]byte, 4096)
-		n, err := l.r.Read(src)
+		n, err := l.r.Read(l.src[:])
 		if n == 0 {
 			return 0, err
 		}
 		l.buf = l.buf[:0]
-		for _, b := range src[:n] {
+		for _, b := range l.src[:n] {
 			l.buf = utf8.AppendRune(l.buf, rune(b))
 		}
 		l.at = 0

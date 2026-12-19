@@ -172,21 +172,65 @@ func (p *Puller) pullInUse(ctx context.Context, throttle bool) (Pulled, error) {
 func (p *Puller) pull(ctx context.Context, db *store.Store, profile store.Profile) (Pulled, error) {
 	pulled := Pulled{ProfileID: profile.ID, Surfaces: []store.Surface{}}
 	source := backend.For(profile, p.linked)
-	var errs []error
-	for _, surface := range surfaces {
+
+	type pullResult struct {
+		cursor  int64
+		ok      bool
+		changes []backend.Change
+		next    int64
+		err     error
+	}
+	results := make([]pullResult, len(surfaces))
+	pullCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 4)
+	for i, surface := range surfaces {
 		cursor, ok, err := db.Cursor(profile.ID, surface)
+		if err != nil {
+			results[i].err = err
+			if backend.Down(err) || errors.Is(err, store.ErrProfileNotFound) {
+				cancel()
+				break
+			}
+			continue
+		}
+		results[i].cursor = cursor
+		results[i].ok = ok
+		wg.Add(1)
+		go func(i int, surface store.Surface, cursor int64, ok bool) {
+			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+				defer func() { <-sem }()
+			case <-pullCtx.Done():
+				results[i].err = pullCtx.Err()
+				return
+			}
+			changes, next, err := source.Pull(pullCtx, profile, surface, cursor, ok)
+			results[i].changes = changes
+			results[i].next = next
+			results[i].err = err
+			if err != nil && (backend.Down(err) || errors.Is(err, store.ErrProfileNotFound)) {
+				cancel()
+			}
+		}(i, surface, cursor, ok)
+	}
+	wg.Wait()
+
+	var errs []error
+	for i, surface := range surfaces {
+		r := results[i]
+		err := r.err
 		if err == nil {
-			var changes []backend.Change
-			var next int64
-			if changes, next, err = source.Pull(ctx, profile, surface, cursor, ok); err == nil {
-				var applied int
-				if applied, err = apply(db, profile.ID, changes); err == nil {
-					if applied > 0 {
-						pulled.Surfaces = append(pulled.Surfaces, surface)
-					}
-					if !ok || next != cursor {
-						err = db.SetCursor(profile.ID, surface, next)
-					}
+			var applied int
+			if applied, err = apply(db, profile.ID, r.changes); err == nil {
+				if applied > 0 {
+					pulled.Surfaces = append(pulled.Surfaces, surface)
+				}
+				if !r.ok || r.next != r.cursor {
+					err = db.SetCursor(profile.ID, surface, r.next)
 				}
 			}
 		}
@@ -211,17 +255,41 @@ func (p *Puller) reconcile(ctx context.Context, db *store.Store, profile store.P
 	if !ok {
 		return nil, nil
 	}
+	type snapResult struct {
+		changes  []backend.Change
+		complete bool
+		err      error
+	}
+	results := make([]snapResult, len(backend.Snapshots))
+	snapCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	var wg sync.WaitGroup
+	for i, surface := range backend.Snapshots {
+		wg.Add(1)
+		go func(i int, surface store.Surface) {
+			defer wg.Done()
+			changes, complete, err := snapshotter.Snapshot(snapCtx, profile, surface)
+			results[i] = snapResult{changes: changes, complete: complete, err: err}
+			if err != nil {
+				cancel()
+			}
+		}(i, surface)
+	}
+	wg.Wait()
+
 	var changed []store.Surface
-	for _, surface := range backend.Snapshots {
-		changes, complete, err := snapshotter.Snapshot(ctx, profile, surface)
-		if err != nil {
-			return changed, err
+	for i, surface := range backend.Snapshots {
+		r := results[i]
+		if r.err != nil {
+			return changed, r.err
 		}
 		var n int
-		if complete {
-			n, err = db.Reconcile(profile.ID, surface, changes)
+		var err error
+		if r.complete {
+			n, err = db.Reconcile(profile.ID, surface, r.changes)
 		} else {
-			n, err = apply(db, profile.ID, changes)
+			n, err = apply(db, profile.ID, r.changes)
 		}
 		if errors.Is(err, store.ErrInvalidItem) {
 			// One bad row spoils the snapshot; the feeds carry on.

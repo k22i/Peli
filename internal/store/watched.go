@@ -46,6 +46,11 @@ func watchedPushKey(contentID string, season, episode *int) string {
 	return string(joinKey(contentID, number(season), number(episode)))
 }
 
+// WatchedPushKey names a watched item in the outbox as text.
+func WatchedPushKey(contentID string, season, episode *int) string {
+	return watchedPushKey(contentID, season, episode)
+}
+
 // Watched returns everything profile id has watched, grouped by title.
 func (s *Store) Watched(id uint64) ([]WatchedItem, error) {
 	items := []WatchedItem{}

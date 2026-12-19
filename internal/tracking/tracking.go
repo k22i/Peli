@@ -170,7 +170,7 @@ func (s *Service) ServiceStartup(ctx context.Context, _ application.ServiceOptio
 		s.emit = func(name string, id uint64) { app.Event.Emit(name, id) }
 	}
 	ctx, s.stop = context.WithCancel(context.WithoutCancel(ctx))
-	s.forgetDeleted()
+	safego.Go("tracking: forget deleted", s.forgetDeleted)
 	safego.Go("tracking: outbox", func() { s.scrobbler.run(ctx) })
 	if db := s.open(); db != nil && s.anime != nil {
 		if tracked, err := db.TrackedProfiles(); err == nil && len(tracked) > 0 {

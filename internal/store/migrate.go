@@ -118,12 +118,16 @@ func fromSinag(url string) string {
 }
 
 func migrate(db *bolt.DB, migrations []migration) error {
-	var version uint64
-	err := db.Update(func(tx *bolt.Tx) error {
-		meta, err := tx.CreateBucketIfNotExists(bucketMeta)
-		if err != nil {
-			return err
+	var (
+		version uint64
+		hasMeta bool
+	)
+	err := db.View(func(tx *bolt.Tx) error {
+		meta := tx.Bucket(bucketMeta)
+		if meta == nil {
+			return nil
 		}
+		hasMeta = true
 		if v := meta.Get(keySchema); v != nil {
 			version = binary.BigEndian.Uint64(v)
 		}
@@ -132,8 +136,26 @@ func migrate(db *bolt.DB, migrations []migration) error {
 	if err != nil {
 		return err
 	}
+	if !hasMeta {
+		err = db.Update(func(tx *bolt.Tx) error {
+			meta, err := tx.CreateBucketIfNotExists(bucketMeta)
+			if err != nil {
+				return err
+			}
+			if v := meta.Get(keySchema); v != nil {
+				version = binary.BigEndian.Uint64(v)
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
 	if version > uint64(len(migrations)) {
 		return fmt.Errorf("%w (schema %d, this build knows %d)", ErrNewerSchema, version, len(migrations))
+	}
+	if version == uint64(len(migrations)) {
+		return nil
 	}
 
 	for v := version; v < uint64(len(migrations)); v++ {

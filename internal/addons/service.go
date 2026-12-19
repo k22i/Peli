@@ -90,8 +90,11 @@ func (s *Service) Register(name string, handler http.Handler) {
 
 // NewService returns a Service that sends version in its User-Agent.
 func NewService(version string) *Service {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.MaxIdleConns = 100
+	transport.MaxIdleConnsPerHost = 10
 	return &Service{
-		http:      &http.Client{},
+		http:      &http.Client{Transport: transport},
 		userAgent: fmt.Sprintf("Peli/%s (+https://github.com/k22i/Peli)", version),
 		maxWait:   MaxWait,
 	}
