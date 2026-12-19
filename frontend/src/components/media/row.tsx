@@ -24,6 +24,7 @@ import {
   withIndex,
 } from "@/components/media/roving";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isIOS } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 
 export type CardShape = "poster" | "landscape";
@@ -118,10 +119,31 @@ export function Row<T>({
 }) {
   const headingId = useId();
   const scroller = useRef<HTMLDivElement>(null);
+  const sizeCache = useRef<{ rootFontSize: number; poster: number; landscape: number } | null>(
+    null,
+  );
+  const edgeFrame = useRef<number | null>(null);
   const [gutter, setGutter] = useState(0);
   const [edges, setEdges] = useState({ start: true, end: true });
   const count = items.length;
   const { active, setActive, focusIndex } = useRovingFocus(scroller, count);
+
+  const readSizes = useCallback(() => {
+    if (typeof document === "undefined") {
+      return { rootFontSize: 16, poster: cardRem.poster, landscape: cardRem.landscape };
+    }
+    const rootStyle = getComputedStyle(document.documentElement);
+    const rootFontSize = Number.parseFloat(rootStyle.fontSize) || 16;
+    const readRem = (shape: CardShape) => {
+      const value = rootStyle.getPropertyValue(`--container-${shape}`).trim();
+      return value.endsWith("rem") ? Number.parseFloat(value) || cardRem[shape] : cardRem[shape];
+    };
+    return {
+      rootFontSize,
+      poster: readRem("poster"),
+      landscape: readRem("landscape"),
+    };
+  }, []);
 
   // Items can arrive ahead of the active card (search results, #44): it
   // follows its key, so focus and the Tab stop stay on the same card and
@@ -145,15 +167,19 @@ export function Row<T>({
     horizontal: true,
     count,
     getScrollElement: () => scroller.current,
-    estimateSize: (index) => remToPx(cardWidthRem(shapeOf(index))),
+    estimateSize: (index) => {
+      const sizes = sizeCache.current ?? (sizeCache.current = readSizes());
+      return sizes[shapeOf(index)] * sizes.rootFontSize;
+    },
     getItemKey: (index) => getKey(items[index]!, index),
     gap: gapPx,
     // The page gutter, so the first card lines up with the title.
     paddingStart: gutter,
     paddingEnd: gutter,
-    // Four cards past each edge, so the next ones are in and their art
-    // loaded (EagerArtwork) before they scroll into view.
-    overscan: 4,
+    // Cards past each edge, so the next ones are in and their art loaded
+    // (EagerArtwork) before they scroll into view. Fewer on iOS to lower
+    // decoded image memory.
+    overscan: isIOS() ? 2 : 4,
     // Before the first measure: a window's width, not one card.
     initialRect: { width: window.innerWidth, height: 0 },
     rangeExtractor: useCallback(
@@ -162,22 +188,35 @@ export function Row<T>({
     ),
   });
 
-  const updateEdges = useCallback(() => {
+  const flushEdges = useCallback(() => {
+    edgeFrame.current = null;
     const element = scroller.current;
     if (!element) return;
-    setEdges({
-      start: element.scrollLeft <= 1,
-      end: element.scrollLeft + element.clientWidth >= element.scrollWidth - 1,
-    });
+    const start = element.scrollLeft <= 1;
+    const end = element.scrollLeft + element.clientWidth >= element.scrollWidth - 1;
+    setEdges((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
   }, []);
+
+  const updateEdges = useCallback(() => {
+    if (edgeFrame.current !== null) return;
+    edgeFrame.current = requestAnimationFrame(flushEdges);
+  }, [flushEdges]);
+
+  useEffect(
+    () => () => {
+      if (edgeFrame.current !== null) cancelAnimationFrame(edgeFrame.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     const element = scroller.current;
     if (!element) return undefined;
     const update = () => {
+      sizeCache.current = readSizes();
       // The gutter is a clamp() of the window width; computed, it's pixels.
       setGutter(px(getComputedStyle(element).scrollPaddingLeft));
-      updateEdges();
+      flushEdges();
     };
     update();
     // jsdom has no ResizeObserver.
@@ -185,10 +224,10 @@ export function Row<T>({
     const observer = new ResizeObserver(update);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [updateEdges]);
+  }, [flushEdges, readSizes]);
 
   const totalSize = virtualizer.getTotalSize();
-  useEffect(updateEdges, [updateEdges, totalSize]);
+  useEffect(flushEdges, [flushEdges, totalSize]);
 
   const handle = useRef<RowHandle>({ element: null, focusNearest: () => {} });
   const group = useContext(RowGroupContext);

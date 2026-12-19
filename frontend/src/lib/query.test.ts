@@ -4,7 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { cacheBuster, createPersistOptions, createQueryClient } from "@/lib/query";
 
 // The storage persister throttles writes; wait for the flush.
-const flush = () => new Promise((resolve) => setTimeout(resolve, 1100));
+const flush = () => new Promise((resolve) => setTimeout(resolve, 3100));
 
 describe("persisted query cache", () => {
   it("saves only successful queries marked meta.persist", async () => {

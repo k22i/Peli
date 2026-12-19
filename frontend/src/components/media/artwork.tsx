@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type CSSProperties } from "react";
+import { createContext, memo, useContext, useMemo, useState, type CSSProperties } from "react";
 
 import { sharper, viaProxy, type ArtworkDevice, type ArtworkUse } from "@/lib/artwork-url";
 import { isIOS } from "@/lib/platform";
@@ -117,7 +117,7 @@ function dropSrcOnUnmount(img: HTMLImageElement | null) {
 // `lib/artwork-url.ts`) here, in the one place every card, still, cover and
 // hero goes through. The `seen` map is keyed by the rewritten URL, so the
 // cache stays coherent; if that URL fails, the original is tried once.
-export function Artwork({
+export const Artwork = memo(function Artwork({
   src: original,
   use,
   fallback,
@@ -139,6 +139,7 @@ export function Artwork({
   const device = useArtworkDevice();
   const eager = useContext(EagerArtwork) && !isIOS();
   const sharp = use ? sharper(original, use, device) : original;
+  const sharpFallback = fallback && use ? sharper(fallback, use, device) : fallback;
   const sharpFailed =
     sharp !== original &&
     (own && own.src === sharp ? own.status === "failed" : seen.get(sharp ?? "") === "failed");
@@ -146,6 +147,7 @@ export function Artwork({
   const src = sharpFailed ? original : sharp;
   const known = src ? seen.get(src) : undefined;
   const status = own && own.src === src ? own.status : known;
+  const placeholder = useMemo(() => placeholderStyle(title), [title]);
   const settle = (next: "loaded" | "failed") => {
     if (!src) return;
     remember(src, next);
@@ -156,7 +158,7 @@ export function Artwork({
     <div
       className={cn("relative size-full overflow-hidden bg-muted", className)}
       // Under the art too, while a cached image decodes.
-      style={placeholderStyle(title)}
+      style={placeholder}
       data-slot="artwork"
     >
       {status !== "loaded" && showTitle && (
@@ -170,17 +172,21 @@ export function Artwork({
           {title}
         </span>
       )}
-      {fallback && fallback !== src && status !== "loaded" && seen.get(fallback) !== "failed" && (
-        <img
-          src={viaProxy(fallback)}
-          alt=""
-          decoding="async"
-          draggable={false}
-          onLoad={() => remember(fallback, "loaded")}
-          onError={() => remember(fallback, "failed")}
-          className="absolute inset-0 size-full object-cover"
-        />
-      )}
+      {sharpFallback &&
+        sharpFallback !== src &&
+        status !== "loaded" &&
+        seen.get(sharpFallback) !== "failed" && (
+          <img
+            src={viaProxy(sharpFallback)}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            onLoad={() => remember(sharpFallback, "loaded")}
+            onError={() => remember(sharpFallback, "failed")}
+            className="absolute inset-0 size-full object-cover"
+          />
+        )}
       {src && status !== "failed" && (
         <img
           ref={dropSrcTrial() ? dropSrcOnUnmount : undefined}
@@ -202,4 +208,4 @@ export function Artwork({
       )}
     </div>
   );
-}
+});

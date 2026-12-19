@@ -114,6 +114,8 @@ export function isDarkLogo(grid: ToneGrid): boolean {
   return ink > 0 && dark / ink > darkLogoShare;
 }
 
+let scratchCanvas: HTMLCanvasElement | null = null;
+
 function sample(url: string): Promise<ToneGrid | null> {
   return new Promise((resolve) => {
     if (typeof Image === "undefined" || typeof document === "undefined") {
@@ -131,13 +133,13 @@ function sample(url: string): Promise<ToneGrid | null> {
     image.addEventListener(
       "load",
       () => {
+        const canvas = (scratchCanvas ??= document.createElement("canvas"));
         try {
           const width = sampleWidth;
           const height = Math.max(
             1,
             Math.round((sampleWidth * image.naturalHeight) / Math.max(1, image.naturalWidth)),
           );
-          const canvas = document.createElement("canvas");
           canvas.width = width;
           canvas.height = height;
           const context = canvas.getContext("2d", { willReadFrequently: true });
@@ -150,6 +152,9 @@ function sample(url: string): Promise<ToneGrid | null> {
           done(toneGrid(context.getImageData(0, 0, width, height).data, width, height));
         } catch {
           done(null);
+        } finally {
+          canvas.width = 0;
+          canvas.height = 0;
         }
       },
       { once: true },

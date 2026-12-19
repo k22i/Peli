@@ -8,7 +8,7 @@ import {
   type Ref,
 } from "react";
 
-import { Artwork } from "@/components/media/artwork";
+import { Artwork, useArtworkDevice } from "@/components/media/artwork";
 import { useArtUnderBar } from "@/components/shell/bar-tone";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isBright, isDarkLogo, regionTone, useArtTone, type Region } from "@/lib/art-tone";
@@ -113,6 +113,7 @@ export function Hero({
   metaRaw = false,
   size = "default",
   compact = false,
+  animate = true,
   className,
   ref,
 }: {
@@ -130,6 +131,7 @@ export function Hero({
   metaRaw?: boolean;
   size?: HeroSize;
   compact?: boolean;
+  animate?: boolean;
   className?: string;
   ref?: Ref<HTMLElement>;
 }) {
@@ -170,7 +172,10 @@ export function Hero({
           use="backdrop"
           fallback={fallbackBackdrop}
           title={title}
-          className="absolute inset-0 -z-10 motion-safe:animate-[hero-settle_1.6s_var(--ease-out-soft)_both]"
+          className={cn(
+            "absolute inset-0 -z-10",
+            animate && "motion-safe:animate-[hero-settle_1.6s_var(--ease-out-soft)_both]",
+          )}
         />
         {/* Scrims: shade behind the text column, more over bright art,
             from the bottom, and the fade into the page. */}
@@ -334,11 +339,12 @@ export function Logo({
   className?: string | undefined;
 }) {
   const [failed, setFailed] = useState<string[]>([]);
+  const device = useArtworkDevice();
   // A logo in near-black ink would vanish on the shade: show it in white.
   const tone = useArtTone(src, "logo");
   const silhouette = tone ? isDarkLogo(tone) : false;
   if (failed.includes(src)) return title;
-  const sharp = sharper(src, "logo") ?? src;
+  const sharp = sharper(src, "logo", device) ?? src;
   const shown = failed.includes(sharp) ? src : sharp;
   return (
     <img

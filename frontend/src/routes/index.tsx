@@ -5,6 +5,7 @@ import { ChevronRight, Info, Play, RotateCcw } from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
+  useMemo,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
@@ -121,6 +122,7 @@ function HomeRows({ profile }: { profile: Profile }) {
   // A catalog row waits for its manifest and for what a kids profile may
   // see (`shown`); until then the collections show alone.
   const rows = homeRows(layout.data, collections.data ?? [], addons, shown);
+  const libraryItems = useMemo(() => library.data?.slice(0, homeRowLimit) ?? [], [library.data]);
 
   const noAddons = visible.data?.length === 0 && <NoAddons profile={profile} />;
   if (!library.data || !watching.ready) {
@@ -203,7 +205,7 @@ function HomeRows({ profile }: { profile: Profile }) {
           {library.data.length > 0 && (
             <DeferredRow
               preload={() => {
-                for (const item of library.data?.slice(0, homeRowLimit) ?? []) {
+                for (const item of libraryItems) {
                   preloadArtwork(item.poster, "poster", device);
                 }
               }}
@@ -216,7 +218,7 @@ function HomeRows({ profile }: { profile: Profile }) {
                     <ChevronRight aria-hidden />
                   </Link>
                 }
-                items={library.data.slice(0, homeRowLimit)}
+                items={libraryItems}
                 getKey={(item) => `${item.contentId}:${item.contentType}`}
                 renderItem={(item) => (
                   <PosterCard
@@ -348,6 +350,7 @@ function CatalogHero({
     const element = track.current;
     if (!element) return;
     offset.current = px;
+    element.style.willChange = ms || px !== 0 ? "transform" : "";
     element.style.transition = ms ? `transform ${ms}ms var(--ease-out-soft)` : "none";
     element.style.transform = `translateX(calc(-100% + ${px}px))`;
   };
@@ -358,6 +361,7 @@ function CatalogHero({
     if (!element || count < 2 || settling.current) return;
     const ms = ease();
     setArriving((index + by + count) % count);
+    element.style.willChange = "transform";
     element.style.transition = ms ? `transform ${ms}ms var(--ease-out-soft)` : "none";
     element.style.transform = `translateX(${-100 - by * 100}%)`;
     settling.current = setTimeout(() => {
@@ -571,11 +575,7 @@ function CatalogHero({
         {announced}
       </p>
       <EagerArtwork value>
-        <div
-          ref={track}
-          className="flex will-change-transform"
-          style={{ transform: "translateX(-100%)" }}
-        >
+        <div ref={track} className="flex" style={{ transform: "translateX(-100%)" }}>
           {slides.map(({ item, key, rel }) => {
             const here = rel === 0;
             return (
@@ -591,6 +591,7 @@ function CatalogHero({
               >
                 <Hero
                   size="feature"
+                  animate={here}
                   title={item.name}
                   logo={item.logo}
                   eyebrow={row.title}
@@ -779,6 +780,8 @@ const leaveOutOf = (row: CatalogRow, leaveOutAnime: LeaveOut): LeaveOut =>
 const shapeOf = (meta: MetaPreview) =>
   meta.posterShape === "landscape" ? ("landscape" as const) : ("poster" as const);
 
+const emptyMetas: MetaPreview[] = [];
+
 function CatalogRowView({
   row,
   hideUnreleased,
@@ -799,17 +802,24 @@ function CatalogRowView({
   const anime = posterAddon !== undefined && isAnimeCatalog(row.source);
   // An anime catalog's entries as the poster addon's titles, one card per
   // show (lib/anime-titles.ts), once they're answered.
-  const listed = catalogData.data?.metas ?? [];
+  const rawListed = catalogData.data?.metas;
+  const listed = rawListed ?? emptyMetas;
   const { follow, waiting } = useFollowAnime(anime ? posterAddon : undefined, listed);
-  if (catalogData.isPending || listed.some((meta) => waiting(meta.id))) return <RowSkeleton />;
-  const leaveOut = leaveOutOf(row, leaveOutAnime);
-  const metas = followAll(listed, follow).filter(
-    (meta) => (!hideUnreleased || isReleased(meta)) && !leaveOut(meta.id),
+  const leaveOut = useMemo(() => leaveOutOf(row, leaveOutAnime), [row, leaveOutAnime]);
+  const metas = useMemo(
+    () =>
+      rawListed
+        ? followAll(rawListed, follow).filter(
+            (meta) => (!hideUnreleased || isReleased(meta)) && !leaveOut(meta.id),
+          )
+        : emptyMetas,
+    [rawListed, follow, hideUnreleased, leaveOut],
   );
-  if (metas.length === 0) return null;
   // Ten titles and a link to the rest, where a browse page has the catalog.
-  const target = browseTarget(row.source);
-  const items = target ? metas.slice(0, homeRowLimit) : metas;
+  const target = useMemo(() => browseTarget(row.source), [row.source]);
+  const items = useMemo(() => (target ? metas.slice(0, homeRowLimit) : metas), [target, metas]);
+  if (catalogData.isPending || listed.some((meta) => waiting(meta.id))) return <RowSkeleton />;
+  if (metas.length === 0) return null;
   // The art the row's first cards will show, before it scrolls in: for an
   // anime catalog, the poster addon's where there is one.
   const preload = () => {

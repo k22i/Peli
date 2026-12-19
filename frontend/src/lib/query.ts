@@ -54,7 +54,11 @@ export function createPersistOptions(
   storage: AsyncStorage = storeCache,
 ): Omit<PersistQueryClientOptions, "queryClient"> {
   return {
-    persister: createAsyncStoragePersister({ storage, key: "peli-query-cache" }),
+    persister: createAsyncStoragePersister({
+      storage,
+      key: "peli-query-cache",
+      throttleTime: 3000,
+    }),
     maxAge: 7 * day,
     buster: cacheBuster,
     dehydrateOptions: { shouldDehydrateQuery: shouldPersistQuery },

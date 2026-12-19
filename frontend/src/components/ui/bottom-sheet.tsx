@@ -1,7 +1,13 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { useCallback, useEffect, useReducer, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
-import { idleDrag, sheetDrag, springEasing } from "@/lib/sheet-drag";
+import {
+  idleDrag,
+  sheetDrag,
+  springEasing,
+  type SheetDrag,
+  type SheetDragAction,
+} from "@/lib/sheet-drag";
 import { markSheetOpen } from "@/lib/sheets";
 import { cn } from "@/lib/utils";
 
@@ -41,34 +47,116 @@ export function BottomSheet({
   children: ReactNode;
   className?: string;
 }) {
-  const [drag, dispatch] = useReducer(sheetDrag, idleDrag);
+  const dragRef = useRef<SheetDrag>(idleDrag);
+  const [phase, setPhase] = useState<SheetDrag["phase"]>("idle");
+  const popupRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const rafRef = useRef<number | null>(null);
+  const pendingMoveRef = useRef<{ y: number; t: number } | null>(null);
   // The last drag's end, so the click that follows it doesn't choose a row.
   const draggedAt = useRef(0);
+
+  const applyDragStyles = useCallback((state: SheetDrag) => {
+    const popup = popupRef.current;
+    const backdrop = backdropRef.current;
+    if (state.phase === "dragging" || state.phase === "settling") {
+      if (popup) {
+        popup.style.transform = `translateY(${state.offset}px)`;
+        popup.style.transition = state.phase === "dragging" || reducedMotion() ? "none" : spring;
+      }
+      if (backdrop) {
+        const fade = Math.min(1, Math.max(0, 1 - state.offset / (state.height || 400)));
+        backdrop.style.opacity = String(fade);
+      }
+    } else if (state.phase === "closing") {
+      if (popup) {
+        popup.style.transform = `translateY(${state.offset}px)`;
+        popup.style.transition = "";
+      }
+      if (backdrop) backdrop.style.opacity = "";
+    } else {
+      if (popup) {
+        popup.style.transform = "";
+        popup.style.transition = "";
+      }
+      if (backdrop) backdrop.style.opacity = "";
+    }
+  }, []);
+
+  const flushMove = useCallback(() => {
+    rafRef.current = null;
+    const pending = pendingMoveRef.current;
+    if (!pending) return;
+    pendingMoveRef.current = null;
+    const next = sheetDrag(dragRef.current, { type: "move", y: pending.y, t: pending.t });
+    dragRef.current = next;
+    applyDragStyles(next);
+  }, [applyDragStyles]);
+
+  const scheduleMove = useCallback(
+    (y: number, t: number) => {
+      pendingMoveRef.current = { y, t };
+      if (rafRef.current === null) rafRef.current = requestAnimationFrame(flushMove);
+    },
+    [flushMove],
+  );
+
+  const dispatchDrag = useCallback(
+    (action: SheetDragAction) => {
+      if (action.type === "end" || action.type === "cancel") {
+        if (rafRef.current !== null) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
+        if (action.type === "end") flushMove();
+        else pendingMoveRef.current = null;
+      } else if (action.type === "reset" || action.type === "settled") {
+        if (rafRef.current !== null) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
+        pendingMoveRef.current = null;
+      }
+      const prevPhase = dragRef.current.phase;
+      const next = sheetDrag(dragRef.current, action);
+      dragRef.current = next;
+      applyDragStyles(next);
+      if (next.phase !== prevPhase) setPhase(next.phase);
+    },
+    [applyDragStyles, flushMove],
+  );
+
+  useEffect(
+    () => () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    },
+    [],
+  );
 
   // The tab bar (#129) hides while a sheet is open: lib/sheets holds a
   // hideTabBar() request.
   useEffect(() => (open ? markSheetOpen() : undefined), [open]);
   // A fresh sheet starts at rest.
   useEffect(() => {
-    if (open) dispatch({ type: "reset" });
-  }, [open]);
+    if (open) dispatchDrag({ type: "reset" });
+  }, [open, dispatchDrag]);
   const change = useRef(onOpenChange);
   useEffect(() => {
     change.current = onOpenChange;
   });
   useEffect(() => {
-    if (drag.phase === "closing") change.current(false);
-    if (drag.phase === "settling") {
-      const timer = setTimeout(() => dispatch({ type: "settled" }), 500);
+    if (phase === "closing") change.current(false);
+    if (phase === "settling") {
+      const timer = setTimeout(() => dispatchDrag({ type: "settled" }), 500);
       return () => clearTimeout(timer);
     }
     return undefined;
-  }, [drag.phase]);
+  }, [phase, dispatchDrag]);
 
   const end = useCallback(() => {
     draggedAt.current = Date.now();
-    dispatch({ type: "end" });
-  }, []);
+    dispatchDrag({ type: "end" });
+  }, [dispatchDrag]);
 
   // A pull down from the rows, once they're scrolled to the top. Touch
   // events, not pointer events: WebKit cancels the pointer as soon as the
@@ -93,10 +181,15 @@ export function BottomSheet({
           }
           if (dy < 6) return;
           dragging = true;
-          dispatch({ type: "start", y: armed, t: event.timeStamp, height: sheetHeight(element) });
+          dispatchDrag({
+            type: "start",
+            y: armed,
+            t: event.timeStamp,
+            height: sheetHeight(element),
+          });
         }
         event.preventDefault();
-        dispatch({ type: "move", y: touch.clientY, t: event.timeStamp });
+        scheduleMove(touch.clientY, event.timeStamp);
       };
       const stop = () => {
         if (dragging) end();
@@ -114,22 +207,21 @@ export function BottomSheet({
         element.removeEventListener("touchcancel", stop);
       };
     },
-    [end],
+    [dispatchDrag, end, scheduleMove],
   );
 
-  const dragging = drag.phase === "dragging";
-  const moved = drag.phase === "dragging" || drag.phase === "settling";
-  const fade = moved ? Math.min(1, Math.max(0, 1 - drag.offset / (drag.height || 400))) : undefined;
+  const dragging = phase === "dragging";
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Backdrop
+          ref={backdropRef}
           data-slot="bottom-sheet-backdrop"
           className="fixed inset-0 z-50 bg-black/40 transition-opacity duration-300 data-ending-style:opacity-0 data-starting-style:opacity-0"
-          style={fade === undefined ? undefined : { opacity: fade }}
         />
         <DialogPrimitive.Popup
+          ref={popupRef}
           aria-modal="true"
           aria-label={label}
           aria-labelledby={labelledBy}
@@ -152,16 +244,6 @@ export function BottomSheet({
             "motion-reduce:duration-200 motion-reduce:data-ending-style:translate-y-0 motion-reduce:data-ending-style:opacity-0 motion-reduce:data-starting-style:translate-y-0 motion-reduce:data-starting-style:opacity-0",
             className,
           )}
-          style={
-            moved
-              ? {
-                  transform: `translateY(${drag.offset}px)`,
-                  transition: dragging || reducedMotion() ? "none" : spring,
-                }
-              : drag.phase === "closing"
-                ? { transform: `translateY(${drag.offset}px)` }
-                : undefined
-          }
         >
           <div
             data-slot="bottom-sheet-handle"
@@ -169,7 +251,7 @@ export function BottomSheet({
             onPointerDown={(event) => {
               if (event.button !== 0) return;
               event.currentTarget.setPointerCapture?.(event.pointerId);
-              dispatch({
+              dispatchDrag({
                 type: "start",
                 y: event.clientY,
                 t: event.timeStamp,
@@ -177,13 +259,13 @@ export function BottomSheet({
               });
             }}
             onPointerMove={(event) => {
-              if (drag.phase !== "dragging") return;
-              dispatch({ type: "move", y: event.clientY, t: event.timeStamp });
+              if (dragRef.current.phase !== "dragging") return;
+              scheduleMove(event.clientY, event.timeStamp);
             }}
             onPointerUp={() => {
-              if (drag.phase === "dragging") end();
+              if (dragRef.current.phase === "dragging") end();
             }}
-            onPointerCancel={() => dispatch({ type: "cancel" })}
+            onPointerCancel={() => dispatchDrag({ type: "cancel" })}
           >
             <div className="flex justify-center pt-[7px] pb-2">
               <span aria-hidden className="h-[5px] w-9 rounded-full bg-foreground/25" />

@@ -11,14 +11,48 @@ import { isIOS } from "@/lib/platform";
 // Desktop never takes it: a narrow desktop window keeps the top bar.
 export const compactQuery = "(max-width: 699.98px), (max-height: 499.98px)";
 
-export function subscribeCompact(onChange: () => void) {
-  if (typeof matchMedia !== "function") return () => {};
-  const list = matchMedia(compactQuery);
-  list.addEventListener("change", onChange);
-  return () => list.removeEventListener("change", onChange);
+let compactList: MediaQueryList | null = null;
+let compactListFn: typeof matchMedia | null = null;
+const compactListeners = new Set<() => void>();
+const notifyCompact = () => {
+  for (const listener of compactListeners) listener();
+};
+
+function getCompactList(): MediaQueryList | null {
+  if (typeof matchMedia !== "function") return null;
+  if (!compactList || compactListFn !== matchMedia) {
+    if (compactList && compactListeners.size > 0) {
+      compactList.removeEventListener("change", notifyCompact);
+    }
+    compactList = matchMedia(compactQuery);
+    compactListFn = matchMedia;
+    if (compactListeners.size > 0) {
+      compactList.addEventListener("change", notifyCompact);
+    }
+  }
+  return compactList;
 }
 
-const snapshot = () => typeof matchMedia === "function" && matchMedia(compactQuery).matches;
+export function subscribeCompact(onChange: () => void) {
+  if (!isIOS()) return () => {};
+  const list = getCompactList();
+  if (!list) return () => {};
+  if (compactListeners.size === 0) list.addEventListener("change", notifyCompact);
+  compactListeners.add(onChange);
+  return () => {
+    compactListeners.delete(onChange);
+    if (compactListeners.size === 0) {
+      compactList?.removeEventListener("change", notifyCompact);
+      compactList = null;
+      compactListFn = null;
+    }
+  };
+}
+
+const snapshot = () => {
+  if (compactListeners.size > 0) return getCompactList()?.matches ?? false;
+  return typeof matchMedia === "function" ? matchMedia(compactQuery).matches : false;
+};
 
 // The iOS app at regular width right now: an iPad full screen or in a wide
 // split view or Stage Manager window (#138). Read when asked; components

@@ -1,7 +1,7 @@
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { Check } from "lucide-react";
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 
 import { Artwork } from "@/components/media/artwork";
 import { useRovingItem } from "@/components/media/roving";
@@ -114,7 +114,7 @@ function Card({
           {pill && (
             <span
               className={cn(
-                "absolute start-3 rounded-full bg-black/55 px-2 py-0.5 text-tiny font-semibold tracking-[0.02em] text-white tnum backdrop-blur-md",
+                "absolute start-3 rounded-full bg-black/75 px-2 py-0.5 text-tiny font-semibold tracking-[0.02em] text-white tnum",
                 progress === undefined ? "bottom-3" : "bottom-5",
               )}
             >
@@ -170,14 +170,14 @@ function Card({
 }
 
 // A 2:3 poster with the title and a meta line under it.
-export function PosterCard(props: CardProps) {
+export const PosterCard = memo(function PosterCard(props: CardProps) {
   return <Card shape="poster" {...props} />;
-}
+});
 
 // A 16:9 still for Continue Watching and episodes.
-export function LandscapeCard(props: CardProps) {
+export const LandscapeCard = memo(function LandscapeCard(props: CardProps) {
   return <Card shape="landscape" {...props} />;
-}
+});
 
 // How much is watched: a hairline of sunlight along the bottom of the art.
 // Art is dark in either theme, so the track is always light-on-dark.

@@ -3,11 +3,13 @@ import { Check, ChevronLeft, Download, Eye, ListVideo, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Connection } from "@bindings/syncer";
+import { useArtworkDevice } from "@/components/media/artwork";
 import { sheetSurface } from "@/components/player/panel-controls";
 import { StreamChoices, StreamStatus, type Refresh } from "@/components/player/stream-switcher";
 import { useStreamChoices } from "@/components/streams/stream-choices";
 import { Spinner } from "@/components/ui/spinner";
 import type { Meta } from "@/lib/addon-protocol";
+import { sharper, viaProxy } from "@/lib/artwork-url";
 import { downloadsQuery, playableQuery, statusOf, type Playable } from "@/lib/downloads";
 import { haptic } from "@/lib/haptics";
 import { formatTime } from "@/lib/player";
@@ -109,6 +111,7 @@ function EpisodesSheetBody({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  const device = useArtworkDevice();
   const offline = useConnection() === Connection.Offline;
   const list = useMemo(() => episodesOf(meta), [meta]);
   const all = useMemo(() => seasonsOf(list), [list]);
@@ -442,7 +445,7 @@ function EpisodesSheetBody({
                       {episode.thumbnail && (
                         <img
                           decoding="async"
-                          src={episode.thumbnail}
+                          src={viaProxy(sharper(episode.thumbnail, "landscape", device))}
                           alt=""
                           loading="lazy"
                           className={cn(
@@ -457,7 +460,7 @@ function EpisodesSheetBody({
                       {watched && (
                         <span
                           aria-label="Watched"
-                          className="absolute top-1.5 right-1.5 grid size-5 place-items-center rounded-full bg-black/65 text-white backdrop-blur-sm"
+                          className="absolute top-1.5 right-1.5 grid size-5 place-items-center rounded-full bg-black/75 text-white"
                         >
                           <Check aria-hidden className="size-3" strokeWidth={3} />
                         </span>
@@ -465,7 +468,7 @@ function EpisodesSheetBody({
                       {isDownloaded && (
                         <span
                           aria-label="Downloaded"
-                          className="absolute right-1.5 bottom-1.5 grid size-5 place-items-center rounded-full bg-black/65 text-white backdrop-blur-sm"
+                          className="absolute right-1.5 bottom-1.5 grid size-5 place-items-center rounded-full bg-black/75 text-white"
                         >
                           <Download aria-hidden className="size-3" />
                         </span>

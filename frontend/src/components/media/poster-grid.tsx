@@ -27,6 +27,7 @@ import {
   useRovingFocus,
   withIndex,
 } from "@/components/media/roving";
+import { isIOS } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 
 const columnGapPx = 16;
@@ -146,7 +147,7 @@ export function PosterGrid<T>({
       const fixed = wantDense ? denseColumns() : 0;
       const gap = fixed ? dense.columnGap : columnGapPx;
       const fit = fixed || Math.max(Math.floor((width + gap) / (poster + gap)), 1);
-      setLayout({
+      const next = {
         dense: fixed > 0,
         columns: fit,
         cardWidth: width > 0 ? (width - gap * (fit - 1)) / fit : poster,
@@ -154,7 +155,15 @@ export function PosterGrid<T>({
           element.getBoundingClientRect().top -
           scroller.getBoundingClientRect().top +
           scroller.scrollTop,
-      });
+      };
+      setLayout((prev) =>
+        prev.dense === next.dense &&
+        prev.columns === next.columns &&
+        prev.cardWidth === next.cardWidth &&
+        prev.top === next.top
+          ? prev
+          : next,
+      );
     };
     update();
     // jsdom has no ResizeObserver.
@@ -179,9 +188,10 @@ export function PosterGrid<T>({
     gap: layout.dense ? dense.rowGap : rowGapPx,
     scrollMargin: layout.top,
     scrollPaddingStart: headerInset,
-    // Three rows past each edge, so the next ones are in and their art
-    // loaded (EagerArtwork) before they scroll into view.
-    overscan: 3,
+    // Rows past each edge, so the next ones are in and their art loaded
+    // (EagerArtwork) before they scroll into view. Fewer on iOS to lower
+    // decoded image memory.
+    overscan: isIOS() ? 1 : 3,
     initialRect: { width: 0, height: window.innerHeight },
     rangeExtractor: useCallback(
       (range: Range) => withIndex(defaultRangeExtractor(range), activeRow),
