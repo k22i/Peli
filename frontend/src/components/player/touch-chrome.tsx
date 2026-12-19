@@ -1,5 +1,6 @@
 import {
   Activity,
+  Camera,
   Keyboard,
   Captions,
   Check,
@@ -10,11 +11,13 @@ import {
   FastForward,
   Gauge,
   LifeBuoy,
+  ListOrdered,
   ListVideo,
   Lock,
   Minus,
   Moon,
   Plus,
+  Repeat,
   SlidersHorizontal,
   Sun,
   Users,
@@ -30,15 +33,18 @@ import { PreviewFrame } from "@/components/player/preview-frame";
 import {
   PlayerMenu,
   PlayerMenuCheckboxItem,
+  PlayerMenuGroup,
   PlayerMenuItem,
   PlayerMenuRadioGroup,
   PlayerMenuRadioItem,
   PlayerMenuSeparator,
   PlayerSubmenu,
 } from "@/components/player/player-menu";
-import type { SleepProps } from "@/components/player/more-menu";
+import type { ChaptersProps, LoopProps, SleepProps } from "@/components/player/more-menu";
 import { Spinner } from "@/components/ui/spinner";
+import { nextLoopLabel } from "@/lib/ab-loop";
 import type { Meta } from "@/lib/addon-protocol";
+import { chapterName } from "@/lib/chapters";
 import { formatTime, subtitleDelayText, trackLabel, type Track } from "@/lib/player";
 import type { PreviewImage } from "@/lib/previews";
 import { sleepChoices } from "@/lib/sleep-timer";
@@ -279,6 +285,9 @@ export function TouchMoreMenu({
   open,
   onOpenChange,
   speed,
+  chapters,
+  loop,
+  onScreenshot,
   sleep,
   stats,
   onPicture,
@@ -290,6 +299,9 @@ export function TouchMoreMenu({
   onOpenChange: (open: boolean) => void;
   // Speed, when the bottom row doesn't show it.
   speed?: { speed: number; onChange: (speed: number) => void } | undefined;
+  chapters?: ChaptersProps | undefined;
+  loop?: LoopProps | undefined;
+  onScreenshot?: ((subtitles: boolean) => void) | undefined;
   sleep: SleepProps;
   stats: { open: boolean; onToggle: () => void };
   // "Picture and sound": the sheet the desktop dock has its own button for.
@@ -304,13 +316,14 @@ export function TouchMoreMenu({
   onReport?: (() => void) | undefined;
 }) {
   const picked = speed && (speeds.find((each) => sameSpeed(each, speed.speed)) ?? speed.speed);
+  const { a, b } = loop?.loop ?? {};
   return (
     <PlayerMenu
       label="More"
       open={open}
       onOpenChange={onOpenChange}
       side="bottom"
-      lit={sleep.choice !== "off"}
+      lit={a !== undefined || sleep.choice !== "off"}
       triggerClassName="size-11 drop-shadow-[0_1px_6px_rgb(0_0_0/0.55)] [&_svg]:size-5.5"
       trigger={<Ellipsis />}
     >
@@ -326,6 +339,36 @@ export function TouchMoreMenu({
           <PlayerMenuSeparator />
         </>
       )}
+      {chapters && chapters.chapters.length > 1 && (
+        <>
+          <PlayerSubmenu
+            icon={<ListOrdered aria-hidden />}
+            label="Chapters"
+            hint={
+              chapters.current >= 0
+                ? `${chapters.current + 1} of ${chapters.chapters.length}`
+                : undefined
+            }
+          >
+            <PlayerMenuRadioGroup
+              label="Chapters"
+              value={chapters.current}
+              onChange={chapters.onPick}
+            >
+              {chapters.chapters.map((chapter, index) => (
+                <PlayerMenuRadioItem
+                  key={chapter.time}
+                  value={index}
+                  hint={formatTime(chapter.time)}
+                >
+                  {chapterName(chapter, index)}
+                </PlayerMenuRadioItem>
+              ))}
+            </PlayerMenuRadioGroup>
+          </PlayerSubmenu>
+          <PlayerMenuSeparator />
+        </>
+      )}
       {onPicture && (
         <PlayerMenuItem icon={<SlidersHorizontal aria-hidden />} onClick={onPicture}>
           Picture and sound
@@ -336,6 +379,47 @@ export function TouchMoreMenu({
           Streams
         </PlayerMenuItem>
       )}
+      {loop && (
+        <>
+          <PlayerMenuSeparator />
+          <PlayerMenuGroup label="A–B loop">
+            {a !== undefined && b !== undefined ? (
+              <PlayerMenuItem
+                icon={<X aria-hidden />}
+                hint={`${formatTime(a)}–${formatTime(b)}`}
+                onClick={loop.onClear}
+              >
+                Stop looping
+              </PlayerMenuItem>
+            ) : (
+              <PlayerMenuItem icon={<Repeat aria-hidden />} onClick={loop.onNext}>
+                {nextLoopLabel(loop.loop)}
+              </PlayerMenuItem>
+            )}
+            {a !== undefined && b === undefined && (
+              <PlayerMenuItem
+                icon={<X aria-hidden />}
+                hint={`A at ${formatTime(a)}`}
+                onClick={loop.onClear}
+              >
+                Forget A
+              </PlayerMenuItem>
+            )}
+          </PlayerMenuGroup>
+        </>
+      )}
+      {onScreenshot && (
+        <>
+          <PlayerMenuSeparator />
+          <PlayerMenuGroup label="Screenshot">
+            <PlayerMenuItem icon={<Camera aria-hidden />} onClick={() => onScreenshot(true)}>
+              Take a screenshot
+            </PlayerMenuItem>
+            <PlayerMenuItem onClick={() => onScreenshot(false)}>Without subtitles</PlayerMenuItem>
+          </PlayerMenuGroup>
+        </>
+      )}
+      <PlayerMenuSeparator />
       <PlayerSubmenu icon={<Moon aria-hidden />} label="Sleep timer" hint={sleep.hint ?? "Off"}>
         <PlayerMenuRadioGroup label="Sleep timer" value={sleep.choice} onChange={sleep.onChange}>
           {sleepChoices

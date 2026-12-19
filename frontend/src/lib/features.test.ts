@@ -9,7 +9,6 @@ const outOnIOS: Feature[] = [
   "plugins",
   "torrent",
   "miniPlayer",
-  "playerPanels",
   "hdr",
   "desktopControls",
   "commandPalette",
@@ -51,15 +50,17 @@ describe("feature", () => {
     }
   });
 
-  // Stream switcher, person pages and library multi-select are enabled on iOS at all widths.
-  it("has stream switcher, person pages and multi-select on an iPhone and an iPad", () => {
+  // Stream switcher, player panels, person pages and library multi-select are enabled on iOS at all widths.
+  it("has stream switcher, player panels, person pages and multi-select on an iPhone and an iPad", () => {
     onIOS();
     expect(feature("streamSwitcher")).toBe(true);
+    expect(feature("playerPanels")).toBe(true);
     expect(feature("people")).toBe(true);
     expect(feature("multiSelect")).toBe(true);
     const restore = onCompactIOS();
     try {
       expect(feature("streamSwitcher")).toBe(true);
+      expect(feature("playerPanels")).toBe(true);
       expect(feature("people")).toBe(true);
       expect(feature("multiSelect")).toBe(true);
     } finally {

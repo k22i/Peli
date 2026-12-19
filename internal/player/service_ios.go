@@ -302,15 +302,43 @@ func (s *Service) SystemCaptions() bool {
 // The rest is the desktop player's: the frontend hides these controls on a
 // touch device, and the bindings still resolve.
 
-func (s *Service) FrameStep(back bool) error        { return ErrDesktopOnly }
-func (s *Service) SetLoop(a, b float64) error       { return ErrDesktopOnly }
-func (s *Service) SetFullscreen(on bool) error      { return ErrDesktopOnly }
-func (s *Service) SetMini(on bool) error            { return ErrDesktopOnly }
-func (s *Service) ShowScreenshot(path string) error { return ErrDesktopOnly }
+func (s *Service) FrameStep(back bool) error   { return ErrDesktopOnly }
+func (s *Service) SetFullscreen(on bool) error { return ErrDesktopOnly }
+func (s *Service) SetMini(on bool) error       { return ErrDesktopOnly }
+func (s *Service) AudioDevices() ([]AudioDevice, error) {
+	return nil, ErrDesktopOnly
+}
+
+// SetLoop sets the A–B loop when the engine supports it (iosplayer does).
+// A watch party's gate refuses setting a loop (not clearing one).
+func (s *Service) SetLoop(a, b float64) error {
+	if math.IsNaN(a) || math.IsNaN(b) || math.IsInf(a, 0) || math.IsInf(b, 0) || (a >= 0 && b >= 0 && b <= a) {
+		return ErrInvalid
+	}
+	if g := s.gated(); g != nil && (a >= 0 || b >= 0) && !g.UserLoop() {
+		return nil
+	}
+	if e, ok := s.engine_().(interface{ SetLoop(a, b float64) error }); ok {
+		return e.SetLoop(a, b)
+	}
+	return ErrDesktopOnly
+}
+
+// Screenshot saves the current video frame as a PNG when the engine supports
+// it (iosplayer does), and ShowScreenshot shares it via the iOS share sheet.
 func (s *Service) Screenshot(subtitles bool) (string, error) {
+	if e, ok := s.engine_().(interface{ Screenshot(bool) (string, error) }); ok {
+		return e.Screenshot(subtitles)
+	}
 	return "", ErrDesktopOnly
 }
-func (s *Service) AudioDevices() ([]AudioDevice, error) { return nil, ErrDesktopOnly }
+
+func (s *Service) ShowScreenshot(path string) error {
+	if e, ok := s.engine_().(interface{ ShowScreenshot(string) error }); ok {
+		return e.ShowScreenshot(path)
+	}
+	return ErrDesktopOnly
+}
 
 // Stats is the engine's when it reads them (iosplayer does, for the touch
 // player's More menu, #130).

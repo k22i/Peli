@@ -16,6 +16,7 @@ type fakeEngine struct {
 	seeks  []float64
 	speeds []float64
 	scrubs []float64
+	loops  [][2]float64
 	pos    float64
 }
 
@@ -27,7 +28,8 @@ func (f *fakeEngine) Snapshot() State {
 func (f *fakeEngine) SetPaused(p bool) error    { f.pauses = append(f.pauses, p); return nil }
 func (f *fakeEngine) Seek(p float64) error      { f.seeks = append(f.seeks, p); return nil }
 func (f *fakeEngine) Scrub(p float64) error     { f.scrubs = append(f.scrubs, p); return nil }
-func (f *fakeEngine) SetSpeed(sp float64) error { f.speeds = append(f.speeds, sp); return nil }
+func (f *fakeEngine) SetSpeed(sp float64) error  { f.speeds = append(f.speeds, sp); return nil }
+func (f *fakeEngine) SetLoop(a, b float64) error { f.loops = append(f.loops, [2]float64{a, b}); return nil }
 
 // fakeGate refuses pauses and speeds, moves seeks by seekTo, and counts scrubs.
 type fakeGate struct {
@@ -64,8 +66,18 @@ func TestGateRefusalKeepsTheEngineUntouched(t *testing.T) {
 	if err := s.SetSpeed(2); err != nil {
 		t.Fatal(err)
 	}
-	if len(e.pauses)+len(e.seeks)+len(e.speeds) != 0 {
+	if err := s.SetLoop(1, 5); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.pauses)+len(e.seeks)+len(e.speeds)+len(e.loops) != 0 {
 		t.Fatalf("engine was called: %+v", e)
+	}
+	// Clearing a loop is never refused by the gate.
+	if err := s.SetLoop(-1, -1); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.loops) != 1 || e.loops[0] != [2]float64{-1, -1} {
+		t.Fatalf("loops = %v, want [[-1 -1]]", e.loops)
 	}
 }
 

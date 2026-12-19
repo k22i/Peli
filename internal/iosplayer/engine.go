@@ -139,6 +139,7 @@ type Engine struct {
 	held      bool
 
 	watching    *playback.Watching
+	nowPlaying  playback.NowPlaying
 	reportWhy   string
 	lastReport  time.Time
 	reportEvery time.Duration
@@ -324,7 +325,7 @@ func (e *Engine) loadFile(ses *session, source streams.Source, opts playback.Loa
 	e.mu.Lock()
 	props := e.subScale.Load(playback.TrackProps(opts, osCaptions(), playback.IOSFonts))
 	e.mu.Unlock()
-	props = append(props, [2]string{"speed", "1"}, [2]string{"sub-delay", "0"})
+	props = append(props, [2]string{"speed", "1"}, [2]string{"sub-delay", "0"}, [2]string{"ab-loop-b", "no"}, [2]string{"ab-loop-a", "no"})
 	for _, p := range props {
 		if err := ses.m.setProperty(p[0], p[1]); err != nil {
 			return notPlaying(err)
@@ -662,6 +663,25 @@ func (e *Engine) SetSpeed(speed float64) error {
 	return e.set("speed", playback.Seconds(speed))
 }
 
+// SetLoop sets the A–B loop: playback jumps back to a when it reaches b.
+// A negative a or b leaves that end unset; both unset clears the loop.
+func (e *Engine) SetLoop(a, b float64) error {
+	if !finite(a) || !finite(b) || (a >= 0 && b >= 0 && b <= a) {
+		return playback.ErrInvalid
+	}
+	end := func(t float64) string {
+		if t < 0 {
+			return "no"
+		}
+		return playback.Seconds(t)
+	}
+	// B first: with A moved past the old B, mpv would jump at once.
+	if err := e.set("ab-loop-b", end(b)); err != nil {
+		return err
+	}
+	return e.set("ab-loop-a", end(a))
+}
+
 func (e *Engine) SetAudioTrack(id int) error {
 	if id < 1 {
 		return playback.ErrInvalid
@@ -764,8 +784,14 @@ func (e *Engine) SetSubtitleStyle(style playback.SubtitleStyle) error {
 	return nil
 }
 
-// SetNowPlaying is Phase 6's (lock-screen controls); the call is accepted.
-func (e *Engine) SetNowPlaying(playback.NowPlaying) error { return nil }
+// SetNowPlaying remembers the current title metadata (used for screenshot
+// filenames; lock-screen controls are a separate follow-up).
+func (e *Engine) SetNowPlaying(np playback.NowPlaying) error {
+	e.mu.Lock()
+	e.nowPlaying = np
+	e.mu.Unlock()
+	return nil
+}
 
 func osCaptions() bool { return C.peli_system_captions() != 0 }
 

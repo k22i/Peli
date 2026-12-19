@@ -293,20 +293,8 @@ const delayStep = 0.1;
 // feature that's off on iOS). shortcuts.tsx leaves them out of the list. W
 // (the watch party) is not one of them any more: parties are in the iOS app
 // (ADR-0063), so an iPad with a keyboard opens the same sheet.
-const iosKeysOff: ReadonlySet<string> = new Set([
-  "f",
-  "i",
-  "p",
-  "b",
-  "l",
-  ",",
-  ".",
-  "=",
-  "+",
-  "-",
-  "0",
-]);
-const iosShiftedOff: ReadonlySet<string> = new Set(["F", "A", "S"]);
+const iosKeysOff: ReadonlySet<string> = new Set(["f", "i", "p", "b", ",", ".", "=", "+", "-", "0"]);
+const iosShiftedOff: ReadonlySet<string> = new Set(["F", "A"]);
 
 // One press of ↑ or ↓ moves the volume this much, of 100.
 const volumeStep = 5;
@@ -1461,7 +1449,7 @@ function PlayerFile({
           title: "Screenshot saved",
           description: path.split(/[\\/]/).pop(),
           actionProps: {
-            children: fileManager,
+            children: isIOS() ? "Share" : fileManager,
             onClick: () => void Player.ShowScreenshot(path).catch(() => {}),
           },
         }),
@@ -2752,6 +2740,18 @@ function PlayerFile({
               open={moreOpen}
               onOpenChange={setMoreOpen}
               speed={bottomRow ? undefined : { speed, onChange: changeSpeed }}
+              chapters={{
+                chapters,
+                current: chapterAt(chapters, position),
+                onPick: (index) =>
+                  goToChapter(chapters[index] && { index, chapter: chapters[index] }),
+              }}
+              loop={{
+                loop,
+                onNext: stepLoop,
+                onClear: () => changeLoop({}, "A–B loop off"),
+              }}
+              onScreenshot={takeScreenshot}
               sleep={{
                 choice: sleepChoiceOf(sleep),
                 hint: sleepHint(sleep, sleepFor),

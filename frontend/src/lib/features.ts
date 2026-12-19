@@ -54,7 +54,6 @@ const notOnIOS: ReadonlySet<Feature> = new Set<Feature>([
   "plugins",
   "torrent",
   "miniPlayer",
-  "playerPanels",
   "hdr",
   "desktopControls",
   "commandPalette",
