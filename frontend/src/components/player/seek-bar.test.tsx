@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { PreviewImage } from "@/lib/previews";
-import { SeekBar } from "./seek-bar";
+import { SeekBar, scrubRateFor } from "./seek-bar";
 
 function renderBar(loop?: { a?: number; b?: number }) {
   return render(
@@ -132,5 +132,81 @@ describe("SeekBar's previews", () => {
     expect(thumb).toHaveAttribute("data-state", "failed");
     expect(thumb).toHaveTextContent("No preview");
     expect(thumb.querySelector("svg.animate-spin")).toBeNull();
+  });
+});
+
+describe("SeekBar touch enhancements", () => {
+  it("renders chapter notches inside the track", () => {
+    render(
+      <SeekBar
+        touch
+        position={10}
+        duration={100}
+        buffered={0}
+        segments={[]}
+        chapters={[
+          { time: 0, title: "Opening" },
+          { time: 25, title: "Act I" },
+          { time: 75, title: "Act II" },
+        ]}
+        playing={false}
+        onScrub={vi.fn<(position: number) => void>()}
+        onSeek={vi.fn<(position: number) => void>()}
+        onDraggingChange={vi.fn<(dragging: boolean) => void>()}
+      />,
+    );
+    const notches = screen.getAllByTestId("chapter-notch");
+    expect(notches).toHaveLength(2);
+    expect(notches[0]).toHaveStyle({ left: "25%" });
+    expect(notches[1]).toHaveStyle({ left: "75%" });
+  });
+
+  it("hides duplicate time bubble while touch scrubbing, but allows iPad hover previews when enabled", () => {
+    const { rerender } = render(
+      <SeekBar
+        touch
+        allowHover
+        scrubAt={40}
+        position={10}
+        duration={100}
+        buffered={0}
+        segments={[]}
+        playing={false}
+        preview={() => exact}
+        onScrub={vi.fn<(position: number) => void>()}
+        onSeek={vi.fn<(position: number) => void>()}
+        onDraggingChange={vi.fn<(dragging: boolean) => void>()}
+      />,
+    );
+    // While actively scrubbing on touch, ScrubLabel owns the readout.
+    expect(screen.queryByTestId("seek-time")).toBeNull();
+
+    // When not scrubbing and allowHover is on (iPad pointer), hover shows the preview bubble.
+    rerender(
+      <SeekBar
+        touch
+        allowHover
+        position={10}
+        duration={100}
+        buffered={0}
+        segments={[]}
+        playing={false}
+        preview={() => exact}
+        onScrub={vi.fn<(position: number) => void>()}
+        onSeek={vi.fn<(position: number) => void>()}
+        onDraggingChange={vi.fn<(dragging: boolean) => void>()}
+      />,
+    );
+    hover(screen.getByTestId("seek-bar"));
+    expect(screen.getByTestId("seek-time")).toHaveTextContent("0:25");
+    expect(screen.getByTestId("seek-thumb")).toBeInTheDocument();
+  });
+
+  it("steps down scrubbing speed as the finger slides upward", () => {
+    expect(scrubRateFor(0)).toBe(1);
+    expect(scrubRateFor(47)).toBe(1);
+    expect(scrubRateFor(48)).toBe(0.5);
+    expect(scrubRateFor(107)).toBe(0.5);
+    expect(scrubRateFor(108)).toBe(0.25);
   });
 });

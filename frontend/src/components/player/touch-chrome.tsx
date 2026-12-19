@@ -627,16 +627,26 @@ export function ScrubLabel({
   from,
   to,
   thumb,
+  chapter,
+  segment,
+  rate = 1,
   cancelling = false,
 }: {
   from: number;
   to: number;
   // The nearest seek preview already made (lib/previews), over the big time.
   thumb?: PreviewImage | undefined;
+  // Current chapter title at `to`, if the file has chapters.
+  chapter?: string | undefined;
+  // Skip-segment label (Intro / Recap / Credits) at `to`.
+  segment?: string | undefined;
+  // Variable-speed scrubbing rate from SeekBar (1, 0.5, or 0.25).
+  rate?: 1 | 0.5 | 0.25 | undefined;
   // True when a swipe-to-seek has returned inside the cancel zone.
   cancelling?: boolean | undefined;
 }) {
   const delta = Math.round(to) - Math.round(from);
+  const rateText = rate === 0.25 ? "Fine scrubbing" : rate === 0.5 ? "Half-speed" : undefined;
   return (
     <div
       aria-hidden
@@ -651,6 +661,9 @@ export function ScrubLabel({
             className="mb-2 w-56 rounded-2xl shadow-float"
           />
         )}
+        {segment && (
+          <p className="type-eyebrow text-[0.6875rem] font-[700] text-[#ffc46b]">{segment}</p>
+        )}
         <p className="text-[2.75rem] leading-none font-[650] text-white tnum">{formatTime(to)}</p>
         <p className="text-[0.9375rem] font-[600] text-white/80 tnum">
           {cancelling ? (
@@ -662,6 +675,14 @@ export function ScrubLabel({
             </>
           )}
         </p>
+        {chapter && (
+          <p className="max-w-72 truncate text-[0.8125rem] font-[600] text-white/75">{chapter}</p>
+        )}
+        {rateText && (
+          <p className="material-media mt-1 rounded-full px-3 py-0.5 text-[0.6875rem] font-[650] text-white/90">
+            {rateText}
+          </p>
+        )}
       </div>
     </div>
   );

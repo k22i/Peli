@@ -48,7 +48,7 @@ import { LivePlayer } from "@/components/player/live-player";
 import { NextEpisode } from "@/components/player/next-episode";
 import { PictureSheet, type PictureSheetTab } from "@/components/player/picture-sheet";
 import { Prompt, promptEnter } from "@/components/player/prompt";
-import { SeekBar } from "@/components/player/seek-bar";
+import { SeekBar, type ScrubRate } from "@/components/player/seek-bar";
 import { SecondSubtitles } from "@/components/player/second-subtitles";
 import { ShortcutsOverlay } from "@/components/player/shortcuts";
 import { PlayerEndsAt } from "@/components/player/ends-at";
@@ -89,6 +89,7 @@ import { rememberSource } from "@/lib/chosen-source";
 import { useLoadedAddons } from "@/lib/home";
 import {
   segmentAt,
+  segmentNames,
   skipLabels,
   skipSegments,
   useOnlineSegments,
@@ -566,6 +567,7 @@ function PlayerFile({
   // bar's drag drives it, and #131's horizontal swipe will through
   // scrubTo/endScrub; everything but the seek row fades meanwhile.
   const [scrub, setScrub] = useState<{ from: number; to: number; cancelling?: boolean }>();
+  const [scrubRate, setScrubRate] = useState<ScrubRate>(1);
   const [backDrag, setBackDrag] = useState<{ progress: number; armed: boolean }>();
   // The touch player's gestures (#131): how far a double tap and the skip
   // buttons go (Settings › Playback › Gestures), and the Lock, which hides
@@ -2866,21 +2868,29 @@ function PlayerFile({
           <div className="min-w-0 flex-1">
             <SeekBar
               touch
+              allowHover={pointerAttached}
               scrubAt={scrub?.to}
               position={position}
               duration={state.duration}
               buffered={state.buffered}
               segments={segments}
+              chapters={chapters}
               loop={loop}
               playing={!paused && ready}
+              preview={previews.near}
+              onPreviewWant={previews.want}
               onScrub={scrubTo}
+              onScrubRateChange={setScrubRate}
               onSeek={(to) => {
                 seek(to);
                 endScrub(false);
               }}
               onDraggingChange={(on) => {
                 setDragging(on);
-                if (!on) setScrub(undefined);
+                if (!on) {
+                  setScrub(undefined);
+                  setScrubRate(1);
+                }
               }}
             />
           </div>
@@ -2948,6 +2958,17 @@ function PlayerFile({
           from={scrub.from}
           to={scrub.to}
           thumb={previews.near(scrub.to)}
+          chapter={(() => {
+            if (chapters.length <= 1) return undefined;
+            const idx = chapterAt(chapters, scrub.to);
+            const ch = idx >= 0 ? chapters[idx] : undefined;
+            return ch ? chapterName(ch, idx) : undefined;
+          })()}
+          segment={(() => {
+            const seg = segmentAt(segments, scrub.to);
+            return seg ? (segmentNames[seg.kind] ?? seg.kind) : undefined;
+          })()}
+          rate={scrubRate}
           cancelling={scrub.cancelling}
         />
       )}
