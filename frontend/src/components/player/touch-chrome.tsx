@@ -7,7 +7,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Ellipsis,
-  Eye,
   FastForward,
   Gauge,
   LifeBuoy,
@@ -28,7 +27,6 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { sheetSurface } from "@/components/player/panel-controls";
@@ -46,7 +44,6 @@ import {
 import type { ChaptersProps, LoopProps, SleepProps } from "@/components/player/more-menu";
 import { Spinner } from "@/components/ui/spinner";
 import { nextLoopLabel } from "@/lib/ab-loop";
-import type { Meta } from "@/lib/addon-protocol";
 import { chapterName } from "@/lib/chapters";
 import { haptic } from "@/lib/haptics";
 import { formatTime, subtitleDelayText, trackLabel, type Track } from "@/lib/player";
@@ -54,17 +51,6 @@ import type { PreviewImage } from "@/lib/previews";
 import { sleepChoices } from "@/lib/sleep-timer";
 import { normalSpeed, sameSpeed, speedLabel, speeds } from "@/lib/speed";
 import { byLanguage, syncSummary, type AddonSubtitle, type SubtitleSync } from "@/lib/subtitles";
-import {
-  episodeCode,
-  episodes as episodesOf,
-  seasonLabel,
-  seasons as seasonsOf,
-  titleProgressQuery,
-  titleState,
-  titleWatchedQuery,
-  type Episode,
-} from "@/lib/title";
-import { useSpoilers } from "@/lib/spoilers";
 import { cn } from "@/lib/utils";
 
 // The touch player's chrome (#130), after YouTube, Netflix and Infuse: a
@@ -1130,118 +1116,5 @@ function SheetLink({
         <ChevronRight aria-hidden className="ms-auto size-4 text-white/50" />
       )}
     </button>
-  );
-}
-
-// The Episodes sheet (#130): the season playing, its episodes in order, and
-// the other seasons a tap away. Picking one goes through the stream picker,
-// as the next episode does when there's no stream ready.
-export function EpisodesSheet({
-  profileId,
-  meta,
-  playing,
-  onPick,
-  onClose,
-}: {
-  profileId: number;
-  meta: Meta;
-  // The episode playing's id.
-  playing: string;
-  onPick: (episode: Episode) => void;
-  onClose: () => void;
-}) {
-  const list = episodesOf(meta);
-  const all = seasonsOf(list);
-  const current = list.find((episode) => episode.id === playing);
-  const [season, setSeason] = useState(current?.season ?? all[0] ?? 1);
-  const shown = list.filter((episode) => episode.season === season);
-  // Spoiler protection: stills of episodes not watched or started are
-  // blurred; one button reveals the season's.
-  const spoilers = useSpoilers(profileId);
-  const marks = useQuery(titleWatchedQuery(profileId, meta.id)).data ?? [];
-  const progress = useQuery(titleProgressQuery(profileId, meta.id)).data ?? [];
-  const state = titleState(meta, marks, progress);
-  const hidden = (episode: Episode) =>
-    episode.id !== playing &&
-    spoilers.hidden(episode.id, state.watched(episode), state.progress(episode) !== undefined);
-  const hiddenShown = shown.filter((episode) => episode.thumbnail && hidden(episode));
-  return (
-    <SideSheet label="Episodes" onClose={onClose} className="w-[min(24rem,calc(100%-1rem))]">
-      {all.length > 1 && (
-        <fieldset className="no-scrollbar m-0 flex min-w-0 shrink-0 gap-1.5 overflow-x-auto border-0 px-3 pt-0 pb-2">
-          <legend className="sr-only">Seasons</legend>
-          {all.map((each) => (
-            <button
-              key={each}
-              type="button"
-              aria-pressed={each === season}
-              onClick={() => setSeason(each)}
-              className={cn(
-                "h-8 shrink-0 rounded-full px-3 text-[0.8125rem] font-[600] whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                each === season ? "bg-white text-black" : "bg-white/10 text-white/80",
-              )}
-            >
-              {seasonLabel(each)}
-            </button>
-          ))}
-        </fieldset>
-      )}
-      {hiddenShown.length > 0 && (
-        <div className="flex shrink-0 justify-end px-3 pb-1">
-          <button
-            type="button"
-            onClick={() => {
-              for (const episode of hiddenShown) spoilers.reveal(episode.id);
-            }}
-            className="flex h-8 items-center gap-1.5 rounded-full bg-white/10 px-3 text-[0.8125rem] font-[600] text-white/80 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Eye aria-hidden className="size-4" />
-            Reveal pictures
-          </button>
-        </div>
-      )}
-      <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3">
-        {shown.map((episode) => {
-          const now = episode.id === playing;
-          return (
-            <li key={episode.id}>
-              <button
-                type="button"
-                aria-current={now || undefined}
-                onClick={() => (now ? onClose() : onPick(episode))}
-                className="flex w-full items-center gap-3 rounded-xl p-1.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-white/8"
-              >
-                <span className="relative aspect-video w-24 shrink-0 overflow-hidden rounded-lg bg-white/8">
-                  {episode.thumbnail && (
-                    <img
-                      decoding="async"
-                      src={episode.thumbnail}
-                      alt=""
-                      loading="lazy"
-                      className={cn(
-                        "absolute inset-0 size-full object-cover",
-                        hidden(episode) && "scale-110 blur-lg",
-                      )}
-                      onError={(event) => {
-                        event.currentTarget.hidden = true;
-                      }}
-                    />
-                  )}
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="text-[0.6875rem] font-[650] text-white/55 tnum">
-                    {episodeCode(episode)}
-                    {now && <span className="ms-1.5 text-[#ffc46b]">Playing</span>}
-                  </span>
-                  <span className="line-clamp-2 text-[0.8125rem] leading-snug font-[600]">
-                    {episode.title || `Episode ${episode.episode}`}
-                  </span>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </SideSheet>
   );
 }

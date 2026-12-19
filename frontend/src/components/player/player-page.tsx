@@ -44,6 +44,7 @@ import { PartyDock, partyDockWidth, usePartyDock } from "@/components/party/part
 import { PartyPill, PartySheet } from "@/components/party/party-sheet";
 import { PartyReactionLayer, ReactionBar } from "@/components/party/reaction-bar";
 import { MoreMenu } from "@/components/player/more-menu";
+import { EpisodesSheet } from "@/components/player/episodes-sheet";
 import { LivePlayer } from "@/components/player/live-player";
 import { NextEpisode } from "@/components/player/next-episode";
 import { PictureSheet, type PictureSheetTab } from "@/components/player/picture-sheet";
@@ -55,7 +56,6 @@ import { PlayerEndsAt } from "@/components/player/ends-at";
 import { SpeedMenu } from "@/components/player/speed-menu";
 import {
   BackGestureIndicator,
-  EpisodesSheet,
   GlassButton,
   HoldPill,
   LevelHud,
@@ -119,13 +119,7 @@ import {
   type Download,
   type Playable,
 } from "@/lib/downloads";
-import {
-  isDownloadSource,
-  loadDownloaded,
-  offlineMessage,
-  streamsPath,
-  streamsSearch,
-} from "@/lib/playback";
+import { isDownloadSource, loadDownloaded, streamsPath, streamsSearch } from "@/lib/playback";
 import {
   liftNow,
   liftStep,
@@ -566,6 +560,10 @@ function PlayerFile({
   // middle, a thin seek row and a row of text buttons for a series. The mini
   // player keeps its card.
   const [episodesOpen, setEpisodesOpen] = useState(false);
+  // The episode stream being opened from the Episodes sheet, or why it failed.
+  const [episodeStatus, setEpisodeStatus] = useState<{ text: string; failed?: string }>();
+  const episodeAbort = useRef<AbortController>(null);
+  useEffect(() => () => episodeAbort.current?.abort(), []);
   // A scrub in progress: where it started and where it's going. The seek
   // bar's drag drives it, and #131's horizontal swipe will through
   // scrubTo/endScrub; everything but the seek row fades meanwhile.
@@ -896,55 +894,113 @@ function PlayerFile({
       replace: true,
     });
   };
-  // Another episode, from the Episodes sheet: play its downloaded copy directly
-  // in-session when present (works offline too), else open the stream picker.
-  const chooseEpisode = (episode: Episode) => {
+  // Another episode from the Episodes sheet: play its downloaded copy
+  // directly in-session (works offline too), keeping current track languages.
+  const switchEpisodeDownload = async (episode: Episode, playable: Playable) => {
     if (!meta) return;
-    setEpisodesOpen(false);
-    const picked = episodeTarget(meta, episode);
-    const openPicker = () => {
-      if (offline) {
-        toastManager.add({ title: offlineMessage });
-        return;
-      }
+    episodeAbort.current?.abort();
+    setEpisodeStatus({ text: "Opening the downloaded copy…" });
+    switching.current = true;
+    try {
+      const pickedTarget = episodeTarget(meta, episode);
+      const player = await loadDownloaded({
+        client: queryClient,
+        profileId,
+        target: pickedTarget,
+        playable,
+        meta,
+        settings,
+        tracks: lastTracks.current,
+      });
+      if (isTorrentSource(source.current)) Torrents.Release().catch(() => {});
       void navigate({
-        to: streamsPath,
-        params: { type: picked.type, id: picked.id },
-        search: streamsSearch({ video: picked.videoId }),
-        state: (current) => ({ ...current, play: picked }),
+        to: "/player",
         replace: true,
+        state: (current) => ({ ...current, player }),
       });
-    };
-    if (!profileKnown(profileId)) return openPicker();
-    void queryClient
-      .fetchQuery(playableQuery(profileId, picked.videoId ?? picked.id))
-      .catch(() => null)
-      .then(async (playable) => {
-        if (!playable) return openPicker();
-        switching.current = true;
-        try {
-          const player = await loadDownloaded({
-            client: queryClient,
-            profileId,
-            target: picked,
-            playable,
-            meta,
-            settings,
-            tracks,
-          });
-          if (playing?.source && isTorrentSource(playing.source)) {
-            Torrents.Release().catch(() => {});
-          }
-          await navigate({
-            to: "/player",
-            replace: true,
-            state: (current) => ({ ...current, player }),
-          });
-        } catch {
-          switching.current = false;
-          openPicker();
-        }
+    } catch {
+      switching.current = false;
+      setEpisodeStatus({
+        text: "",
+        failed: "Peli’s player couldn’t start it. Try another stream.",
       });
+    }
+  };
+  // Another episode's stream from the Episodes sheet: resolves as the
+  // switcher does and loads into this session at that episode's saved resume
+  // point, keeping track languages and fullscreen.
+  const switchEpisodeStream = async (
+    episode: Episode,
+    candidate: Candidate,
+    names: ReadonlyMap<string, string>,
+    refresh: Refresh,
+  ) => {
+    if (!meta) return;
+    episodeAbort.current?.abort();
+    const controller = new AbortController();
+    episodeAbort.current = controller;
+    const quality = resolutionLabel(candidate.parsed) ?? "the stream";
+    setEpisodeStatus({
+      text: `Opening ${quality} from ${names.get(candidate.source) ?? "an addon"}…`,
+    });
+    try {
+      const { source: picked, attempt } = await resolvePick(candidate, {
+        refresh,
+        signal: controller.signal,
+      });
+      const progress = await queryClient
+        .fetchQuery({ ...titleProgressQuery(profileId, meta.id), staleTime: 0 })
+        .catch(() => undefined);
+      controller.signal.throwIfAborted();
+      const nextTarget = episodeTarget(meta, episode);
+      const nextWatching = watchingFor(profileId, nextTarget, meta, progress ?? []);
+      const start = progress ? resumePoint(progress, nextWatching) : 0;
+      switching.current = true;
+      try {
+        await Player.Load(
+          picked,
+          loadOptions(start, settings, lastTracks.current, nextWatching, device),
+        );
+      } catch {
+        switching.current = false;
+        return setEpisodeStatus({
+          text: "",
+          failed: "Peli’s player couldn’t start it. Try another stream.",
+        });
+      }
+      rememberSource(queryClient, profileId, meta.type, meta.id, candidate, attempt);
+      if (isTorrentSource(source.current) && !isTorrentSource(picked))
+        Torrents.Release().catch(() => {});
+      void navigate({
+        to: "/player",
+        replace: true,
+        state: (current) => ({
+          ...current,
+          player: {
+            ...playerHeading(meta, episode.id, nextTarget.title),
+            source: picked,
+            stream: attempt.stream,
+            watching: nextWatching,
+            resumedAt: start,
+            subtitles: subtitleTarget(
+              meta.type,
+              episode.id,
+              attempt.stream,
+              names.get(attempt.source) ?? "",
+            ),
+          },
+        }),
+      });
+    } catch (failure) {
+      if (controller.signal.aborted) return;
+      const why =
+        failure instanceof PlayError
+          ? failure
+          : new PlayError("unreachable", candidate.parsed.debrid);
+      setEpisodeStatus({ text: why.message, failed: why.description });
+    } finally {
+      if (episodeAbort.current === controller) episodeAbort.current = null;
+    }
   };
   // Plays the next episode in this session: its progress kept as its own,
   // from where it was left, in the languages playing now.
@@ -1260,8 +1316,24 @@ function PlayerFile({
       setMini(false);
       Player.SetMini(false).catch(() => {});
     }
+    episodeAbort.current?.abort();
+    setEpisodesOpen(false);
     setSwitchStatus(undefined);
     setSwitcherOpen(true);
+  };
+  const openEpisodes = () => {
+    if (mini) {
+      setMini(false);
+      Player.SetMini(false).catch(() => {});
+    }
+    setHelpOpen(false);
+    setPanel(undefined);
+    setPictureOpen(false);
+    setSwitcherOpen(false);
+    pickAbort.current?.abort();
+    episodeAbort.current?.abort();
+    setEpisodeStatus(undefined);
+    setEpisodesOpen((was) => !was);
   };
   const openParty = () => {
     if (mini) {
@@ -1539,6 +1611,8 @@ function PlayerFile({
       setFullscreen(false);
       setHelpOpen(false);
       setSwitcherOpen(false);
+      setEpisodesOpen(false);
+      episodeAbort.current?.abort();
       setPictureOpen(false);
       setSpeedOpen(false);
       setMoreOpen(false);
@@ -1904,6 +1978,8 @@ function PlayerFile({
     if (mini) return;
     setHelpOpen(false);
     setPictureOpen(false);
+    setEpisodesOpen(false);
+    episodeAbort.current?.abort();
     setPanel(panel === tab ? undefined : tab);
   };
 
@@ -2099,6 +2175,8 @@ function PlayerFile({
     if (mini) return;
     setHelpOpen(false);
     setPanel(undefined);
+    setEpisodesOpen(false);
+    episodeAbort.current?.abort();
     setPictureOpen(!pictureOpen);
   };
 
@@ -2144,7 +2222,8 @@ function PlayerFile({
         if (event.type === "keydown" && event.key === "Escape") leave();
         return;
       }
-      if (error || switcherOpen || (partyOpen && !dockShown) || dockMenuOpen) return;
+      if (error || switcherOpen || episodesOpen || (partyOpen && !dockShown) || dockMenuOpen)
+        return;
       // The docked party leaves the player its keys, but not while typing in
       // its chat (Esc leaves the field first), nor a press a focused control
       // of its own takes.
@@ -2269,6 +2348,7 @@ function PlayerFile({
         "[": () => changeSpeed(stepSpeed(speed, -1)),
         "]": () => changeSpeed(stepSpeed(speed, 1)),
         backspace: () => speed !== normalSpeed && changeSpeed(normalSpeed),
+        e: () => episodeList.length > 0 && openEpisodes(),
         s: () => watching && openSwitcher(),
         w: () => (watching || party) && openParty(),
         "?": () => !mini && setHelpOpen(!helpOpen),
@@ -2960,10 +3040,7 @@ function PlayerFile({
               <RowButton
                 icon={<Layers aria-hidden />}
                 aria-expanded={episodesOpen}
-                onClick={() => {
-                  setPanel(undefined);
-                  setEpisodesOpen(!episodesOpen);
-                }}
+                onClick={openEpisodes}
               >
                 Episodes
               </RowButton>
@@ -3189,6 +3266,7 @@ function PlayerFile({
             setPanel(undefined);
             setPictureOpen(false);
             setEpisodesOpen(false);
+            episodeAbort.current?.abort();
           } else if (touch && surfacePointer.current !== "mouse") {
             tapPicture(event.clientX, event.currentTarget.getBoundingClientRect());
           } else togglePause();
@@ -3268,11 +3346,22 @@ function PlayerFile({
                   >
                     {playing.title}
                   </h1>
-                  {playing.episode && (
-                    <p className={cn("truncate", mini ? "text-small" : "text-small text-white/75")}>
-                      {playing.episode}
-                    </p>
-                  )}
+                  {playing.episode &&
+                    (!mini && episodeList.length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={openEpisodes}
+                        className="self-start truncate rounded text-start text-small text-white/75 outline-none transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-white/70"
+                      >
+                        {playing.episode}
+                      </button>
+                    ) : (
+                      <p
+                        className={cn("truncate", mini ? "text-small" : "text-small text-white/75")}
+                      >
+                        {playing.episode}
+                      </p>
+                    ))}
                 </div>
               )}
               {!mini && (
@@ -3297,6 +3386,15 @@ function PlayerFile({
                         partyChat.unread > 0 &&
                           "after:absolute after:top-1.5 after:right-1.5 after:size-2 after:rounded-full after:bg-[#ffb547]",
                       )}
+                    />
+                  )}
+                  {episodeList.length > 0 && (
+                    <ControlButton
+                      label="Episodes"
+                      icon={Layers}
+                      onClick={openEpisodes}
+                      aria-keyshortcuts="E"
+                      aria-expanded={episodesOpen}
                     />
                   )}
                   {watching && feature("streamSwitcher") && (
@@ -3612,13 +3710,27 @@ function PlayerFile({
           onOriginalTiming={useOriginalTiming}
         />
       )}
-      {touchLayout && !failure && episodesOpen && meta && series && (
+      {!mini && !failure && meta && series && episodeList.length > 0 && (
         <EpisodesSheet
+          open={episodesOpen}
           profileId={profileId}
           meta={meta}
           playing={series.videoId}
-          onPick={chooseEpisode}
-          onClose={() => setEpisodesOpen(false)}
+          autoplay={settings?.autoplayTopPick === true}
+          status={episodeStatus}
+          onPlayDownload={(episode, playable) => void switchEpisodeDownload(episode, playable)}
+          onPickStream={(episode, candidate, names, refresh) =>
+            void switchEpisodeStream(episode, candidate, names, refresh)
+          }
+          onAbort={() => {
+            episodeAbort.current?.abort();
+            setEpisodeStatus(undefined);
+          }}
+          onClose={() => {
+            episodeAbort.current?.abort();
+            setEpisodeStatus(undefined);
+            setEpisodesOpen(false);
+          }}
         />
       )}
       <PictureSheet

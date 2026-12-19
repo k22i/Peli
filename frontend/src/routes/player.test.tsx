@@ -2415,7 +2415,16 @@ describe("touch player", () => {
     );
   }
   beforeEach(() => onIOS());
-  afterEach(() => vi.unstubAllGlobals());
+  beforeEach(() => {
+    Object.defineProperty(document.documentElement, "clientHeight", {
+      configurable: true,
+      get: () => 800,
+    });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(document.documentElement, "clientHeight");
+  });
 
   it("has a top row, the transport in the middle and a seek row, with no dock menus", async () => {
     // An iPhone: at regular width (an iPad, #138) the bottom row always shows.
@@ -2586,8 +2595,10 @@ describe("touch player", () => {
       "true",
     );
     await user.click(within(sheet).getByRole("button", { name: /Cat's in the Bag/ }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/streams/series/tt0903747"));
-    expect(router.state.location.search).toEqual({ video: "tt0903747:1:2" });
+    expect(
+      await within(sheet).findByRole("button", { name: "Back to episodes" }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/player");
   });
 
   it("toggles remaining time to total duration and exposes Fit/Fill and Picture & sound on iPad", async () => {
@@ -2645,5 +2656,178 @@ describe("touch player", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Audio and subtitles" })).not.toBeInTheDocument(),
     );
+  });
+});
+
+describe("episode selector", () => {
+  const pilot: Watching = {
+    profileId: 1,
+    contentId: "tt0903747",
+    contentType: "series",
+    videoId: "tt0903747:1:1",
+    season: 1,
+    episode: 1,
+    title: "Pilot",
+  };
+  const cinemeta: Addon = {
+    url: "https://v3-cinemeta.strem.io/manifest.json",
+    name: "Cinemeta",
+    enabled: true,
+  };
+  const torrentio: Addon = {
+    url: "https://torrentio.strem.fun/manifest.json",
+    name: "Torrentio",
+    enabled: true,
+  };
+  const ep2Stream: Stream = {
+    name: "[RD+] Torrentio\n1080p",
+    title: "Breaking.Bad.S01E02.1080p.BluRay.x264.mkv\n👤 40 💾 3.2 GB",
+    url: "https://cdn.example/s01e02.mkv",
+  };
+
+  function serveSeriesWithStreams() {
+    mocks.addons.mockResolvedValue([cinemeta, torrentio]);
+    mocks.visibleAddons.mockResolvedValue([cinemeta, torrentio]);
+    const answers: Record<string, unknown> = {
+      [cinemeta.url]: cinemetaManifest,
+      [torrentio.url]: torrentioManifest,
+      "https://v3-cinemeta.strem.io/meta/series/tt0903747.json": cinemetaSeries,
+      "https://torrentio.strem.fun/stream/series/tt0903747%3A1%3A2.json": {
+        streams: [ep2Stream],
+      },
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<(url: string) => Promise<Response>>(async (url) =>
+        url in answers ? Response.json(answers[url]) : new Response("", { status: 503 }),
+      ),
+    );
+  }
+
+  beforeEach(() => {
+    Object.defineProperty(document.documentElement, "clientHeight", {
+      configurable: true,
+      get: () => 800,
+    });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(document.documentElement, "clientHeight");
+  });
+
+  it("opens with E on desktop for a series, drills into streams, and Esc steps back then closes", async () => {
+    serveSeriesWithStreams();
+    await openPlayer("S1 · E1 · Pilot", source, undefined, { watching: pilot });
+    emit("player:state", { ...playing, duration: 3480 });
+    expect(await screen.findByRole("button", { name: "Episodes" })).toBeInTheDocument();
+
+    const user = userEvent.setup();
+    await user.keyboard("e");
+    const sheet = await screen.findByRole("dialog", { name: "Episodes" });
+    expect(within(sheet).getByRole("button", { name: /Pilot/ })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+
+    // Clicking another episode drills into its streams inside the sheet.
+    await user.click(within(sheet).getByRole("button", { name: /Cat's in the Bag/ }));
+    expect(
+      await within(sheet).findByRole("button", { name: "Back to episodes" }),
+    ).toBeInTheDocument();
+    expect(await within(sheet).findByText("1080p")).toBeInTheDocument();
+
+    // First Esc returns to the episodes list; second Esc closes the sheet.
+    await user.keyboard("{Escape}");
+    expect(
+      within(sheet).queryByRole("button", { name: "Back to episodes" }),
+    ).not.toBeInTheDocument();
+    expect(within(sheet).getByRole("button", { name: /Pilot/ })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Episodes" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("switches to a picked episode's stream in-session at its saved resume point", async () => {
+    serveSeriesWithStreams();
+    mocks.titleProgress.mockResolvedValue([
+      {
+        key: "tt0903747_s1e2",
+        contentId: "tt0903747",
+        contentType: "series",
+        videoId: "tt0903747:1:2",
+        season: 1,
+        episode: 2,
+        position: 420_000,
+        duration: 2_880_000,
+        lastWatched: 1_700_000_000_000,
+      } satisfies Progress,
+    ]);
+    mocks.resolve.mockResolvedValue({
+      ...source,
+      url: "https://cdn.example/s01e02-resolved.mkv",
+      origin: "https://cdn.example/s01e02.mkv",
+    });
+
+    const { router } = await openPlayer("S1 · E1 · Pilot", source, undefined, { watching: pilot });
+    emit("player:state", { ...playing, duration: 3480 });
+
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Episodes" }));
+    const sheet = await screen.findByRole("dialog", { name: "Episodes" });
+    await user.click(within(sheet).getByRole("button", { name: /Cat's in the Bag/ }));
+    expect(await within(sheet).findByText("Resumes at 7:00.")).toBeInTheDocument();
+
+    const pick = await within(sheet).findByRole("button", { name: /1080p/ });
+    await user.click(pick);
+    await waitFor(() =>
+      expect(mocks.load).toHaveBeenCalledWith(
+        expect.objectContaining({ url: "https://cdn.example/s01e02-resolved.mkv" }),
+        expect.objectContaining({
+          start: 420,
+          watching: expect.objectContaining({ videoId: "tt0903747:1:2", season: 1, episode: 2 }),
+        }),
+      ),
+    );
+    expect(router.state.location.pathname).toBe("/player");
+    expect(router.state.location.state.player?.watching?.videoId).toBe("tt0903747:1:2");
+  });
+
+  it("autoplays the top pick directly when autoplayTopPick is on, with a stream-chooser button", async () => {
+    serveSeriesWithStreams();
+    mocks.settings.mockResolvedValue({ ...japanese, autoplayTopPick: true });
+    mocks.resolve.mockResolvedValue({
+      ...source,
+      url: "https://cdn.example/s01e02-auto.mkv",
+      origin: "https://cdn.example/s01e02.mkv",
+    });
+
+    const { router } = await openPlayer("S1 · E1 · Pilot", source, undefined, { watching: pilot });
+    emit("player:state", { ...playing, duration: 3480 });
+
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Episodes" }));
+    const sheet = await screen.findByRole("dialog", { name: "Episodes" });
+    expect(
+      within(sheet).getByRole("button", { name: "Choose stream for S1 · E2" }),
+    ).toBeInTheDocument();
+
+    await user.click(within(sheet).getByRole("button", { name: /Cat's in the Bag/ }));
+    await waitFor(() =>
+      expect(mocks.load).toHaveBeenCalledWith(
+        expect.objectContaining({ url: "https://cdn.example/s01e02-auto.mkv" }),
+        expect.objectContaining({
+          watching: expect.objectContaining({ videoId: "tt0903747:1:2" }),
+        }),
+      ),
+    );
+    expect(router.state.location.pathname).toBe("/player");
+  });
+
+  it("hides the Episodes button for films", async () => {
+    await openPlayer();
+    emit("player:state", playing);
+    await screen.findByRole("button", { name: "Pause" });
+    expect(screen.queryByRole("button", { name: "Episodes" })).not.toBeInTheDocument();
   });
 });

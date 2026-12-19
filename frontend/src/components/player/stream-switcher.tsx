@@ -28,6 +28,37 @@ import { attempts, sameStream, type ResolveOptions } from "@/lib/resolve";
 // Asks a stream's source (an addon, a plugin) again for a fresh link.
 export type Refresh = ResolveOptions["refresh"];
 
+// The opening/error status line shown in the stream switcher and the
+// episodes sheet's stream view.
+export function StreamStatus({
+  status,
+}: {
+  status: { text: string; failed?: string } | undefined;
+}) {
+  return (
+    <div aria-live="polite">
+      {status &&
+        (status.failed ? (
+          <div role="alert" className="flex items-start gap-2 text-body">
+            <AlertCircle
+              aria-hidden
+              className="mt-0.5 size-4 shrink-0 text-destructive-foreground"
+            />
+            <p>
+              {status.text && <span className="font-medium">{status.text} </span>}
+              <span className="text-muted-foreground">{status.failed}</span>
+            </p>
+          </div>
+        ) : (
+          <p className="flex items-center gap-2 text-body">
+            <Spinner className="size-3.5" />
+            {status.text}
+          </p>
+        ))}
+    </div>
+  );
+}
+
 // The stream switcher (#68, F24): the picker's ranked streams for the film
 // or episode playing, in a panel over the video, with the one playing
 // marked. Picking one hands it to the player, which plays it from where
@@ -69,32 +100,14 @@ export function StreamSwitcher({
   onPickShared?: (shared: SharedStream) => void;
 }) {
   const compact = useCompactShell();
-  const statusLine = (
-    <div aria-live="polite">
-      {status &&
-        (status.failed ? (
-          <div role="alert" className="flex items-start gap-2 text-body">
-            <AlertCircle
-              aria-hidden
-              className="mt-0.5 size-4 shrink-0 text-destructive-foreground"
-            />
-            <p>
-              {status.text && <span className="font-medium">{status.text} </span>}
-              <span className="text-muted-foreground">{status.failed}</span>
-            </p>
-          </div>
-        ) : (
-          <p className="flex items-center gap-2 text-body">
-            <Spinner className="size-3.5" />
-            {status.text}
-          </p>
-        ))}
-    </div>
-  );
+  const statusLine = <StreamStatus status={status} />;
   const content = (
-    <Choices
-      watching={watching}
-      title={title}
+    <StreamChoices
+      profileId={watching.profileId}
+      contentType={watching.contentType}
+      contentId={watching.contentId}
+      videoId={watching.videoId}
+      title={title || (watching.title ?? "")}
       playing={playing}
       playingDownload={playingDownload}
       shared={shared}
@@ -145,30 +158,37 @@ export function StreamSwitcher({
 }
 
 // Mounted only while the panel is open: the downloaded copy, if there is
-// one, then the addons' streams, which need a connection.
-function Choices({
-  watching,
+// one, then the addons' streams, which need a connection. Shared by the
+// stream switcher and the episodes sheet's per-episode stream drill-down.
+export function StreamChoices({
+  profileId,
+  contentType,
+  contentId,
+  videoId,
   title,
   playing,
-  playingDownload,
+  playingDownload = false,
   shared,
-  playingShared,
+  playingShared = false,
   onPick,
   onPickDownload,
   onPickShared,
 }: {
-  watching: Watching;
+  profileId: number;
+  contentType: string;
+  contentId: string;
+  videoId: string;
   title: string;
-  playing: Stream | undefined;
-  playingDownload: boolean;
+  playing?: Stream | undefined;
+  playingDownload?: boolean;
   shared?: SharedStream | undefined;
-  playingShared: boolean;
+  playingShared?: boolean;
   onPick: (candidate: Candidate, names: ReadonlyMap<string, string>, refresh: Refresh) => void;
   onPickDownload: (playable: Playable) => void;
   onPickShared?: ((shared: SharedStream) => void) | undefined;
 }) {
   const offline = useConnection() === Connection.Offline;
-  const local = useQuery(playableQuery(watching.profileId, watching.videoId)).data;
+  const local = useQuery(playableQuery(profileId, videoId)).data;
   return (
     <>
       {shared && onPickShared && !offline && (
@@ -182,7 +202,15 @@ function Choices({
           Other streams need a connection.
         </p>
       ) : (
-        <Streams watching={watching} title={title} playing={playing} onPick={onPick} />
+        <Streams
+          profileId={profileId}
+          contentType={contentType}
+          contentId={contentId}
+          videoId={videoId}
+          title={title}
+          playing={playing}
+          onPick={onPick}
+        />
       )}
     </>
   );
@@ -262,12 +290,18 @@ function DownloadedCopy({
 
 // The addons' ranked streams.
 function Streams({
-  watching,
+  profileId,
+  contentType,
+  contentId,
+  videoId,
   title,
   playing,
   onPick,
 }: {
-  watching: Watching;
+  profileId: number;
+  contentType: string;
+  contentId: string;
+  videoId: string;
   title: string;
   playing: Stream | undefined;
   onPick: (candidate: Candidate, names: ReadonlyMap<string, string>, refresh: Refresh) => void;
@@ -285,13 +319,7 @@ function Streams({
     usual,
     filtering,
     sourceFilter,
-  } = useStreamChoices(
-    watching.profileId,
-    watching.contentType,
-    watching.contentId,
-    watching.videoId,
-    title || (watching.title ?? ""),
-  );
+  } = useStreamChoices(profileId, contentType, contentId, videoId, title);
   const pick = (candidate: Candidate) => {
     pin();
     onPick(candidate, names, refresh);

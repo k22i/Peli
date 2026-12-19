@@ -29,6 +29,7 @@ export const playerShortcuts: {
       { keys: ["M"], action: "Mute or unmute" },
       { keys: ["F"], action: "Full screen", desktop: true },
       { keys: ["I"], action: "Mini player", desktop: true },
+      { keys: ["E"], action: "Choose an episode" },
       { keys: ["S"], action: "Choose another stream" },
       { keys: ["W"], action: "Watch party (opens beside the video when Keep open is on)" },
       { keys: ["P"], action: "Picture and sound", desktop: true },
