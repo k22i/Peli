@@ -9,7 +9,6 @@ const outOnIOS: Feature[] = [
   "plugins",
   "torrent",
   "miniPlayer",
-  "hdr",
   "desktopControls",
   "commandPalette",
   "gallery",
@@ -52,6 +51,7 @@ describe("feature", () => {
     const enabled: Feature[] = [
       "streamSwitcher",
       "playerPanels",
+      "hdr",
       "people",
       "multiSelect",
       "framingFlips",

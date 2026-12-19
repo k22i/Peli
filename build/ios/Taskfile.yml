@@ -179,7 +179,7 @@ tasks:
           -framework LocalAuthentication -framework UserNotifications \
           -framework AVFoundation -framework AVKit -framework CoreMedia -framework AuthenticationServices \
           -F "{{.LIBMPV_FW_DIR}}" -framework libmpv \
-          -framework OpenGLES -framework QuartzCore -framework CoreVideo -framework MediaAccessibility \
+          -framework OpenGLES -framework Metal -framework IOSurface -framework QuartzCore -framework CoreVideo -framework MediaAccessibility \
           -Wl,-rpath,@executable_path/Frameworks \
           -framework CoreLocation -framework CoreMotion -framework MediaPlayer -framework SystemConfiguration \
           -framework GameController \

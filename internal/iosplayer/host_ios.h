@@ -10,6 +10,16 @@
 // or a negative step number (-1 not a view controller, -2 no webView,
 // -3 render context). Must run on a thread that may block on the main queue.
 int peli_host_attach(void *viewController, void *handle);
+// peli_host_attach_metal puts a CAMetalLayer-backed view under the webview
+// for MoltenVK / gpu-next playback and writes the CAMetalLayer* (to pass to
+// mpv's `wid` option) into *layerOut. Returns 0 on success.
+int peli_host_attach_metal(void *viewController, void **layerOut);
+// peli_host_can_hdr returns 1 if the current screen supports Extended Dynamic
+// Range (potentialEDRHeadroom > 1.0).
+int peli_host_can_hdr(void);
+// peli_host_show_hdr toggles EDR/HDR (RGBA16Float + BT.2100 PQ) on the active
+// Metal layer (no-op on GLES).
+void peli_host_show_hdr(int on);
 // peli_host_detach frees the render context (before mpv_terminate_destroy),
 // deletes the GL objects the host made and lets go of the EAGL context (so
 // the layer's drawable and the driver's memory for the session go too),

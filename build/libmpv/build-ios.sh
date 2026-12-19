@@ -149,8 +149,17 @@ EOF
 	meson_build harfbuzz -Dfreetype=enabled -Dtests=disabled -Ddocs=disabled -Dutilities=disabled
 	meson_build libass -Dcoretext=enabled -Dasm=enabled -Drequire-system-font-provider=true
 	meson_build dav1d -Denable_tools=false -Denable_tests=false -Denable_examples=false -Denable_asm=true
-	# OpenGL (ES) only, as on macOS; mpv's own renderer draws, libplacebo is a dependency.
-	meson_build libplacebo -Dopengl=enabled -Dgl-proc-addr=enabled -Ddemos=false -Dtests=false
+	# OpenGL (ES) by default; set IOS_RENDERER=metal (with VULKAN_SDK /
+	# MOLTENVK_XCFRAMEWORK) to also enable Vulkan/MoltenVK + videotoolbox-pl.
+	local renderer=${IOS_RENDERER:-gles}
+	local placebo_flags=(-Dopengl=enabled -Dgl-proc-addr=enabled -Ddemos=false -Dtests=false)
+	local mpv_vk_flags=()
+	if [ "$renderer" = "metal" ]; then
+		placebo_flags+=(-Dvulkan=enabled)
+		mpv_vk_flags+=(-Dvulkan=enabled -Dvideotoolbox-pl=enabled)
+		ldflags+=" -framework Metal -framework IOSurface"
+	fi
+	meson_build libplacebo "${placebo_flags[@]}"
 
 	# --- FFmpeg: same trim as build.sh -------------------------------------
 	local ffmpeg_filters=abuffer,abuffersink,aformat,anull,aresample,buffer,buffersink,format,null,scale,
@@ -201,6 +210,7 @@ EOF
 		-Dcocoa=disabled -Dswift-build=disabled -Dgl-cocoa=disabled
 		-Dgl=enabled -Dplain-gl=enabled -Dios-gl=enabled -Dvideotoolbox-gl=disabled
 		-Daudiounit=enabled -Dcoreaudio=disabled
+		"${mpv_vk_flags[@]}"
 	)
 	local mpv_dir
 	mpv_dir=$(srcdir mpv)

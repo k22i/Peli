@@ -1,0 +1,127 @@
+diff --git a/meson.build b/meson.build
+index 1111111..2222222 100644
+--- a/meson.build
++++ b/meson.build
+@@ -1329,6 +1329,10 @@ if features['vulkan'] and features['x11']
+      sources += files('video/out/vulkan/context_xlib.c')
+ endif
+ 
++if features['vulkan'] and darwin and not features['cocoa']
++    sources += files('video/out/vulkan/context_ios.m')
++endif
++
+ features += {'vk-khr-display': vulkan.type_name() == 'internal' or
+                                cc.has_function('vkCreateDisplayPlaneSurfaceKHR', prefix: '#include <vulkan/vulkan_core.h>',
+                                                dependencies: [vulkan])}
+diff --git a/video/out/gpu/context.c b/video/out/gpu/context.c
+index 1111111..2222222 100644
+--- a/video/out/gpu/context.c
++++ b/video/out/gpu/context.c
+@@ -52,6 +52,7 @@ extern const struct ra_ctx_fns ra_ctx_vulkan_xlib;
+ extern const struct ra_ctx_fns ra_ctx_vulkan_mac;
+ extern const struct ra_ctx_fns ra_ctx_vulkan_display;
++extern const struct ra_ctx_fns ra_ctx_vulkan_ios;
+ 
+ /* Direct3D 11 */
+ extern const struct ra_ctx_fns ra_ctx_d3d11_win;
+@@ -112,6 +113,9 @@ static const struct ra_ctx_fns *contexts[] = {
+ #if HAVE_COCOA && HAVE_VULKAN && HAVE_SWIFT
+     &ra_ctx_vulkan_mac,
+ #endif
++#if defined(__APPLE__) && !HAVE_COCOA && HAVE_VULKAN
++    &ra_ctx_vulkan_ios,
++#endif
+ #if HAVE_VK_KHR_DISPLAY
+     &ra_ctx_vulkan_display,
+ #endif
+diff --git a/video/out/vulkan/context_ios.m b/video/out/vulkan/context_ios.m
+new file mode 100644
+index 0000000..3333333
+--- /dev/null
++++ b/video/out/vulkan/context_ios.m
+@@ -0,0 +1,87 @@
++/*
++ * iOS CAMetalLayer Vulkan (MoltenVK) context for libmpv wid embedding.
++ * LGPL-2.1-or-later.
++ */
++#import <QuartzCore/CAMetalLayer.h>
++#import <UIKit/UIKit.h>
++#include <vulkan/vulkan.h>
++#include <vulkan/vulkan_metal.h>
++
++#include "video/out/gpu/context.h"
++#include "common.h"
++#include "context.h"
++#include "utils.h"
++
++struct priv {
++    struct mpvk_ctx vk;
++    CAMetalLayer *layer;
++};
++
++static void ios_vk_uninit(struct ra_ctx *ctx)
++{
++    struct priv *p = ctx->priv;
++    ra_vk_ctx_uninit(ctx);
++    mpvk_uninit(&p->vk);
++    p->layer = nil;
++}
++
++static bool ios_vk_init(struct ra_ctx *ctx)
++{
++    struct priv *p = ctx->priv = talloc_zero(ctx, struct priv);
++    struct mpvk_ctx *vk = &p->vk;
++    int64_t wid = ctx->vo->opts->WinID;
++    if (wid == 0 || wid == -1) {
++        MP_ERR(ctx, "iosvk: wid must point to a CAMetalLayer\n");
++        return false;
++    }
++    p->layer = (__bridge CAMetalLayer *)(void *)(intptr_t)wid;
++    if (![p->layer isKindOfClass:[CAMetalLayer class]]) {
++        MP_ERR(ctx, "iosvk: wid is not a CAMetalLayer\n");
++        return false;
++    }
++    if (!mpvk_init(vk, ctx, VK_EXT_METAL_SURFACE_EXTENSION_NAME))
++        return false;
++
++    VkMetalSurfaceCreateInfoEXT info = {
++        .sType = VK_STRUCTURE_TYPE_METAL_SURFACE_CREATE_INFO_EXT,
++        .pLayer = p->layer,
++    };
++    VkResult res = vkCreateMetalSurfaceEXT(vk->vkinst->instance, &info, NULL, &vk->surface);
++    if (res != VK_SUCCESS) {
++        MP_ERR(ctx, "iosvk: vkCreateMetalSurfaceEXT failed (%d)\n", (int)res);
++        return false;
++    }
++    struct ra_ctx_params params = {0};
++    if (!ra_vk_ctx_init(ctx, vk, params, VK_PRESENT_MODE_FIFO_KHR))
++        return false;
++    return true;
++}
++
++static bool ios_vk_reconfig(struct ra_ctx *ctx)
++{
++    struct priv *p = ctx->priv;
++    CGSize sz = p->layer.drawableSize;
++    if (sz.width <= 0 || sz.height <= 0) {
++        CGFloat scale = p->layer.contentsScale > 0 ? p->layer.contentsScale : 1.0;
++        sz = CGSizeMake(p->layer.bounds.size.width * scale, p->layer.bounds.size.height * scale);
++    }
++    return ra_vk_ctx_resize(ctx, (int)sz.width, (int)sz.height);
++}
++
++static int ios_vk_control(struct ra_ctx *ctx, int *events, int request, void *arg)
++{
++    if (request == VOCTRL_UPDATE_WINDOW_TITLE)
++        return VO_TRUE;
++    return VO_NOTIMPL;
++}
++
++const struct ra_ctx_fns ra_ctx_vulkan_ios = {
++    .type     = "vulkan",
++    .name     = "moltenvk",
++    .reconfig = ios_vk_reconfig,
++    .control  = ios_vk_control,
++    .init     = ios_vk_init,
++    .uninit   = ios_vk_uninit,
++};

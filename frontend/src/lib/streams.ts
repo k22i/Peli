@@ -13,7 +13,6 @@ import {
 import type { DeviceSettings, ProfileSettings } from "@bindings/store";
 import { addonsQuery } from "@/lib/addons";
 import { feature } from "@/lib/features";
-import { isIOS } from "@/lib/platform";
 import { pluginSource, usePluginStreams, usePluginTargets } from "@/lib/plugins";
 import { profileKnown } from "@/lib/profile";
 import {
@@ -201,15 +200,12 @@ export function rankingPrefs(
 ): Prefs {
   const hdr = displayModeOf(device?.hdr);
   const cap = maxResolutionOf(device);
-  // iOS (ADR-0055): libmpv tone-maps HDR to SDR, so Auto neither looks for
-  // HDR nor Dolby Vision, and 1080p is what a phone's GLES path keeps up
-  // with. A choice made in Settings still wins.
-  const maxResolution: Resolution = cap === "auto" ? (isIOS() ? "1080p" : "2160p") : cap;
+  const maxResolution: Resolution = cap === "auto" ? "2160p" : cap;
   return {
     languages: audioLanguagesOf(settings),
     maxResolution,
     preferredResolution: preferredResolutionOf(settings, maxResolution),
-    hdr: hdr === "auto" ? !isIOS() && displayShowsHdr() : hdr === "on",
+    hdr: hdr === "auto" ? displayShowsHdr() : hdr === "on",
     dolbyVision: displayModeOf(device?.dolbyVision) === "on",
     remembered,
   };

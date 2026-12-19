@@ -172,6 +172,10 @@ type session struct {
 	loadedAt   time.Time
 	firstFrame bool
 	retried    bool
+	// metal is true when this session uses the CAMetalLayer / MoltenVK
+	// (vo=gpu-next) renderer; hdr is true while EDR/HDR output is active.
+	metal bool
+	hdr   bool
 	// awake is whether the screen is being kept on (event loop only).
 	awake bool
 }
@@ -233,6 +237,7 @@ var observed = []struct {
 	{"video-params/w", fmtInt64},
 	{"video-params/h", fmtInt64},
 	{"audio-delay", fmtDouble},
+	{"video-params/gamma", fmtString},
 }
 
 // mapFailed are the log lines that say a zero-copy frame couldn't be drawn:
@@ -405,6 +410,12 @@ func (e *Engine) open(mode string) (*session, error) {
 	if rc := C.peli_audio_session(); rc != 0 {
 		slog.Warn("iosplayer: audio session not set", "step", int(rc))
 	}
+	if os.Getenv("PELI_IOS_RENDERER") != "gles" {
+		if metalSes, err := e.openMetal(vc, mode); err == nil {
+			slog.Info("iosplayer: renderer", "backend", "metal-moltenvk")
+			return metalSes, nil
+		}
+	}
 	m, err := mpvCreate()
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", playback.ErrUnavailable, err)
@@ -462,6 +473,66 @@ func (e *Engine) open(mode string) (*session, error) {
 		e.closeSession(ses)
 		return nil, fmt.Errorf("%w: video host step %d", playback.ErrUnavailable, int(rc))
 	}
+	e.mu.Lock()
+	e.s = ses
+	e.state = idle()
+	e.state.Active = true
+	e.stateDirty = true
+	e.mu.Unlock()
+	e.applyInset()
+	return ses, nil
+}
+
+// openMetal attempts to start a libmpv session backed by CAMetalLayer +
+// MoltenVK (vo=gpu-next, gpu-api=vulkan, gpu-context=moltenvk). Returns an
+// error if the embedded libmpv.xcframework was built without Vulkan/MoltenVK,
+// in which case open() falls back to OpenGL ES.
+func (e *Engine) openMetal(vc unsafe.Pointer, mode string) (*session, error) {
+	var layerPtr unsafe.Pointer
+	if rc := C.peli_host_attach_metal(vc, &layerPtr); rc != 0 || layerPtr == nil {
+		return nil, fmt.Errorf("metal host step %d", int(rc))
+	}
+	m, err := mpvCreate()
+	if err != nil {
+		C.peli_host_detach()
+		return nil, err
+	}
+	ses := &session{m: m, done: make(chan struct{}), hw: mode, metal: true}
+	fail := func(err error) (*session, error) {
+		close(ses.done)
+		m.destroy()
+		C.peli_host_detach()
+		return nil, err
+	}
+	for _, o := range options {
+		if o[0] == "vo" || o[0] == "hwdec-image-format" {
+			continue
+		}
+		_ = m.setOptionString(o[0], o[1])
+	}
+	for _, o := range [][2]string{
+		{"vo", "gpu-next"},
+		{"gpu-api", "vulkan"},
+		{"gpu-context", "moltenvk"},
+		{"wid", strconv.FormatInt(int64(uintptr(layerPtr)), 10)},
+		{"hwdec", ses.hw},
+	} {
+		if err := m.setOptionString(o[0], o[1]); err != nil {
+			return fail(err)
+		}
+	}
+	if err := m.initialize(); err != nil {
+		return fail(err)
+	}
+	for i, o := range observed {
+		if err := m.observe(uint64(i+1), o.name, o.format); err != nil {
+			return fail(err)
+		}
+	}
+	if err := m.requestLogMessages("v"); err != nil {
+		return fail(err)
+	}
+	safego.Go("iosplayer: events", func() { e.loop(ses) })
 	e.mu.Lock()
 	e.s = ses
 	e.state = idle()
@@ -676,6 +747,41 @@ func (e *Engine) setSmooth(on bool) float64 {
 		v = 1
 	}
 	return float64(C.peli_host_smooth(v))
+}
+
+// showHDR enables EDR/HDR (BT.2100 PQ) on the CAMetalLayer when playing PQ/HLG
+// content on an EDR-capable iOS screen; otherwise mpv tone-maps to SDR.
+func (e *Engine) showHDR(ses *session, hdr bool) {
+	hdr = hdr && ses.metal && C.peli_host_can_hdr() != 0
+	e.mu.Lock()
+	if hdr == ses.hdr {
+		e.mu.Unlock()
+		return
+	}
+	q := e.quality
+	ses.hdr = hdr
+	e.mu.Unlock()
+
+	trc, prim := "auto", "auto"
+	if hdr {
+		trc, prim = "pq", "bt.2020"
+	}
+	props := [][2]string{{"target-trc", trc}, {"target-prim", prim}}
+	if q.Valid() {
+		props = append(props, playback.ToneProps(q, hdr)...)
+	}
+	for _, p := range props {
+		if err := ses.m.setProperty(p[0], p[1]); err != nil {
+			slog.Warn("iosplayer: HDR property not set", "property", p[0], "error", err)
+			return
+		}
+	}
+	v := C.int(0)
+	if hdr {
+		v = 1
+	}
+	C.peli_host_show_hdr(v)
+	e.update(func(st *playback.State) { st.HDR = hdr })
 }
 
 // SetMini starts (true) or stops (false) native iOS Picture-in-Picture.
@@ -1385,6 +1491,9 @@ func (e *Engine) property(ses *session, name string, v any) {
 		st.SubtitleDelay = math.Round(playback.Number(v)*1000) / 1000
 	case "audio-delay":
 		st.AudioDelay = math.Round(playback.Number(v)*1000) / 1000
+	case "video-params/gamma":
+		trc, _ := v.(string)
+		go e.showHDR(ses, trc == "pq" || trc == "hlg")
 	case "sub-scale":
 		// Held at 1 for picture subtitles, it isn't the size asked for.
 		if !e.subScale.Image() {

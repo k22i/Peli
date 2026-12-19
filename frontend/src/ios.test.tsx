@@ -329,13 +329,13 @@ describe("Settings on iOS", () => {
     expect(screen.queryByRole("button", { name: "Fill" })).not.toBeInTheDocument();
   });
 
-  it("leaves torrents and HDR out of Streaming", async () => {
+  it("leaves torrents out of Streaming while showing HDR and Dolby Vision", async () => {
     await renderApp("/settings?section=streaming");
 
     await screen.findByText("Maximum resolution");
     expect(screen.queryByRole("switch", { name: "Stream torrents" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "HDR" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "Dolby Vision" })).not.toBeInTheDocument();
+    expect(screen.getByText("HDR")).toBeInTheDocument();
+    expect(screen.getByText("Dolby Vision")).toBeInTheDocument();
   });
 });
 

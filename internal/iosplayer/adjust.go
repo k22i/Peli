@@ -95,7 +95,7 @@ func (e *Engine) adjustProps(opts playback.LoadOptions) [][2]string {
 
 	props := playback.PictureProps(picture)
 	props = append(props, playback.FramingProps(framing)...)
-	props = append(props, iosQualityProps(quality)...)
+	props = append(props, iosQualityProps(quality, false)...)
 	return append(props,
 		[2]string{"audio-channels", playback.AudioChannels(audio.StereoDownmix)},
 		[2]string{"af", playback.SoundChain(sound)},
@@ -105,7 +105,7 @@ func (e *Engine) adjustProps(opts playback.LoadOptions) [][2]string {
 		[2]string{"video-crop", ""})
 }
 
-func iosQualityProps(q store.Quality) [][2]string {
+func iosQualityProps(q store.Quality, hdrOut bool) [][2]string {
 	props := playback.ScalingProps(q)
 	if q.MotionSmoothing {
 		props = append(props, [2]string{"video-sync", "display-resample"},
@@ -118,15 +118,18 @@ func iosQualityProps(q store.Quality) [][2]string {
 		deint = "no"
 	}
 	props = append(props, [2]string{"deinterlace", deint})
-	return append(props, playback.ToneProps(q, false)...)
+	return append(props, playback.ToneProps(q, hdrOut)...)
 }
 
-// iosShadersFor builds the glsl-shaders list for q, always keeping the iOS
-// zero-copy CHROMA swizzle hook first so it is never overwritten.
-func iosShadersFor(q store.Quality) []string {
+// iosShadersFor builds the glsl-shaders list for q. On GLES, it always keeps
+// the zero-copy CHROMA swizzle hook first so it is never overwritten; on
+// Metal/MoltenVK, VideoToolbox maps directly via Metal textures without it.
+func iosShadersFor(q store.Quality, metal bool) []string {
 	var list []string
-	if path, err := chromaShader(); err == nil {
-		list = append(list, path)
+	if !metal {
+		if path, err := chromaShader(); err == nil {
+			list = append(list, path)
+		}
 	}
 	return append(list, playback.ShadersFor(q)...)
 }
@@ -180,7 +183,7 @@ func (e *Engine) applyShadersAndSmooth(ses *session) {
 	e.mu.Lock()
 	q := e.quality
 	e.mu.Unlock()
-	if err := ses.m.setStringList("glsl-shaders", iosShadersFor(q)); err != nil {
+	if err := ses.m.setStringList("glsl-shaders", iosShadersFor(q, ses.metal)); err != nil {
 		slog.Warn("iosplayer: glsl-shaders not set", "error", err)
 	}
 	fps := e.setSmooth(q.MotionSmoothing)
@@ -265,8 +268,9 @@ func (e *Engine) SetQuality(q store.Quality) error {
 	}
 	e.mu.Lock()
 	e.quality = q
+	hdrOut := ses.hdr
 	e.mu.Unlock()
-	for _, prop := range iosQualityProps(q) {
+	for _, prop := range iosQualityProps(q, hdrOut) {
 		if err := ses.m.setProperty(prop[0], prop[1]); err != nil {
 			return notPlaying(err)
 		}

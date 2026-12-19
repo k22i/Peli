@@ -22,6 +22,7 @@
 #import <OpenGLES/EAGLDrawable.h>
 #import <OpenGLES/ES3/gl.h>
 #import <QuartzCore/QuartzCore.h>
+#import <Metal/Metal.h>
 #include <dlfcn.h>
 #include <stdatomic.h>
 #include <mach/mach.h>
@@ -233,6 +234,7 @@ static mpv_render_context *g_rctx;
 @end
 
 static PeliVideoView *g_view;
+static UIView *g_metalView;
 static UIView *g_web;
 static BOOL g_webOpaque;
 static UIColor *g_webBackground;
@@ -244,6 +246,8 @@ static void volume_attach(UIView *root);
 static void volume_detach(void);
 static void pip_attach(UIView *host);
 static void pip_detach(void);
+static void on_main(void (^work)(void));
+static UIScreen *player_screen(void);
 
 static void *get_proc_address(void *ctx, const char *name) { return dlsym(RTLD_DEFAULT, name); }
 static void on_update(void *ctx) { [g_view requestDraw]; }
@@ -302,26 +306,138 @@ int peli_host_attach(void *vcHandle, void *mpvHandle) {
 	return 0;
 }
 
+@interface PeliMetalView : UIView
+- (void)setHDR:(BOOL)on;
+@end
+
+@implementation PeliMetalView
++ (Class)layerClass { return [CAMetalLayer class]; }
+
+- (instancetype)initWithFrame:(CGRect)f {
+	if (!(self = [super initWithFrame:f])) return nil;
+	self.backgroundColor = UIColor.blackColor;
+	self.userInteractionEnabled = NO;
+	CAMetalLayer *l = (CAMetalLayer *)self.layer;
+	l.opaque = YES;
+	l.device = MTLCreateSystemDefaultDevice();
+	l.contentsScale = UIScreen.mainScreen.scale;
+	[self setHDR:NO];
+	return self;
+}
+
+- (void)layoutSubviews {
+	[super layoutSubviews];
+	CAMetalLayer *l = (CAMetalLayer *)self.layer;
+	CGFloat scale = self.window.windowScene.screen.scale ?: UIScreen.mainScreen.scale;
+	l.contentsScale = scale;
+	l.drawableSize = CGSizeMake(self.bounds.size.width * scale, self.bounds.size.height * scale);
+}
+
+- (void)setHDR:(BOOL)on {
+	CAMetalLayer *l = (CAMetalLayer *)self.layer;
+	if (on) {
+		l.pixelFormat = MTLPixelFormatRGBA16Float;
+		l.wantsExtendedDynamicRangeContent = YES;
+		CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceITUR_2100_PQ);
+		if (cs) {
+			l.colorspace = cs;
+			CGColorSpaceRelease(cs);
+		}
+	} else {
+		l.pixelFormat = MTLPixelFormatBGRA8Unorm;
+		l.wantsExtendedDynamicRangeContent = NO;
+		CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+		if (cs) {
+			l.colorspace = cs;
+			CGColorSpaceRelease(cs);
+		}
+	}
+}
+@end
+
+int peli_host_attach_metal(void *vcHandle, void **layerOut) {
+	__block int rc = 0;
+	__block void *layerPtr = NULL;
+	void (^work)(void) = ^{
+		UIViewController *vc = (__bridge UIViewController *)vcHandle;
+		if (!vc || ![vc isKindOfClass:UIViewController.class]) { rc = -1; return; }
+		UIView *root = vc.view;
+		UIView *web = nil;
+		@try { web = [vc valueForKey:@"webView"]; } @catch (NSException *e) {}
+		if (!web) { rc = -2; return; }
+
+		PeliMetalView *mv = [[PeliMetalView alloc] initWithFrame:root.bounds];
+		mv.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+		g_rootBackground = root.backgroundColor;
+		root.backgroundColor = UIColor.blackColor;
+		[root insertSubview:mv belowSubview:web];
+		g_web = web;
+		g_webOpaque = web.opaque;
+		g_webBackground = web.backgroundColor;
+		web.opaque = NO;
+		web.backgroundColor = UIColor.clearColor;
+		UIScrollView *sv = [web respondsToSelector:@selector(scrollView)] ? [(id)web scrollView] : nil;
+		if (sv) {
+			g_scrollOpaque = sv.opaque;
+			g_scrollBackground = sv.backgroundColor;
+			sv.opaque = NO;
+			sv.backgroundColor = UIColor.clearColor;
+		}
+		g_metalView = mv;
+		layerPtr = (__bridge void *)mv.layer;
+		volume_attach(root);
+		pip_attach(mv);
+	};
+	if (NSThread.isMainThread) work(); else dispatch_sync(dispatch_get_main_queue(), work);
+	if (layerOut) *layerOut = layerPtr;
+	return rc;
+}
+
+int peli_host_can_hdr(void) {
+	__block int hdr = 0;
+	on_main(^{
+		UIScreen *screen = player_screen();
+		if (screen && screen.potentialEDRHeadroom > 1.0) hdr = 1;
+	});
+	return hdr;
+}
+
+void peli_host_show_hdr(int on) {
+	dispatch_async(dispatch_get_main_queue(), ^{
+		if ([g_metalView isKindOfClass:PeliMetalView.class]) {
+			[(PeliMetalView *)g_metalView setHDR:(on != 0)];
+		}
+	});
+}
+
 void peli_host_detach(void) {
 	PeliVideoView *v = g_view;
-	if (!v) return;
-	// The render context goes first, on the render queue that draws with it
-	// (mpv's textures and buffers for the session go with it), then the GL
-	// objects this host made and the context that made them.
-	dispatch_sync(v.rq, ^{
-		if (g_rctx) {
-			mpv_render_context_set_update_callback(g_rctx, NULL, NULL);
-			[EAGLContext setCurrentContext:v.glctx];
-			mpv_render_context_free(g_rctx);
-			g_rctx = NULL;
-		}
-		glFinish();
-		[v releaseGL];
-	});
+	UIView *mv = g_metalView;
+	if (!v && !mv) return;
+	if (v) {
+		// The render context goes first, on the render queue that draws with it
+		// (mpv's textures and buffers for the session go with it), then the GL
+		// objects this host made and the context that made them.
+		dispatch_sync(v.rq, ^{
+			if (g_rctx) {
+				mpv_render_context_set_update_callback(g_rctx, NULL, NULL);
+				[EAGLContext setCurrentContext:v.glctx];
+				mpv_render_context_free(g_rctx);
+				g_rctx = NULL;
+			}
+			glFinish();
+			[v releaseGL];
+		});
+	}
 	void (^work)(void) = ^{
 		pip_detach();
-		[v teardown];
-		[v removeFromSuperview];
+		if (v) {
+			[v teardown];
+			[v removeFromSuperview];
+		}
+		if (mv) {
+			[mv removeFromSuperview];
+		}
 		volume_detach();
 		if (g_web) {
 			g_web.opaque = g_webOpaque;
@@ -331,6 +447,7 @@ void peli_host_detach(void) {
 		}
 		g_web = nil;
 		g_view = nil;
+		g_metalView = nil;
 		g_rootBackground = nil;
 	};
 	if (NSThread.isMainThread) work(); else dispatch_sync(dispatch_get_main_queue(), work);
@@ -542,7 +659,8 @@ static void on_main(void (^work)(void)) {
 // The player's screen: the video view's window scene's (UIScreen.mainScreen
 // is deprecated), else the first window scene's.
 static UIScreen *player_screen(void) {
-	UIScreen *screen = g_view.window.windowScene.screen;
+	UIView *host = g_metalView ?: g_view;
+	UIScreen *screen = host.window.windowScene.screen;
 	if (screen) return screen;
 	for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
 		if ([scene isKindOfClass:UIWindowScene.class]) return ((UIWindowScene *)scene).screen;
@@ -710,7 +828,10 @@ static void immersive_install(void) {
 
 double peli_host_width(void) {
 	__block double w = 0;
-	void (^work)(void) = ^{ w = g_view ? g_view.bounds.size.width : 0; };
+	void (^work)(void) = ^{
+		UIView *host = g_metalView ?: g_view;
+		w = host ? host.bounds.size.width : 0;
+	};
 	if (NSThread.isMainThread) work(); else dispatch_sync(dispatch_get_main_queue(), work);
 	return w;
 }
