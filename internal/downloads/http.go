@@ -38,6 +38,32 @@ const (
 	rateSamples = 8
 )
 
+// BackgroundTransfer is an optional Platform capability (implemented on iOS
+// via NSURLSessionConfiguration.backgroundSessionConfigurationWithIdentifier:)
+// so downloads continue out-of-process after the app is backgrounded or locked.
+type BackgroundTransfer interface {
+	Download(ctx context.Context, req TransferRequest, onProgress func(written, total int64)) (TransferResult, error)
+}
+
+// TransferRequest describes one background transfer.
+type TransferRequest struct {
+	ID             string
+	URL            string
+	Headers        map[string]string
+	DestPath       string
+	ResumeDataPath string
+	WiFiOnly       bool
+}
+
+// TransferResult is the outcome of a background transfer.
+type TransferResult struct {
+	StatusCode         int
+	ContentType        string
+	ContentDisposition string
+	WrittenBytes       int64
+	TotalBytes         int64
+}
+
 // runner is one run of one download: from the job's start to where it stops.
 type runner struct {
 	s     *Service
@@ -270,6 +296,10 @@ func (r *runner) attempt() result {
 		return r.finish()
 	}
 
+	if bt, ok := s.platform.(BackgroundTransfer); ok {
+		return r.attemptBackground(bt)
+	}
+
 	// A watchdog cuts a body that stops coming.
 	actx, cancel := context.WithCancel(r.ctx)
 	defer cancel()
@@ -377,6 +407,91 @@ func (r *runner) attempt() result {
 	}
 	if err := f.Close(); err != nil {
 		return r.fail(r.diskCode(err))
+	}
+	return r.finish()
+}
+
+// attemptBackground runs the download through an OS-managed background
+// transfer (iOS NSURLSession) so it continues after the app leaves the screen.
+func (r *runner) attemptBackground(bt BackgroundTransfer) result {
+	s := r.s
+	headers := make(map[string]string, len(r.src.Headers)+2)
+	for name, value := range r.src.Headers {
+		headers[name] = value
+	}
+	headers["User-Agent"] = userAgent(r.src, s.cfg.Version)
+	headers["Accept-Encoding"] = "identity"
+
+	wifiOnly := false
+	if settings, err := r.st.DeviceSettings(); err == nil {
+		wifiOnly = settings.DownloadsWiFiOnly
+	}
+	dest := r.partFile()
+	if dest == "" {
+		dest = filepath.Join(r.root, r.d.ID, "video.part")
+	}
+	resumePath := filepath.Join(r.root, r.d.ID, ".resume")
+
+	r.samples = nil
+	r.tick(true)
+	res, err := bt.Download(r.ctx, TransferRequest{
+		ID:             r.d.ID,
+		URL:            r.src.URL,
+		Headers:        headers,
+		DestPath:       dest,
+		ResumeDataPath: resumePath,
+		WiFiOnly:       wifiOnly,
+	}, func(written, total int64) {
+		if total > 0 {
+			r.d.Total = total
+		}
+		r.have = written
+		r.tick(false)
+	})
+
+	if res.StatusCode > 0 {
+		switch status := res.StatusCode; {
+		case status == http.StatusUnauthorized, status == http.StatusForbidden,
+			status == http.StatusNotFound, status == http.StatusGone:
+			_ = os.Remove(resumePath)
+			if r.reresolv {
+				return r.fail(CodeExpired)
+			}
+			r.reresolv, r.haveSrc = true, false
+			return rRetry
+		case status == http.StatusTooManyRequests, status >= 500:
+			return rNetwork
+		case status != http.StatusOK && status != http.StatusPartialContent:
+			_ = os.Remove(resumePath)
+			return r.fail(CodeFailed)
+		}
+	}
+	if err != nil {
+		return r.netError()
+	}
+
+	if res.TotalBytes > 0 {
+		r.d.Total = res.TotalBytes
+	}
+	r.have = res.WrittenBytes
+	if r.d.File == "" {
+		hdr := http.Header{}
+		if res.ContentType != "" {
+			hdr.Set("Content-Type", res.ContentType)
+		}
+		if res.ContentDisposition != "" {
+			hdr.Set("Content-Disposition", res.ContentDisposition)
+		}
+		u, _ := url.Parse(r.src.URL)
+		r.setFile(&http.Response{Header: hdr, Request: &http.Request{URL: u}})
+		if target := r.partFile(); target != "" && target != dest {
+			if err := os.Rename(dest, target); err != nil {
+				return r.fail(r.diskCode(err))
+			}
+		}
+	}
+	if code := s.room(r.st, r.root, 0); code != "" {
+		return r.fail(code)
 	}
 	return r.finish()
 }

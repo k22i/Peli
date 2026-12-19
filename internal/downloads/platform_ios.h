@@ -26,9 +26,25 @@ unsigned long peli_dl_background_begin(void);
 // peli_dl_background_end ends the task and stops its timer. Safe to repeat.
 void peli_dl_background_end(unsigned long id);
 
+// Native iOS background URLSession transfers (NSURLSessionConfiguration
+// backgroundSessionConfigurationWithIdentifier:). Transfers continue out of
+// process in nsurlsessiond after the app is backgrounded or locked.
+// headersJSON is a JSON object of header name -> value pairs (may be empty).
+// Returns 0 if the task was started/resumed, -1 on invalid arguments.
+int peli_dl_transfer_start(const char *id, const char *url, const char *headersJSON,
+                           const char *destPath, const char *resumePath, int wifiOnly);
+// peli_dl_transfer_cancel cancels an in-flight task, saving resume data to
+// resumePath when iOS provides it.
+void peli_dl_transfer_cancel(const char *id);
+
 // Exported from platform_ios.go.
 void peliDownloadsNetwork(int online, int expensive);
 void peliDownloadsLifecycle(int kind);
 void peliDownloadsExpiring(unsigned long id, int early);
+void peliDownloadsTransferProgress(char *id, long long written, long long total);
+void peliDownloadsTransferDone(char *id, int statusCode,
+                               char *contentType, char *contentDisp,
+                               long long written, long long total,
+                               int cancelled, char *errMsg);
 
 #endif

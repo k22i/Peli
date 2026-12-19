@@ -106,6 +106,22 @@ static void peliFullScreenWebview(void) {
 }
 @end
 
+// internal/downloads: wakes the background URLSession delegate when iOS
+// delivers background transfer completion events.
+extern void peli_dl_handle_bg_events(NSString *identifier, void (^completionHandler)(void));
+
+static void peliBackgroundDownloads(void) {
+    Class cls = NSClassFromString(@"WailsAppDelegate");
+    if (!cls) return;
+    SEL sel = @selector(application:handleEventsForBackgroundURLSession:completionHandler:);
+    IMP imp = imp_implementationWithBlock(^(id self, UIApplication *app, NSString *identifier, void (^completionHandler)(void)) {
+        peli_dl_handle_bg_events(identifier, completionHandler);
+    });
+    if (!class_addMethod(cls, sel, imp, "v@:@@?")) {
+        class_replaceMethod(cls, sel, imp, "v@:@@?");
+    }
+}
+
 int main(int argc, char * argv[]) {
     @autoreleasepool {
         // Disable buffering so stdout/stderr from Go log.Printf flush immediately
@@ -115,6 +131,7 @@ int main(int argc, char * argv[]) {
         // Only swaps a method on a class already loaded: nothing starts.
         peliFullScreenWebview();
         peliCrashRecovery();
+        peliBackgroundDownloads();
 
         // Call UIApplicationMain IMMEDIATELY and start NOTHING else here. Do not
         // start the Go runtime yet: starting it concurrently with UIApplicationMain

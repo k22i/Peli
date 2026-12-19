@@ -229,14 +229,23 @@ func (s *Service) background() {
 }
 
 // expiring is the OS about to take the background time back: checkpoint the
-// running job, set it to wait as suspended, and give the time back.
+// running job, set it to wait as suspended, and give the time back. When the
+// platform uses out-of-process background transfers (iOS NSURLSession), the
+// transfer keeps running in nsurlsessiond so we only release the short task.
 func (s *Service) expiring() {
 	s.opMu.Lock()
 	defer s.opMu.Unlock()
 	s.mu.Lock()
-	s.suspended = true
 	end := s.bgEnd
 	s.bgEnd = nil
+	if _, bg := s.platform.(BackgroundTransfer); bg {
+		s.mu.Unlock()
+		if end != nil {
+			end()
+		}
+		return
+	}
+	s.suspended = true
 	s.mu.Unlock()
 	if id, ok := s.halt("", errSuspend); ok {
 		if st, err := s.store(); err == nil {

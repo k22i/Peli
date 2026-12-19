@@ -102,3 +102,225 @@ void peli_dl_background_end(unsigned long id) {
 	if (id == 0) return;
 	dispatch_async(dispatch_get_main_queue(), ^{ end_task(id); });
 }
+
+// ---- Background URLSession transfers ---------------------------------------
+
+static NSString *const kBgSessionID = @"k22i.net.peli.downloads";
+
+@interface PeliTransferMeta : NSObject
+@property(nonatomic, copy) NSString *downloadID;
+@property(nonatomic, copy) NSString *destPath;
+@property(nonatomic, copy) NSString *resumePath;
+@property(nonatomic) long long movedBytes;
+@property(nonatomic, copy) NSString *moveErr;
+@end
+
+@implementation PeliTransferMeta
+@end
+
+@interface PeliDownloadDelegate : NSObject <NSURLSessionDownloadDelegate>
+@property(nonatomic, strong) NSMutableDictionary<NSString *, NSURLSessionDownloadTask *> *tasks;
+@property(nonatomic, strong) NSMutableDictionary<NSString *, PeliTransferMeta *> *metas;
+@property(nonatomic, copy) void (^bgCompletion)(void);
+@end
+
+@implementation PeliDownloadDelegate
+
+- (instancetype)init {
+	if (!(self = [super init])) return nil;
+	_tasks = [NSMutableDictionary dictionary];
+	_metas = [NSMutableDictionary dictionary];
+	return self;
+}
+
+- (void)URLSession:(NSURLSession *)session
+      downloadTask:(NSURLSessionDownloadTask *)task
+      didWriteData:(int64_t)bytesWritten
+ totalBytesWritten:(int64_t)totalBytesWritten
+totalBytesExpectedToWrite:(int64_t)totalBytesExpectedToWrite {
+	NSString *dlID = task.taskDescription;
+	if (dlID.length == 0) return;
+	long long total = totalBytesExpectedToWrite > 0 ? (long long)totalBytesExpectedToWrite : 0;
+	peliDownloadsTransferProgress((char *)dlID.UTF8String, (long long)totalBytesWritten, total);
+}
+
+- (void)URLSession:(NSURLSession *)session
+      downloadTask:(NSURLSessionDownloadTask *)task
+didFinishDownloadingToURL:(NSURL *)location {
+	NSString *dlID = task.taskDescription;
+	if (dlID.length == 0) return;
+	PeliTransferMeta *meta = nil;
+	@synchronized (self) {
+		meta = self.metas[dlID];
+	}
+	if (!meta || meta.destPath.length == 0) return;
+
+	NSFileManager *fm = NSFileManager.defaultManager;
+	NSURL *dst = [NSURL fileURLWithPath:meta.destPath];
+	NSError *err = nil;
+	[fm removeItemAtURL:dst error:nil];
+	if (![fm moveItemAtURL:location toURL:dst error:&err]) {
+		meta.moveErr = err.localizedDescription ?: @"move failed";
+		return;
+	}
+	NSDictionary *attrs = [fm attributesOfItemAtPath:meta.destPath error:nil];
+	meta.movedBytes = [attrs[NSFileSize] longLongValue];
+	if (meta.resumePath.length > 0) {
+		[fm removeItemAtPath:meta.resumePath error:nil];
+	}
+}
+
+- (void)URLSession:(NSURLSession *)session
+              task:(NSURLSessionTask *)task
+didCompleteWithError:(NSError *)error {
+	NSString *dlID = task.taskDescription;
+	if (dlID.length == 0) return;
+	PeliTransferMeta *meta = nil;
+	@synchronized (self) {
+		meta = self.metas[dlID];
+		[self.metas removeObjectForKey:dlID];
+		[self.tasks removeObjectForKey:dlID];
+	}
+
+	int statusCode = 0;
+	NSString *ct = @"";
+	NSString *cd = @"";
+	if ([task.response isKindOfClass:NSHTTPURLResponse.class]) {
+		NSHTTPURLResponse *http = (NSHTTPURLResponse *)task.response;
+		statusCode = (int)http.statusCode;
+		ct = [http valueForHTTPHeaderField:@"Content-Type"] ?: @"";
+		cd = [http valueForHTTPHeaderField:@"Content-Disposition"] ?: @"";
+	}
+
+	int cancelled = 0;
+	NSString *errMsg = @"";
+	if (error != nil) {
+		if ([error.domain isEqualToString:NSURLErrorDomain] && error.code == NSURLErrorCancelled) {
+			cancelled = 1;
+		}
+		NSData *resumeData = error.userInfo[NSURLSessionDownloadTaskResumeData];
+		if (resumeData.length > 0 && meta.resumePath.length > 0) {
+			[resumeData writeToFile:meta.resumePath atomically:YES];
+		}
+		errMsg = error.localizedDescription ?: @"transfer error";
+	} else if (meta.moveErr.length > 0) {
+		errMsg = meta.moveErr;
+	}
+
+	long long written = meta ? meta.movedBytes : (long long)task.countOfBytesReceived;
+	long long total = task.countOfBytesExpectedToReceive > 0 ? (long long)task.countOfBytesExpectedToReceive : 0;
+	peliDownloadsTransferDone((char *)dlID.UTF8String, statusCode, (char *)ct.UTF8String, (char *)cd.UTF8String,
+	                          written, total, cancelled, (char *)errMsg.UTF8String);
+}
+
+- (void)URLSessionDidFinishEventsForBackgroundURLSession:(NSURLSession *)session {
+	void (^completion)(void) = nil;
+	@synchronized (self) {
+		completion = self.bgCompletion;
+		self.bgCompletion = nil;
+	}
+	if (completion) {
+		dispatch_async(dispatch_get_main_queue(), completion);
+	}
+}
+
+@end
+
+static NSURLSession *g_bgSession;
+static PeliDownloadDelegate *g_bgDelegate;
+
+static NSURLSession *bg_session(void) {
+	static dispatch_once_t once;
+	dispatch_once(&once, ^{
+		NSURLSessionConfiguration *cfg = [NSURLSessionConfiguration backgroundSessionConfigurationWithIdentifier:kBgSessionID];
+		cfg.sessionSendsLaunchEvents = YES;
+		cfg.discretionary = NO;
+		cfg.allowsCellularAccess = YES;
+		g_bgDelegate = [PeliDownloadDelegate new];
+		NSOperationQueue *q = [NSOperationQueue new];
+		q.maxConcurrentOperationCount = 1;
+		g_bgSession = [NSURLSession sessionWithConfiguration:cfg delegate:g_bgDelegate delegateQueue:q];
+	});
+	return g_bgSession;
+}
+
+// Called from build/ios/main.m when iOS wakes the app for background URLSession events.
+void peli_dl_handle_bg_events(NSString *identifier, void (^completionHandler)(void)) {
+	if (![identifier isEqualToString:kBgSessionID]) {
+		if (completionHandler) completionHandler();
+		return;
+	}
+	(void)bg_session();
+	@synchronized (g_bgDelegate) {
+		g_bgDelegate.bgCompletion = completionHandler;
+	}
+}
+
+int peli_dl_transfer_start(const char *idCStr, const char *urlCStr, const char *headersJSON,
+                           const char *destCStr, const char *resumeCStr, int wifiOnly) {
+	@autoreleasepool {
+		if (!idCStr || !urlCStr || !destCStr) return -1;
+		NSString *dlID = [NSString stringWithUTF8String:idCStr];
+		NSURL *url = [NSURL URLWithString:[NSString stringWithUTF8String:urlCStr]];
+		if (dlID.length == 0 || !url) return -1;
+
+		NSURLSession *session = bg_session();
+		PeliTransferMeta *meta = [PeliTransferMeta new];
+		meta.downloadID = dlID;
+		meta.destPath = [NSString stringWithUTF8String:destCStr];
+		meta.resumePath = resumeCStr ? [NSString stringWithUTF8String:resumeCStr] : @"";
+
+		NSURLSessionDownloadTask *task = nil;
+		if (meta.resumePath.length > 0) {
+			NSData *resumeData = [NSData dataWithContentsOfFile:meta.resumePath];
+			if (resumeData.length > 0) {
+				[NSFileManager.defaultManager removeItemAtPath:meta.resumePath error:nil];
+				task = [session downloadTaskWithResumeData:resumeData];
+			}
+		}
+		if (!task) {
+			NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:url];
+			req.allowsExpensiveNetworkAccess = wifiOnly ? NO : YES;
+			if (headersJSON && headersJSON[0]) {
+				NSData *data = [[NSString stringWithUTF8String:headersJSON] dataUsingEncoding:NSUTF8StringEncoding];
+				NSDictionary *hdrs = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+				if ([hdrs isKindOfClass:NSDictionary.class]) {
+					for (NSString *k in hdrs) {
+						id v = hdrs[k];
+						if ([k isKindOfClass:NSString.class] && [v isKindOfClass:NSString.class]) {
+							[req setValue:(NSString *)v forHTTPHeaderField:k];
+						}
+					}
+				}
+			}
+			task = [session downloadTaskWithRequest:req];
+		}
+		task.taskDescription = dlID;
+		@synchronized (g_bgDelegate) {
+			g_bgDelegate.metas[dlID] = meta;
+			g_bgDelegate.tasks[dlID] = task;
+		}
+		[task resume];
+		return 0;
+	}
+}
+
+void peli_dl_transfer_cancel(const char *idCStr) {
+	if (!idCStr || !g_bgDelegate) return;
+	@autoreleasepool {
+		NSString *dlID = [NSString stringWithUTF8String:idCStr];
+		NSURLSessionDownloadTask *task = nil;
+		PeliTransferMeta *meta = nil;
+		@synchronized (g_bgDelegate) {
+			task = g_bgDelegate.tasks[dlID];
+			meta = g_bgDelegate.metas[dlID];
+		}
+		if (!task) return;
+		NSString *resumePath = meta.resumePath;
+		[task cancelByProducingResumeData:^(NSData *resumeData) {
+			if (resumeData.length > 0 && resumePath.length > 0) {
+				[resumeData writeToFile:resumePath atomically:YES];
+			}
+		}];
+	}
+}

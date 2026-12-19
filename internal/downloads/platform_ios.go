@@ -11,6 +11,8 @@ package downloads
 import "C"
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -42,7 +44,8 @@ type iosPlatformT struct {
 	background func()
 	active     func()
 
-	tasks sync.Map // id (C.ulong) → *bgTask
+	tasks     sync.Map // id (C.ulong) → *bgTask
+	transfers sync.Map // download ID (string) → *iosTransfer
 
 	// events carries lifecycle, network and early-expiry callbacks to one
 	// goroutine, so they reach Go in the order they happened: background,
@@ -254,3 +257,107 @@ func peliDownloadsExpiring(id C.ulong, early C.int) {
 
 // ChooseFolder: iOS keeps downloads in Application Support.
 func (p *iosPlatformT) ChooseFolder() (string, error) { return "", ErrUnsupported }
+
+type iosTransfer struct {
+	onProgress func(written, total int64)
+	done       chan iosTransferOutcome
+}
+
+type iosTransferOutcome struct {
+	res       TransferResult
+	cancelled bool
+	errMsg    string
+}
+
+// Download runs a background-capable URLSession download task that continues
+// out-of-process in nsurlsessiond when the app is backgrounded or locked.
+func (p *iosPlatformT) Download(ctx context.Context, req TransferRequest, onProgress func(written, total int64)) (TransferResult, error) {
+	tr := &iosTransfer{
+		onProgress: onProgress,
+		done:       make(chan iosTransferOutcome, 1),
+	}
+	p.transfers.Store(req.ID, tr)
+	defer p.transfers.Delete(req.ID)
+
+	var hdrJSON []byte
+	if len(req.Headers) > 0 {
+		hdrJSON, _ = json.Marshal(req.Headers)
+	}
+	cid := C.CString(req.ID)
+	curl := C.CString(req.URL)
+	chdrs := C.CString(string(hdrJSON))
+	cdest := C.CString(req.DestPath)
+	cresume := C.CString(req.ResumeDataPath)
+	defer func() {
+		C.free(unsafe.Pointer(cid))
+		C.free(unsafe.Pointer(curl))
+		C.free(unsafe.Pointer(chdrs))
+		C.free(unsafe.Pointer(cdest))
+		C.free(unsafe.Pointer(cresume))
+	}()
+	wifi := C.int(0)
+	if req.WiFiOnly {
+		wifi = 1
+	}
+	if C.peli_dl_transfer_start(cid, curl, chdrs, cdest, cresume, wifi) != 0 {
+		return TransferResult{}, errors.New("downloads: invalid background transfer request")
+	}
+
+	select {
+	case out := <-tr.done:
+		if out.cancelled {
+			return out.res, context.Canceled
+		}
+		if out.errMsg != "" {
+			return out.res, errors.New(out.errMsg)
+		}
+		return out.res, nil
+	case <-ctx.Done():
+		C.peli_dl_transfer_cancel(cid)
+		// Wait briefly for the cancellation callback to persist resume data.
+		select {
+		case <-tr.done:
+		case <-time.After(2 * time.Second):
+		}
+		return TransferResult{}, ctx.Err()
+	}
+}
+
+//export peliDownloadsTransferProgress
+func peliDownloadsTransferProgress(id *C.char, written, total C.longlong) {
+	v, ok := iosPlatform.transfers.Load(C.GoString(id))
+	if !ok {
+		return
+	}
+	tr := v.(*iosTransfer)
+	if tr.onProgress != nil {
+		tr.onProgress(int64(written), int64(total))
+	}
+}
+
+//export peliDownloadsTransferDone
+func peliDownloadsTransferDone(id *C.char, statusCode C.int, contentType, contentDisp *C.char,
+	written, total C.longlong, cancelled C.int, errMsg *C.char) {
+	v, ok := iosPlatform.transfers.Load(C.GoString(id))
+	if !ok {
+		return
+	}
+	tr := v.(*iosTransfer)
+	out := iosTransferOutcome{
+		res: TransferResult{
+			StatusCode:         int(statusCode),
+			ContentType:        C.GoString(contentType),
+			ContentDisposition: C.GoString(contentDisp),
+			WrittenBytes:       int64(written),
+			TotalBytes:         int64(total),
+		},
+		cancelled: cancelled != 0,
+		errMsg:    C.GoString(errMsg),
+	}
+	select {
+	case tr.done <- out:
+	default:
+	}
+}
+
+var _ BackgroundTransfer = (*iosPlatformT)(nil)
