@@ -191,7 +191,11 @@ int peli_video_attach(void *win, char *err, int errlen) {
 		snprintf(err, errlen, "no WKWebView in the window");
 		return -1;
 	}
-	if (!g_queue) g_queue = dispatch_queue_create("peli.player.render", DISPATCH_QUEUE_SERIAL);
+	if (!g_queue) {
+		dispatch_queue_attr_t attr = dispatch_queue_attr_make_with_autorelease_frequency(
+			DISPATCH_QUEUE_SERIAL, DISPATCH_AUTORELEASE_FREQUENCY_WORK_ITEM);
+		g_queue = dispatch_queue_create("peli.player.render", attr);
+	}
 	// The screen can show more than SDR white: an XDR display, or HDR on
 	// for it in System Settings. Decided per session, as the layer is made.
 	NSScreen *screen = window.screen ?: NSScreen.mainScreen;
@@ -310,6 +314,10 @@ void peli_video_detach(void) {
 	// Draws already queued hold their own reference.
 	[g_view release];
 	g_view = nil;
+	if (g_sdr) {
+		CGColorSpaceRelease(g_sdr);
+		g_sdr = NULL;
+	}
 }
 
 int peli_video_can_show_hdr(void) {
@@ -333,15 +341,17 @@ void peli_video_show_hdr(int on) {
 // peli_video_playing holds an activity while video plays, so App Nap
 // doesn't throttle us and the display doesn't sleep. Any thread.
 void peli_video_playing(int on) {
-	@synchronized([NSProcessInfo class]) {
-		if (on && !g_activity) {
-			g_activity = [[[NSProcessInfo processInfo]
-				beginActivityWithOptions:NSActivityUserInitiated | NSActivityIdleDisplaySleepDisabled | NSActivityLatencyCritical
-				reason:@"Playing video"] retain];
-		} else if (!on && g_activity) {
-			[[NSProcessInfo processInfo] endActivity:g_activity];
-			[g_activity release];
-			g_activity = nil;
+	@autoreleasepool {
+		@synchronized([NSProcessInfo class]) {
+			if (on && !g_activity) {
+				g_activity = [[[NSProcessInfo processInfo]
+					beginActivityWithOptions:NSActivityUserInitiated | NSActivityIdleDisplaySleepDisabled | NSActivityLatencyCritical
+					reason:@"Playing video"] retain];
+			} else if (!on && g_activity) {
+				[[NSProcessInfo processInfo] endActivity:g_activity];
+				[g_activity release];
+				g_activity = nil;
+			}
 		}
 	}
 }

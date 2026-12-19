@@ -42,6 +42,7 @@ func (e *Engine) Screenshot(subtitles bool) (string, error) {
 		return "", notPlaying(err)
 	}
 	img, err := rawImage(v)
+	v = nil
 	if err != nil {
 		return "", err
 	}
@@ -84,16 +85,19 @@ func rawImage(v any) (*image.NRGBA, error) {
 	if w <= 0 || h <= 0 || stride < w*4 || int64(len(data)) < stride*h {
 		return nil, errors.New("iosplayer: no frame to take")
 	}
-	img := image.NewNRGBA(image.Rect(0, 0, int(w), int(h)))
+	// Swizzle BGR0 -> RGBA in-place to avoid allocating a second 33 MiB buffer on 4K frames.
 	for y := range int(h) {
-		src := data[int64(y)*stride:]
-		dst := img.Pix[y*img.Stride:]
+		row := data[int64(y)*stride:]
 		for x := range int(w) {
 			i := x * 4
-			dst[i], dst[i+1], dst[i+2], dst[i+3] = src[i+2], src[i+1], src[i], 0xff
+			row[i], row[i+2], row[i+3] = row[i+2], row[i], 0xff
 		}
 	}
-	return img, nil
+	return &image.NRGBA{
+		Pix:    data[:int64(h)*stride],
+		Stride: int(stride),
+		Rect:   image.Rect(0, 0, int(w), int(h)),
+	}, nil
 }
 
 func screenshotName(playing playback.NowPlaying, position float64) string {

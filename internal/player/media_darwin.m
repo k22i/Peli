@@ -43,23 +43,25 @@ void peli_media_start(void) {
 }
 
 void peli_media_show(const char *title, const char *artist, int paused, double position, double duration, double speed) {
-	NSMutableDictionary *info = [NSMutableDictionary dictionary];
-	info[MPNowPlayingInfoPropertyMediaType] = @(MPNowPlayingInfoMediaTypeVideo);
-	info[MPMediaItemPropertyTitle] = [NSString stringWithUTF8String:title];
-	if (artist[0]) info[MPMediaItemPropertyArtist] = [NSString stringWithUTF8String:artist];
-	// Live streams have no duration; Now Playing then shows no bar.
-	if (duration > 0) info[MPMediaItemPropertyPlaybackDuration] = @(duration);
-	info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = @(position);
-	// Now Playing moves the position on at this rate by itself.
-	info[MPNowPlayingInfoPropertyPlaybackRate] = @(paused ? 0.0 : speed);
-	info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = @1.0;
-	[info retain];
-	dispatch_async(dispatch_get_main_queue(), ^{
-		MPNowPlayingInfoCenter *center = [MPNowPlayingInfoCenter defaultCenter];
-		center.nowPlayingInfo = info;
-		center.playbackState = paused ? MPNowPlayingPlaybackStatePaused : MPNowPlayingPlaybackStatePlaying;
-		[info release];
-	});
+	@autoreleasepool {
+		NSMutableDictionary *info = [NSMutableDictionary dictionary];
+		info[MPNowPlayingInfoPropertyMediaType] = @(MPNowPlayingInfoMediaTypeVideo);
+		info[MPMediaItemPropertyTitle] = [NSString stringWithUTF8String:title];
+		if (artist[0]) info[MPMediaItemPropertyArtist] = [NSString stringWithUTF8String:artist];
+		// Live streams have no duration; Now Playing then shows no bar.
+		if (duration > 0) info[MPMediaItemPropertyPlaybackDuration] = @(duration);
+		info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = @(position);
+		// Now Playing moves the position on at this rate by itself.
+		info[MPNowPlayingInfoPropertyPlaybackRate] = @(paused ? 0.0 : speed);
+		info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = @1.0;
+		[info retain];
+		dispatch_async(dispatch_get_main_queue(), ^{
+			MPNowPlayingInfoCenter *center = [MPNowPlayingInfoCenter defaultCenter];
+			center.nowPlayingInfo = info;
+			center.playbackState = paused ? MPNowPlayingPlaybackStatePaused : MPNowPlayingPlaybackStatePlaying;
+			[info release];
+		});
+	}
 }
 
 // peli_media_clear lets go of Now Playing and the commands, so the media

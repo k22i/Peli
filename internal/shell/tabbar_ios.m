@@ -390,29 +390,31 @@ int peli_tabbar_set(void *vcHandle, const char *json) {
 	} else {
 		return 1;
 	}
-	NSData *data = [NSData dataWithBytes:json length:strlen(json)];
-	NSDictionary *state = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-	if (![state isKindOfClass:NSDictionary.class]) return -3;
-	__block int rc = 0;
-	onMain(^{
-		if (@available(iOS 26.0, *)) {
-			UIViewController *vc = (__bridge UIViewController *)vcHandle;
-			if (!vc || ![vc isKindOfClass:UIViewController.class]) { rc = -1; return; }
-			UIView *web = nil;
-			@try { web = [vc valueForKey:@"webView"]; } @catch (NSException *e) {}
-			if (!web) { rc = -2; return; }
-			if (!g_bar || g_bar.superview != vc.view) {
-				[g_bar removeFromSuperview];
-				g_bar = [[PeliTabBar alloc] initWithFrame:vc.view.bounds];
-				[vc.view insertSubview:g_bar aboveSubview:web];
+	@autoreleasepool {
+		NSData *data = [NSData dataWithBytes:json length:strlen(json)];
+		NSDictionary *state = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+		if (![state isKindOfClass:NSDictionary.class]) return -3;
+		__block int rc = 0;
+		onMain(^{
+			if (@available(iOS 26.0, *)) {
+				UIViewController *vc = (__bridge UIViewController *)vcHandle;
+				if (!vc || ![vc isKindOfClass:UIViewController.class]) { rc = -1; return; }
+				UIView *web = nil;
+				@try { web = [vc valueForKey:@"webView"]; } @catch (NSException *e) {}
+				if (!web) { rc = -2; return; }
+				if (!g_bar || g_bar.superview != vc.view) {
+					[g_bar removeFromSuperview];
+					g_bar = [[PeliTabBar alloc] initWithFrame:vc.view.bounds];
+					[vc.view insertSubview:g_bar aboveSubview:web];
+				}
+				// Stay on top: the player puts its video under the webview, never
+				// over, but keep the order right if anything else is added.
+				[vc.view bringSubviewToFront:g_bar];
+				[g_bar apply:state];
 			}
-			// Stay on top: the player puts its video under the webview, never
-			// over, but keep the order right if anything else is added.
-			[vc.view bringSubviewToFront:g_bar];
-			[g_bar apply:state];
-		}
-	});
-	return rc;
+		});
+		return rc;
+	}
 }
 
 double peli_tabbar_height(void *vcHandle) {

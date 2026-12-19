@@ -215,5 +215,8 @@ func (g *previewGrabber) Grab(ctx context.Context, sec float64) (previews.Frame,
 
 // Close frees the decoder and its connection, once.
 func (g *previewGrabber) Close() {
-	g.once.Do(g.m.destroy)
+	g.once.Do(func() {
+		_ = g.m.command("stop")
+		g.m.destroy()
+	})
 }

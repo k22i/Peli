@@ -208,6 +208,64 @@ func (m *mpv) commandResult(args ...string) (any, error) {
 	return nodeToGo(&result), nil
 }
 
+// withRawFrame runs screenshot-raw and invokes fn with a zero-copy slice
+// pointing directly into mpv's C byte array before freeing it. fn must not
+// retain data after returning.
+func (m *mpv) withRawFrame(flags string, fn func(w, h, stride int, data []byte)) error {
+	h, done, err := m.use()
+	if err != nil {
+		return err
+	}
+	defer done()
+	args := [3]string{"screenshot-raw", flags, "bgr0"}
+	argv := C.newArgv(3)
+	defer C.free(unsafe.Pointer(argv))
+	for i, a := range args {
+		s := C.CString(a)
+		defer C.free(unsafe.Pointer(s))
+		C.setArgv(argv, C.int(i), s)
+	}
+	var result C.mpv_node
+	if err := mpvErr(C.mpv_command_ret(h, argv, &result)); err != nil {
+		return fmt.Errorf("iosplayer: screenshot-raw: %w", err)
+	}
+	defer C.mpv_free_node_contents(&result)
+	if result.format != C.MPV_FORMAT_NODE_MAP {
+		return errors.New("iosplayer: no frame to take")
+	}
+	l := *(**C.mpv_node_list)(unsafe.Pointer(&result.u))
+	var w, height, stride int64
+	var ba *C.mpv_byte_array
+	for i := 0; i < int(l.num); i++ {
+		key := C.GoString(C.listKey(l, C.int(i)))
+		val := C.listValue(l, C.int(i))
+		switch key {
+		case "w":
+			if val.format == C.MPV_FORMAT_INT64 {
+				w = int64(*(*C.int64_t)(unsafe.Pointer(&val.u)))
+			}
+		case "h":
+			if val.format == C.MPV_FORMAT_INT64 {
+				height = int64(*(*C.int64_t)(unsafe.Pointer(&val.u)))
+			}
+		case "stride":
+			if val.format == C.MPV_FORMAT_INT64 {
+				stride = int64(*(*C.int64_t)(unsafe.Pointer(&val.u)))
+			}
+		case "data":
+			if val.format == C.MPV_FORMAT_BYTE_ARRAY {
+				ba = C.byteArray(val)
+			}
+		}
+	}
+	if ba == nil || ba.data == nil || w <= 0 || height <= 0 || stride < w*4 || int64(ba.size) < stride*height {
+		return errors.New("iosplayer: no frame to take")
+	}
+	data := unsafe.Slice((*byte)(ba.data), int(ba.size))
+	fn(int(w), int(height), int(stride), data)
+	return nil
+}
+
 func (m *mpv) setProperty(name, value string) error {
 	h, done, err := m.use()
 	if err != nil {

@@ -177,34 +177,36 @@ static void present(UIViewController *vc, NSString *prefix) {
 }
 
 void peli_scan_start(void *vcHandle, const char *cprefix) {
-	NSString *prefix = cprefix ? [NSString stringWithUTF8String:cprefix] : @"";
-	UIViewController *vc = (__bridge UIViewController *)vcHandle;
-	dispatch_async(dispatch_get_main_queue(), ^{
-		if (!vc || ![vc isKindOfClass:UIViewController.class]) {
-			peliShellScanned(NULL, 3);
-			return;
-		}
-		switch (peli_camera_access()) {
-		case 1:
-			present(vc, prefix);
-			return;
-		case 0: {
-			[AVCaptureDevice requestAccessForMediaType:AVMediaTypeVideo
-			                         completionHandler:^(BOOL granted) {
-				dispatch_async(dispatch_get_main_queue(), ^{
-					if (granted) present(vc, prefix);
-					else peliShellScanned(NULL, 2);
-				});
-			}];
-			return;
-		}
-		case 2:
-			peliShellScanned(NULL, 2);
-			return;
-		default:
-			peliShellScanned(NULL, 3);
-		}
-	});
+	@autoreleasepool {
+		NSString *prefix = cprefix ? [NSString stringWithUTF8String:cprefix] : @"";
+		UIViewController *vc = (__bridge UIViewController *)vcHandle;
+		dispatch_async(dispatch_get_main_queue(), ^{
+			if (!vc || ![vc isKindOfClass:UIViewController.class]) {
+				peliShellScanned(NULL, 3);
+				return;
+			}
+			switch (peli_camera_access()) {
+			case 1:
+				present(vc, prefix);
+				return;
+			case 0: {
+				[AVCaptureDevice requestAccessForMediaType:AVMediaTypeVideo
+				                         completionHandler:^(BOOL granted) {
+					dispatch_async(dispatch_get_main_queue(), ^{
+						if (granted) present(vc, prefix);
+						else peliShellScanned(NULL, 2);
+					});
+				}];
+				return;
+			}
+			case 2:
+				peliShellScanned(NULL, 2);
+				return;
+			default:
+				peliShellScanned(NULL, 3);
+			}
+		});
+	}
 }
 
 void peli_scan_cancel(void) {

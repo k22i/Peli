@@ -39,6 +39,8 @@ const (
 	// be from the playing file's for its thumbnails to be used. The spike
 	// found copies a minute or more apart that were cut through the film.
 	DurationTolerance = 2.0
+	// maxCacheEntries caps hover-generated thumbnails per file (~2.8 MiB max).
+	maxCacheEntries = 200
 )
 
 var (
@@ -328,6 +330,19 @@ func (s *Service) make(ctx context.Context, b float64) (Thumb, error) {
 	}
 	s.mu.Lock()
 	if s.cache != nil {
+		if len(s.cache) >= maxCacheEntries {
+			// Evict the bucket farthest from b.
+			var far float64
+			best := -1.0
+			for k := range s.cache {
+				if d := math.Abs(k - b); d > best {
+					best, far = d, k
+				}
+			}
+			if best >= 0 {
+				delete(s.cache, far)
+			}
+		}
 		s.cache[b] = th
 	}
 	s.mu.Unlock()
@@ -430,6 +445,25 @@ func (s *Service) closeIdle() {
 	s.dropGrabber()
 }
 
+// Trim closes the open Grabber immediately (releasing its decoder / VideoToolbox
+// reference frames) and optionally clears cached thumbnails. Safe to call on
+// backgrounding or memory warnings while a session stays open.
+func (s *Service) Trim(dropCache bool) {
+	s.mu.Lock()
+	if s.idle != nil {
+		s.idle.Stop()
+		s.idle = nil
+	}
+	if dropCache && s.cache != nil {
+		clear(s.cache)
+	}
+	s.mu.Unlock()
+
+	s.work.Lock()
+	s.dropGrabber()
+	s.work.Unlock()
+}
+
 // fill makes the film's thumbnails in the background, in coarse order, so
 // the seek bar fills in evenly instead of front to back. It starts after
 // fillDelay and spaces its thumbnails out by fillEvery; only a session with
@@ -441,7 +475,11 @@ func (s *Service) fill(ctx context.Context) {
 	defer func() {
 		s.mu.Lock()
 		s.filling = false
+		hasGrabber := s.g != nil
 		s.mu.Unlock()
+		if hasGrabber {
+			s.resetIdle()
+		}
 	}()
 	wait := time.NewTimer(delay)
 	defer wait.Stop()

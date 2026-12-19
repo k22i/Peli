@@ -42,6 +42,7 @@ static mpv_render_context *g_rctx;
 - (void)releaseGL;
 - (void)park;
 - (void)unpark;
+- (void)releaseDrawable;
 - (double)setSmooth:(BOOL)on;
 @end
 
@@ -65,7 +66,9 @@ static mpv_render_context *g_rctx;
 	l.contentsScale = getenv("PELI_VIDEO_SCALE") && *getenv("PELI_VIDEO_SCALE") ? atof(getenv("PELI_VIDEO_SCALE")) : UIScreen.mainScreen.scale;
 	l.drawableProperties = @{kEAGLDrawablePropertyRetainedBacking: @NO,
 	                         kEAGLDrawablePropertyColorFormat: kEAGLColorFormatRGBA8};
-	_rq = dispatch_queue_create("peli.mpv.render", DISPATCH_QUEUE_SERIAL);
+	dispatch_queue_attr_t attr = dispatch_queue_attr_make_with_autorelease_frequency(
+		DISPATCH_QUEUE_SERIAL, DISPATCH_AUTORELEASE_FREQUENCY_WORK_ITEM);
+	_rq = dispatch_queue_create("peli.mpv.render", attr);
 	atomic_store(&_needsResize, 1);
 	NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
 	__weak PeliVideoView *weak = self;
@@ -92,6 +95,21 @@ static mpv_render_context *g_rctx;
 	}
 	dispatch_sync(_rq, ^{
 		if (self->_glctx) [EAGLContext setCurrentContext:self->_glctx];
+		glFinish();
+	});
+}
+
+// releaseDrawable detaches the CAEAGLLayer storage while parked in the
+// background, returning ~35-66 MiB of drawable surfaces until unpark redraws.
+- (void)releaseDrawable {
+	if (!atomic_load(&_background)) return;
+	dispatch_sync(_rq, ^{
+		if (!atomic_load(&self->_background) || !self->_glctx || !self->_rbo) return;
+		[EAGLContext setCurrentContext:self->_glctx];
+		glBindRenderbuffer(GL_RENDERBUFFER, self->_rbo);
+		[self->_glctx renderbufferStorage:GL_RENDERBUFFER fromDrawable:nil];
+		self->_w = self->_h = 0;
+		atomic_store(&self->_needsResize, 1);
 		glFinish();
 	});
 }
@@ -320,6 +338,7 @@ int peli_host_attach(void *vcHandle, void *mpvHandle) {
 	CAMetalLayer *l = (CAMetalLayer *)self.layer;
 	l.opaque = YES;
 	l.device = MTLCreateSystemDefaultDevice();
+	l.maximumDrawableCount = 2;
 	l.contentsScale = UIScreen.mainScreen.scale;
 	[self setHDR:NO];
 	return self;
@@ -446,6 +465,8 @@ void peli_host_detach(void) {
 			if (sv) { sv.opaque = g_scrollOpaque; sv.backgroundColor = g_scrollBackground; }
 		}
 		g_web = nil;
+		g_webBackground = nil;
+		g_scrollBackground = nil;
 		g_view = nil;
 		g_metalView = nil;
 		g_rootBackground = nil;
@@ -601,9 +622,11 @@ int peli_system_captions(void) {
 }
 
 int peli_bundle_build(char *buf, int size) {
-	NSString *build = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleVersion"];
-	if (![build isKindOfClass:NSString.class] || build.length == 0 || size <= 0) return 0;
-	return [build getCString:buf maxLength:(NSUInteger)size encoding:NSUTF8StringEncoding] ? 1 : 0;
+	@autoreleasepool {
+		NSString *build = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleVersion"];
+		if (![build isKindOfClass:NSString.class] || build.length == 0 || size <= 0) return 0;
+		return [build getCString:buf maxLength:(NSUInteger)size encoding:NSUTF8StringEncoding] ? 1 : 0;
+	}
 }
 
 // --- Launch: no white flash --------------------------------------------------
@@ -644,6 +667,7 @@ void peli_quiet_webview(UIViewController *vc, UIView *web) {
 void peli_show_webview(void) {
 	dispatch_async(dispatch_get_main_queue(), ^{
 		UIView *web = quietWebview;
+		quietWebview = nil;
 		if (!web || web.alpha >= 1) return;
 		[UIView animateWithDuration:0.12 animations:^{ web.alpha = 1; }];
 	});
@@ -915,21 +939,23 @@ void peli_media_start(void) {
 }
 
 void peli_media_show(const char *title, const char *artist, int paused, double position, double duration, double speed) {
-	NSString *t = title ? [NSString stringWithUTF8String:title] : @"";
-	NSString *a = artist ? [NSString stringWithUTF8String:artist] : @"";
-	dispatch_async(dispatch_get_main_queue(), ^{
-		NSMutableDictionary *info = [NSMutableDictionary dictionary];
-		info[MPNowPlayingInfoPropertyMediaType] = @(MPNowPlayingInfoMediaTypeVideo);
-		if (t.length > 0) info[MPMediaItemPropertyTitle] = t;
-		if (a.length > 0) info[MPMediaItemPropertyArtist] = a;
-		if (duration > 0) info[MPMediaItemPropertyPlaybackDuration] = @(duration);
-		info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = @(position);
-		info[MPNowPlayingInfoPropertyPlaybackRate] = @(paused ? 0.0 : speed);
-		info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = @1.0;
-		MPNowPlayingInfoCenter *center = [MPNowPlayingInfoCenter defaultCenter];
-		center.nowPlayingInfo = info;
-		center.playbackState = paused ? MPNowPlayingPlaybackStatePaused : MPNowPlayingPlaybackStatePlaying;
-	});
+	@autoreleasepool {
+		NSString *t = title ? [NSString stringWithUTF8String:title] : @"";
+		NSString *a = artist ? [NSString stringWithUTF8String:artist] : @"";
+		dispatch_async(dispatch_get_main_queue(), ^{
+			NSMutableDictionary *info = [NSMutableDictionary dictionary];
+			info[MPNowPlayingInfoPropertyMediaType] = @(MPNowPlayingInfoMediaTypeVideo);
+			if (t.length > 0) info[MPMediaItemPropertyTitle] = t;
+			if (a.length > 0) info[MPMediaItemPropertyArtist] = a;
+			if (duration > 0) info[MPMediaItemPropertyPlaybackDuration] = @(duration);
+			info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = @(position);
+			info[MPNowPlayingInfoPropertyPlaybackRate] = @(paused ? 0.0 : speed);
+			info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = @1.0;
+			MPNowPlayingInfoCenter *center = [MPNowPlayingInfoCenter defaultCenter];
+			center.nowPlayingInfo = info;
+			center.playbackState = paused ? MPNowPlayingPlaybackStatePaused : MPNowPlayingPlaybackStatePlaying;
+		});
+	}
 }
 
 void peli_media_clear(void) {
@@ -963,6 +989,7 @@ void peli_media_clear(void) {
 
 @implementation PeliPiPController {
 	_Atomic int _active;
+	_Atomic int _inFlight;
 	CVPixelBufferPoolRef _pixelPool;
 	CMVideoFormatDescriptionRef _formatDesc;
 	int _poolW;
@@ -1021,82 +1048,132 @@ void peli_media_clear(void) {
 
 - (void)enqueueBGRA:(const void *)data width:(int)w height:(int)h stride:(int)stride {
 	if (!data || w <= 0 || h <= 0 || stride < w * 4 || !_displayLayer) return;
-	CVPixelBufferRef pb = NULL;
-	CMVideoFormatDescriptionRef fmt = NULL;
-	@synchronized(self) {
-		if (!_displayLayer) return;
-		if (!_pixelPool || _poolW != w || _poolH != h) {
-			if (_formatDesc) {
-				CFRelease(_formatDesc);
-				_formatDesc = NULL;
-			}
-			if (_pixelPool) {
-				CVPixelBufferPoolFlush(_pixelPool, kCVPixelBufferPoolFlushExcessBuffers);
-				CFRelease(_pixelPool);
-				_pixelPool = NULL;
-			}
-			_poolW = 0;
-			_poolH = 0;
-			NSDictionary *attrs = @{
-				(id)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32BGRA),
-				(id)kCVPixelBufferWidthKey: @(w),
-				(id)kCVPixelBufferHeightKey: @(h),
-				(id)kCVPixelBufferIOSurfacePropertiesKey: @{},
-				(id)kCVPixelBufferCGImageCompatibilityKey: @YES,
-				(id)kCVPixelBufferCGBitmapContextCompatibilityKey: @YES,
-			};
-			if (CVPixelBufferPoolCreate(kCFAllocatorDefault, NULL, (__bridge CFDictionaryRef)attrs, &_pixelPool) != kCVReturnSuccess || !_pixelPool) {
+	// Drop frame if the previous main-queue enqueue has not finished yet,
+	// avoiding unbounded queuing of IOSurface-backed sample buffers.
+	if (atomic_exchange(&_inFlight, 1)) return;
+	@autoreleasepool {
+		// Downscale large frames (e.g. 4K -> 960x540) before allocating the
+		// PiP IOSurface pool: cuts wired GPU memory up to 16x for a small PiP
+		// window without affecting sharpness.
+		const int maxW = 960, maxH = 540;
+		int dw = w, dh = h;
+		if (dw > maxW || dh > maxH) {
+			double scaleW = (double)maxW / (double)w;
+			double scaleH = (double)maxH / (double)h;
+			double scale = scaleW < scaleH ? scaleW : scaleH;
+			dw = (int)(w * scale) & ~1;
+			dh = (int)(h * scale) & ~1;
+			if (dw < 2) dw = 2;
+			if (dh < 2) dh = 2;
+		}
+		CVPixelBufferRef pb = NULL;
+		CMVideoFormatDescriptionRef fmt = NULL;
+		@synchronized(self) {
+			if (!_displayLayer) {
+				atomic_store(&_inFlight, 0);
 				return;
 			}
-			_poolW = w;
-			_poolH = h;
-		}
-		if (CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, _pixelPool, &pb) != kCVReturnSuccess || !pb) {
-			return;
-		}
-		if (!_formatDesc) {
-			if (CMVideoFormatDescriptionCreateForImageBuffer(kCFAllocatorDefault, pb, &_formatDesc) != noErr || !_formatDesc) {
-				CVPixelBufferRelease(pb);
+			if (!_pixelPool || _poolW != dw || _poolH != dh) {
+				if (_formatDesc) {
+					CFRelease(_formatDesc);
+					_formatDesc = NULL;
+				}
+				if (_pixelPool) {
+					CVPixelBufferPoolFlush(_pixelPool, kCVPixelBufferPoolFlushExcessBuffers);
+					CFRelease(_pixelPool);
+					_pixelPool = NULL;
+				}
+				_poolW = 0;
+				_poolH = 0;
+				NSDictionary *attrs = @{
+					(id)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32BGRA),
+					(id)kCVPixelBufferWidthKey: @(dw),
+					(id)kCVPixelBufferHeightKey: @(dh),
+					(id)kCVPixelBufferIOSurfacePropertiesKey: @{},
+					(id)kCVPixelBufferCGImageCompatibilityKey: @YES,
+					(id)kCVPixelBufferCGBitmapContextCompatibilityKey: @YES,
+				};
+				if (CVPixelBufferPoolCreate(kCFAllocatorDefault, NULL, (__bridge CFDictionaryRef)attrs, &_pixelPool) != kCVReturnSuccess || !_pixelPool) {
+					atomic_store(&_inFlight, 0);
+					return;
+				}
+				_poolW = dw;
+				_poolH = dh;
+			}
+			if (CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, _pixelPool, &pb) != kCVReturnSuccess || !pb) {
+				atomic_store(&_inFlight, 0);
 				return;
 			}
+			if (!_formatDesc) {
+				if (CMVideoFormatDescriptionCreateForImageBuffer(kCFAllocatorDefault, pb, &_formatDesc) != noErr || !_formatDesc) {
+					CVPixelBufferRelease(pb);
+					atomic_store(&_inFlight, 0);
+					return;
+				}
+			}
+			fmt = (CMVideoFormatDescriptionRef)CFRetain(_formatDesc);
 		}
-		fmt = (CMVideoFormatDescriptionRef)CFRetain(_formatDesc);
-	}
-	CVPixelBufferLockBaseAddress(pb, 0);
-	uint8_t *dst = (uint8_t *)CVPixelBufferGetBaseAddress(pb);
-	size_t dstStride = CVPixelBufferGetBytesPerRow(pb);
-	const uint8_t *src = (const uint8_t *)data;
-	size_t copyBytes = (size_t)w * 4;
-	for (int y = 0; y < h; y++) {
-		memcpy(dst + (size_t)y * dstStride, src + (size_t)y * (size_t)stride, copyBytes);
-	}
-	CVPixelBufferUnlockBaseAddress(pb, 0);
-
-	CMSampleTimingInfo timing = {
-		.duration = CMTimeMake(1, 30),
-		.presentationTimeStamp = CMClockGetTime(CMClockGetHostTimeClock()),
-		.decodeTimeStamp = kCMTimeInvalid,
-	};
-	CMSampleBufferRef sb = NULL;
-	if (CMSampleBufferCreateForImageBuffer(kCFAllocatorDefault, pb, true, NULL, NULL, fmt, &timing, &sb) == noErr && sb) {
-		CFArrayRef attachments = CMSampleBufferGetSampleAttachmentsArray(sb, true);
-		if (attachments && CFArrayGetCount(attachments) > 0) {
-			CFMutableDictionaryRef dict = (CFMutableDictionaryRef)CFArrayGetValueAtIndex(attachments, 0);
-			CFDictionarySetValue(dict, kCMSampleAttachmentKey_DisplayImmediately, kCFBooleanTrue);
-		}
-		AVSampleBufferDisplayLayer *layer = _displayLayer;
-		if (layer) {
-			dispatch_async(dispatch_get_main_queue(), ^{
-				if (layer.status == AVQueuedSampleBufferRenderingStatusFailed) [layer flush];
-				[layer enqueueSampleBuffer:sb];
-				CFRelease(sb);
-			});
+		CVPixelBufferLockBaseAddress(pb, 0);
+		uint8_t *dst = (uint8_t *)CVPixelBufferGetBaseAddress(pb);
+		size_t dstStride = CVPixelBufferGetBytesPerRow(pb);
+		const uint8_t *src = (const uint8_t *)data;
+		if (dw == w && dh == h) {
+			size_t copyBytes = (size_t)w * 4;
+			for (int y = 0; y < h; y++) {
+				memcpy(dst + (size_t)y * dstStride, src + (size_t)y * (size_t)stride, copyBytes);
+			}
 		} else {
-			CFRelease(sb);
+			// Nearest-neighbor downscale directly from mpv's BGR0 buffer.
+			uint32_t xStep = (uint32_t)(((uint64_t)w << 16) / (uint64_t)dw);
+			uint32_t yStep = (uint32_t)(((uint64_t)h << 16) / (uint64_t)dh);
+			for (int y = 0; y < dh; y++) {
+				int sy = (int)(((uint64_t)y * yStep) >> 16);
+				if (sy >= h) sy = h - 1;
+				const uint32_t *srow = (const uint32_t *)(src + (size_t)sy * (size_t)stride);
+				uint32_t *drow = (uint32_t *)(dst + (size_t)y * dstStride);
+				uint32_t sxFixed = 0;
+				for (int x = 0; x < dw; x++) {
+					drow[x] = srow[sxFixed >> 16];
+					sxFixed += xStep;
+				}
+			}
 		}
+		CVPixelBufferUnlockBaseAddress(pb, 0);
+
+		CMSampleTimingInfo timing = {
+			.duration = CMTimeMake(1, 30),
+			.presentationTimeStamp = CMClockGetTime(CMClockGetHostTimeClock()),
+			.decodeTimeStamp = kCMTimeInvalid,
+		};
+		CMSampleBufferRef sb = NULL;
+		BOOL dispatched = NO;
+		if (CMSampleBufferCreateForImageBuffer(kCFAllocatorDefault, pb, true, NULL, NULL, fmt, &timing, &sb) == noErr && sb) {
+			CFArrayRef attachments = CMSampleBufferGetSampleAttachmentsArray(sb, true);
+			if (attachments && CFArrayGetCount(attachments) > 0) {
+				CFMutableDictionaryRef dict = (CFMutableDictionaryRef)CFArrayGetValueAtIndex(attachments, 0);
+				CFDictionarySetValue(dict, kCMSampleAttachmentKey_DisplayImmediately, kCFBooleanTrue);
+			}
+			AVSampleBufferDisplayLayer *layer = _displayLayer;
+			if (layer) {
+				dispatched = YES;
+				dispatch_async(dispatch_get_main_queue(), ^{
+					if (layer.status == AVQueuedSampleBufferRenderingStatusFailed) [layer flush];
+					if (layer.isReadyForMoreMediaData) {
+						[layer enqueueSampleBuffer:sb];
+					}
+					CFRelease(sb);
+					atomic_store(&self->_inFlight, 0);
+				});
+			} else {
+				CFRelease(sb);
+			}
+		}
+		if (!dispatched) {
+			atomic_store(&_inFlight, 0);
+		}
+		CFRelease(fmt);
+		CVPixelBufferRelease(pb);
 	}
-	CFRelease(fmt);
-	CVPixelBufferRelease(pb);
 }
 
 - (void)pictureInPictureControllerWillStartPictureInPicture:(AVPictureInPictureController *)controller {
@@ -1107,12 +1184,14 @@ void peli_media_clear(void) {
 - (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)controller {
 	atomic_store(&_active, 0);
 	[_displayLayer flushAndRemoveImage];
+	[self releasePixelPool];
 	peliPiPState(0);
 }
 
 - (void)pictureInPictureController:(AVPictureInPictureController *)controller
 failedToStartPictureInPictureWithError:(NSError *)error {
 	atomic_store(&_active, 0);
+	[self releasePixelPool];
 	peliPiPState(0);
 }
 
@@ -1191,4 +1270,15 @@ void peli_pip_enqueue_bgra(const void *data, int w, int h, int stride) {
 	PeliPiPController *pip = g_pip;
 	if (!pip) return;
 	[pip enqueueBGRA:data width:w height:h stride:stride];
+}
+
+void peli_host_trim_memory(void) {
+	PeliPiPController *pip = g_pip;
+	if (pip && ![pip isActive]) {
+		[pip releasePixelPool];
+	}
+	PeliVideoView *v = g_view;
+	if (v) {
+		[v releaseDrawable];
+	}
 }

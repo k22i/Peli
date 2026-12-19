@@ -32,6 +32,9 @@ void peli_host_awake(int on);
 // lets it draw again. Both repeat safely.
 void peli_host_park(void);
 void peli_host_unpark(void);
+// peli_host_trim_memory releases GPU drawables (when parked) and idle PiP
+// pixel buffer pools on backgrounding or memory warnings.
+void peli_host_trim_memory(void);
 // Audio events for Go (peliAudioEvent, exported from engine.go).
 #define PELI_AUDIO_INTERRUPTED 1
 #define PELI_AUDIO_INTERRUPTION_ENDED 2

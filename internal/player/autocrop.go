@@ -21,13 +21,15 @@ import (
 // engine crops with the same ones); what is here is the desktop's look at
 // its own frames.
 
-// screenshot takes the frame showing, as the decoder made it.
-func screenshot(ses *session) (playback.Frame, error) {
-	v, err := ses.m.commandResult("screenshot-raw", "video", "bgr0")
-	if err != nil {
-		return playback.Frame{}, err
-	}
-	return playback.FrameFrom(v), nil
+// detectBars measures black bars directly from mpv's raw frame buffer without
+// copying pixels into the Go heap.
+func detectBars(ses *session) (store.Crop, bool, error) {
+	var c store.Crop
+	var ok bool
+	err := ses.m.withRawFrame("video", func(w, h, stride int, data []byte) {
+		c, ok = playback.DetectBars(playback.Frame{Data: data, W: w, H: h, Stride: stride})
+	})
+	return c, ok, err
 }
 
 // findBars looks at the file's frames at playback.AutoCropAt and crops the
@@ -51,12 +53,8 @@ func (s *Service) findBars(ctx context.Context, ses *session, file uint64) {
 		if !current {
 			return
 		}
-		img, err := screenshot(ses)
-		if err != nil {
-			continue
-		}
-		c, ok := playback.DetectBars(img)
-		if !ok {
+		c, ok, err := detectBars(ses)
+		if err != nil || !ok {
 			continue
 		}
 		seen = append(seen, c)

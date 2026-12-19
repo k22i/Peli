@@ -137,6 +137,10 @@ var options = [][2]string{
 	// by default, and when the file's rate is the device's (48 kHz on
 	// AirPods) AudioUnit refuses the channel map (-50): "no sound".
 	{"audio-format", "float"},
+	// Bound demuxer cache and software decoder thread pools so 4K streams
+	// don't balloon to 400+ MiB.
+	{"demuxer-max-bytes", "100MiB"}, {"demuxer-max-back-bytes", "32MiB"},
+	{"cache-secs", "120"}, {"vd-lavc-threads", "8"},
 }
 
 // Settings is where a session reads whether to decode on the GPU: the
@@ -569,6 +573,7 @@ func (s *Service) Stop() error {
 	s.restoreWindow()
 	s.mu.Lock()
 	s.s = nil
+	s.trackList, s.subHidden = nil, false
 	s.state = idle(s.state.Fullscreen)
 	s.stateDirty, s.timeDirty, s.forceTime, s.ended = false, false, false, nil
 	s.watching, s.reportWhy = nil, ""

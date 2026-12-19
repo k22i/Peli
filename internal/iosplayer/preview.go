@@ -198,16 +198,18 @@ func previewImage(v any) (*image.NRGBA, error) {
 	if w <= 0 || h <= 0 || stride < w*4 || int64(len(data)) < stride*h {
 		return nil, errors.New("iosplayer: no frame to take")
 	}
-	img := image.NewNRGBA(image.Rect(0, 0, int(w), int(h)))
 	for y := range int(h) {
-		src := data[int64(y)*stride:]
-		dst := img.Pix[y*img.Stride:]
+		row := data[int64(y)*stride:]
 		for x := range int(w) {
 			i := x * 4
-			dst[i], dst[i+1], dst[i+2], dst[i+3] = src[i+2], src[i+1], src[i], 0xff
+			row[i], row[i+2], row[i+3] = row[i+2], row[i], 0xff
 		}
 	}
-	return img, nil
+	return &image.NRGBA{
+		Pix:    data[:int64(h)*stride],
+		Stride: int(stride),
+		Rect:   image.Rect(0, 0, int(w), int(h)),
+	}, nil
 }
 
 // Duration is the file's length in seconds, known once opened.
@@ -241,5 +243,8 @@ func (g *previewGrabber) Grab(ctx context.Context, sec float64) (previews.Frame,
 
 // Close frees the decoder and its connection, once.
 func (g *previewGrabber) Close() {
-	g.once.Do(g.m.destroy)
+	g.once.Do(func() {
+		_ = g.m.command("stop")
+		g.m.destroy()
+	})
 }

@@ -249,7 +249,7 @@ var mapFailed = []string{"Format unsupported", "Mapping hardware decoded surface
 var options = [][2]string{
 	{"vo", "libmpv"}, {"ao", "audiounit"},
 	{"idle", "yes"}, {"force-window", "no"}, {"keep-open", "no"},
-	{"osd-level", "0"},
+	{"osc", "no"}, {"osd-level", "0"}, {"load-scripts", "no"}, {"ytdl", "no"},
 	{"input-default-bindings", "no"}, {"input-vo-keyboard", "no"}, {"input-cursor", "no"},
 	{"background-color", "#000000"},
 	{"subs-match-os-language", "no"},
@@ -258,12 +258,36 @@ var options = [][2]string{
 	// The second line is drawn by the screen (State.SecondarySubtitleText).
 	{"secondary-sub-visibility", "no"},
 	{"audio-format", "float"},
+	// Avoid disk/memory shader & ICC caches on mobile.
+	{"gpu-shader-cache", "no"}, {"icc-cache", "no"},
 	// VideoToolbox's output in zero-copy mode: 8-bit, see hwVideoToolbox.
 	{"hwdec-image-format", "nv12"},
-	// A phone has less memory than a Mac: a debrid link needs a minute of
-	// read-ahead at most.
-	{"demuxer-max-bytes", "64MiB"}, {"demuxer-max-back-bytes", "32MiB"},
-	{"cache-secs", "90"},
+}
+
+// memoryOptions returns device-appropriate demuxer cache and decoder thread
+// caps: iPhones have tighter jetsam limits than iPads.
+func memoryOptions() [][2]string {
+	if Phone() {
+		return [][2]string{
+			{"demuxer-max-bytes", "32MiB"},
+			{"demuxer-max-back-bytes", "12MiB"},
+			{"cache-secs", "60"},
+			{"vd-lavc-threads", "4"},
+		}
+	}
+	return [][2]string{
+		{"demuxer-max-bytes", "48MiB"},
+		{"demuxer-max-back-bytes", "16MiB"},
+		{"cache-secs", "90"},
+		{"vd-lavc-threads", "6"},
+	}
+}
+
+func backBufferBytes() string {
+	if Phone() {
+		return "12MiB"
+	}
+	return "16MiB"
 }
 
 // hwdec is the mode a file starts in, chosen before its first frame.
@@ -332,6 +356,8 @@ func (e *Engine) loadFile(ses *session, source streams.Source, opts playback.Loa
 	if hw != ses.hw {
 		props0 = append(props0, [2]string{"vf", filterFor(hw)}, [2]string{"hwdec", hw})
 	}
+	// Restore back-buffer if a prior memory warning trimmed it.
+	props0 = append(props0, [2]string{"demuxer-max-back-bytes", backBufferBytes()})
 	for _, p := range props0 {
 		if err := ses.m.setProperty(p[0], p[1]); err != nil {
 			return notPlaying(err)
@@ -432,6 +458,11 @@ func (e *Engine) open(mode string) (*session, error) {
 			slog.Warn("iosplayer: option not set", "error", err)
 		}
 	}
+	for _, o := range memoryOptions() {
+		if err := m.setOptionString(o[0], o[1]); err != nil {
+			slog.Warn("iosplayer: option not set", "error", err)
+		}
+	}
 	for _, o := range [][2]string{{"hwdec", ses.hw}, {"vf", filterFor(ses.hw)}} {
 		if err := m.setOptionString(o[0], o[1]); err != nil {
 			slog.Warn("iosplayer: option not set", "error", err)
@@ -511,15 +542,28 @@ func (e *Engine) openMetal(vc unsafe.Pointer, mode string) (*session, error) {
 		}
 		_ = m.setOptionString(o[0], o[1])
 	}
+	for _, o := range memoryOptions() {
+		_ = m.setOptionString(o[0], o[1])
+	}
 	for _, o := range [][2]string{
 		{"vo", "gpu-next"},
 		{"gpu-api", "vulkan"},
 		{"gpu-context", "moltenvk"},
+		{"fbo-format", "rgba8"},
 		{"wid", strconv.FormatInt(int64(uintptr(layerPtr)), 10)},
 		{"hwdec", ses.hw},
 	} {
 		if err := m.setOptionString(o[0], o[1]); err != nil {
 			return fail(err)
+		}
+	}
+	for _, o := range strings.Fields(os.Getenv("PELI_MPV_OPTIONS")) {
+		name, value, ok := strings.Cut(o, "=")
+		if !ok {
+			value = "yes"
+		}
+		if err := m.setOptionString(name, value); err != nil {
+			slog.Warn("iosplayer: option not set", "error", err)
 		}
 	}
 	if err := m.initialize(); err != nil {
@@ -763,11 +807,11 @@ func (e *Engine) showHDR(ses *session, hdr bool) {
 	ses.hdr = hdr
 	e.mu.Unlock()
 
-	trc, prim := "auto", "auto"
+	trc, prim, fboFmt := "auto", "auto", "rgba8"
 	if hdr {
-		trc, prim = "pq", "bt.2020"
+		trc, prim, fboFmt = "pq", "bt.2020", "rgba16hf"
 	}
-	props := [][2]string{{"target-trc", trc}, {"target-prim", prim}}
+	props := [][2]string{{"target-trc", trc}, {"target-prim", prim}, {"fbo-format", fboFmt}}
 	if q.Valid() {
 		props = append(props, playback.ToneProps(q, hdr)...)
 	}
@@ -899,20 +943,13 @@ func (e *Engine) feedPiP(ctx context.Context, ses *session) {
 		if pos == lastPos && lastPos >= 0 {
 			continue
 		}
-		v, err := ses.m.commandResult("screenshot-raw", "subtitles", "bgr0")
+		err := ses.m.withRawFrame("subtitles", func(w, h, stride int, data []byte) {
+			lastPos = pos
+			C.peli_pip_enqueue_bgra(unsafe.Pointer(&data[0]), C.int(w), C.int(h), C.int(stride))
+		})
 		if err != nil {
 			continue
 		}
-		m, _ := v.(map[string]any)
-		data, _ := m["data"].([]byte)
-		w, _ := m["w"].(int64)
-		h, _ := m["h"].(int64)
-		stride, _ := m["stride"].(int64)
-		if len(data) == 0 || w <= 0 || h <= 0 || stride < w*4 {
-			continue
-		}
-		lastPos = pos
-		C.peli_pip_enqueue_bgra(unsafe.Pointer(&data[0]), C.int(w), C.int(h), C.int(stride))
 	}
 }
 
@@ -1500,15 +1537,19 @@ func (e *Engine) property(ses *session, name string, v any) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	st := &e.state
+	changed := false
 	switch name {
 	case "time-pos":
 		st.Position = playback.Number(v)
 		e.timeDirty = true
 		return
 	case "duration":
-		st.Duration = playback.Number(v)
-		e.timeDirty = true
-		e.mediaDirty = true
+		dur := playback.Number(v)
+		if st.Duration != dur {
+			st.Duration = dur
+			e.timeDirty = true
+			e.mediaDirty = true
+		}
 		return
 	case "demuxer-cache-duration":
 		st.Buffered = playback.Number(v)
@@ -1522,59 +1563,120 @@ func (e *Engine) property(ses *session, name string, v any) {
 		if !paused && st.Paused && ses.loaded && ses.started {
 			e.due(playback.ReportResumed)
 		}
-		st.Paused = paused
-		e.mediaDirty = true
+		if st.Paused != paused {
+			st.Paused = paused
+			e.mediaDirty = true
+			changed = true
+		}
 	case "paused-for-cache":
-		st.Buffering, _ = v.(bool)
+		b, _ := v.(bool)
+		if st.Buffering != b {
+			st.Buffering = b
+			changed = true
+		}
 	case "cache-buffering-state":
-		st.BufferPercent = int(playback.Number(v))
+		pct := int(playback.Number(v))
+		if st.BufferPercent != pct {
+			st.BufferPercent = pct
+			changed = true
+		}
 	case "seeking":
-		st.Seeking, _ = v.(bool)
+		sk, _ := v.(bool)
+		if st.Seeking != sk {
+			st.Seeking = sk
+			changed = true
+		}
 		if !st.Seeking {
 			e.mediaDirty = true
 		}
 	case "seekable":
-		st.Seekable, _ = v.(bool)
+		sk, _ := v.(bool)
+		if st.Seekable != sk {
+			st.Seekable = sk
+			changed = true
+		}
 	case "volume":
-		st.Volume = playback.Number(v)
+		vol := playback.Number(v)
+		if st.Volume != vol {
+			st.Volume = vol
+			changed = true
+		}
 	case "mute":
-		st.Muted, _ = v.(bool)
+		m, _ := v.(bool)
+		if st.Muted != m {
+			st.Muted = m
+			changed = true
+		}
 	case "speed":
-		st.Speed = playback.Number(v)
-		e.mediaDirty = true
+		sp := playback.Number(v)
+		if st.Speed != sp {
+			st.Speed = sp
+			e.mediaDirty = true
+			changed = true
+		}
 	case "sub-visibility":
 		// mpv's property is true when the subtitles show: the field is
 		// the other way round.
 		visible, _ := v.(bool)
-		e.subHidden = !visible
-		if e.trackList != nil {
-			e.showTracks(st)
+		if e.subHidden != !visible {
+			e.subHidden = !visible
+			if e.trackList != nil {
+				e.showTracks(st)
+			}
+			changed = true
 		}
 	case "chapter-list":
 		st.Chapters = playback.ChaptersFrom(v)
+		changed = true
 	case "hwdec-current":
-		st.HWDec, _ = v.(string)
-		if st.HWDec == hwSoftware {
-			st.HWDec = ""
+		hw, _ := v.(string)
+		if hw == hwSoftware {
+			hw = ""
+		}
+		if st.HWDec != hw {
+			st.HWDec = hw
+			changed = true
 		}
 	case "sub-delay":
-		st.SubtitleDelay = math.Round(playback.Number(v)*1000) / 1000
+		d := math.Round(playback.Number(v)*1000) / 1000
+		if st.SubtitleDelay != d {
+			st.SubtitleDelay = d
+			changed = true
+		}
 	case "audio-delay":
-		st.AudioDelay = math.Round(playback.Number(v)*1000) / 1000
+		d := math.Round(playback.Number(v)*1000) / 1000
+		if st.AudioDelay != d {
+			st.AudioDelay = d
+			changed = true
+		}
 	case "video-params/gamma":
 		trc, _ := v.(string)
 		go e.showHDR(ses, trc == "pq" || trc == "hlg")
 	case "sub-scale":
 		// Held at 1 for picture subtitles, it isn't the size asked for.
 		if !e.subScale.Image() {
-			st.SubtitleSize = playback.SubtitleSizeName(playback.Number(v))
+			sz := playback.SubtitleSizeName(playback.Number(v))
+			if st.SubtitleSize != sz {
+				st.SubtitleSize = sz
+				changed = true
+			}
 		}
 	case "sub-text":
-		st.SubtitleText, _ = v.(string)
+		t, _ := v.(string)
+		if st.SubtitleText != t {
+			st.SubtitleText = t
+			changed = true
+		}
 	case "secondary-sub-text":
-		st.SecondarySubtitleText, _ = v.(string)
+		t, _ := v.(string)
+		if st.SecondarySubtitleText != t {
+			st.SecondarySubtitleText = t
+			changed = true
+		}
 	}
-	e.stateDirty = true
+	if changed {
+		e.stateDirty = true
+	}
 }
 
 // showTracks rebuilds State.Tracks from mpv's last track-list, with the main
@@ -1822,6 +1924,18 @@ func (e *Engine) Resume() {
 	}
 	e.held = false
 	C.peli_host_unpark()
+	if ses := e.current(); ses != nil {
+		_ = ses.m.setProperty("demuxer-max-back-bytes", backBufferBytes())
+	}
+}
+
+// TrimMemory releases GPU drawables (when parked), idle PiP pixel buffer
+// pools, and mpv's back-buffer packets on backgrounding or memory warnings.
+func (e *Engine) TrimMemory() {
+	C.peli_host_trim_memory()
+	if ses := e.current(); ses != nil {
+		_ = ses.m.setProperty("demuxer-max-back-bytes", "0")
+	}
 }
 
 // pauseAndReport pauses for an interruption or a lost output, behind the

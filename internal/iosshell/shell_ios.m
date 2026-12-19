@@ -59,6 +59,13 @@ static void peliLogFailure(const char *kind, WKWebView *web, NSError *error) {
 }
 
 void peliCrashRecovery(void) {
+    // Cap URLSession/WKWebView shared URL cache so proxied artwork doesn't
+    // accumulate unboundedly in process RAM on iOS.
+    NSURLCache *shared = [[NSURLCache alloc] initWithMemoryCapacity:4 * 1024 * 1024
+                                                       diskCapacity:32 * 1024 * 1024
+                                                           diskPath:nil];
+    [NSURLCache setSharedURLCache:shared];
+
     Class cls = NSClassFromString(@"WailsViewController");
     if (!cls) return;
 
@@ -153,37 +160,39 @@ int peli_shell_webview_probe(uint8_t *mean) {
     __block uint8_t m = 0;
     __block int rc = -1;
     dispatch_sync(dispatch_get_main_queue(), ^{
-        WKWebView *web = peliWebview();
-        if (!web || !web.window || web.bounds.size.width < 1 || web.bounds.size.height < 1) return;
-        const NSInteger w = 64, h = 48;
-        static uint8_t px[64 * 48 * 4];
-        static CGColorSpaceRef cs = NULL;
-        static dispatch_once_t once;
-        dispatch_once(&once, ^{
-            cs = CGColorSpaceCreateDeviceRGB();
-        });
-        if (!cs) return;
-        UIGraphicsImageRendererFormat *f = [[UIGraphicsImageRendererFormat alloc] init];
-        f.opaque = YES;
-        f.scale = 1;
-        UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(w, h) format:f];
-        UIImage *img = [r imageWithActions:^(UIGraphicsImageRendererContext *ic) {
-            CGContextRef c = ic.CGContext;
-            CGContextScaleCTM(c, (CGFloat)w / web.bounds.size.width, (CGFloat)h / web.bounds.size.height);
-            [web drawViewHierarchyInRect:web.bounds afterScreenUpdates:NO];
-        }];
-        if (!img) return;
-        CGContextRef bm = CGBitmapContextCreate(px, w, h, 8, w * 4, cs, kCGBitmapByteOrder32Little | kCGImageAlphaNoneSkipFirst);
-        if (!bm) return;
-        CGContextDrawImage(bm, CGRectMake(0, 0, w, h), img.CGImage);
-        uint64_t sum = 0;
-        for (NSInteger i = 0; i < w * h; i++) {
-            const uint8_t *p = px + i * 4;
-            sum += (uint64_t)p[0] + p[1] + p[2];
+        @autoreleasepool {
+            WKWebView *web = peliWebview();
+            if (!web || !web.window || web.bounds.size.width < 1 || web.bounds.size.height < 1) return;
+            const NSInteger w = 64, h = 48;
+            static uint8_t px[64 * 48 * 4];
+            static CGColorSpaceRef cs = NULL;
+            static dispatch_once_t once;
+            dispatch_once(&once, ^{
+                cs = CGColorSpaceCreateDeviceRGB();
+            });
+            if (!cs) return;
+            UIGraphicsImageRendererFormat *f = [[UIGraphicsImageRendererFormat alloc] init];
+            f.opaque = YES;
+            f.scale = 1;
+            UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(w, h) format:f];
+            UIImage *img = [r imageWithActions:^(UIGraphicsImageRendererContext *ic) {
+                CGContextRef c = ic.CGContext;
+                CGContextScaleCTM(c, (CGFloat)w / web.bounds.size.width, (CGFloat)h / web.bounds.size.height);
+                [web drawViewHierarchyInRect:web.bounds afterScreenUpdates:NO];
+            }];
+            if (!img) return;
+            CGContextRef bm = CGBitmapContextCreate(px, w, h, 8, w * 4, cs, kCGBitmapByteOrder32Little | kCGImageAlphaNoneSkipFirst);
+            if (!bm) return;
+            CGContextDrawImage(bm, CGRectMake(0, 0, w, h), img.CGImage);
+            uint64_t sum = 0;
+            for (NSInteger i = 0; i < w * h; i++) {
+                const uint8_t *p = px + i * 4;
+                sum += (uint64_t)p[0] + p[1] + p[2];
+            }
+            m = (uint8_t)(sum / (3 * (uint64_t)(w * h)));
+            CGContextRelease(bm);
+            rc = 0;
         }
-        m = (uint8_t)(sum / (3 * (uint64_t)(w * h)));
-        CGContextRelease(bm);
-        rc = 0;
     });
     *mean = m;
     return rc;
@@ -250,28 +259,30 @@ int peli_shell_install_panic_gesture(void) {
 
 
 int peli_shell_share(const char **paths, int n) {
-    NSMutableArray *items = [NSMutableArray arrayWithCapacity:n];
-    for (int i = 0; i < n; i++) {
-        [items addObject:[NSURL fileURLWithPath:[NSString stringWithUTF8String:paths[i]]]];
-    }
-    __block int rc = 0;
-    void (^present)(void) = ^{
-        UIViewController *top = peliTopController();
-        if (!top) { rc = -1; return; }
-        UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:items applicationActivities:nil];
-        // iPad shows it as a popover, which needs somewhere to point.
-        UIPopoverPresentationController *pop = sheet.popoverPresentationController;
-        if (pop) {
-            pop.sourceView = top.view;
-            CGRect b = top.view.bounds;
-            pop.sourceRect = CGRectMake(CGRectGetMidX(b), CGRectGetMidY(b), 1, 1);
-            pop.permittedArrowDirections = 0;
+    @autoreleasepool {
+        NSMutableArray *items = [NSMutableArray arrayWithCapacity:n];
+        for (int i = 0; i < n; i++) {
+            [items addObject:[NSURL fileURLWithPath:[NSString stringWithUTF8String:paths[i]]]];
         }
-        [top presentViewController:sheet animated:YES completion:nil];
-    };
-    if (NSThread.isMainThread) present();
-    else dispatch_sync(dispatch_get_main_queue(), present);
-    return rc;
+        __block int rc = 0;
+        void (^present)(void) = ^{
+            UIViewController *top = peliTopController();
+            if (!top) { rc = -1; return; }
+            UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:items applicationActivities:nil];
+            // iPad shows it as a popover, which needs somewhere to point.
+            UIPopoverPresentationController *pop = sheet.popoverPresentationController;
+            if (pop) {
+                pop.sourceView = top.view;
+                CGRect b = top.view.bounds;
+                pop.sourceRect = CGRectMake(CGRectGetMidX(b), CGRectGetMidY(b), 1, 1);
+                pop.permittedArrowDirections = 0;
+            }
+            [top presentViewController:sheet animated:YES completion:nil];
+        };
+        if (NSThread.isMainThread) present();
+        else dispatch_sync(dispatch_get_main_queue(), present);
+        return rc;
+    }
 }
 
 void peli_shell_memory(uint64_t *available, uint64_t *footprint) {
@@ -305,6 +316,7 @@ int peli_shell_cellular(void) {
 }
 
 void peli_shell_trim_web_cache(void) {
+    [[NSURLCache sharedURLCache] removeAllCachedResponses];
     dispatch_async(dispatch_get_main_queue(), ^{
         NSSet *types = [NSSet setWithObject:WKWebsiteDataTypeMemoryCache];
         [[WKWebsiteDataStore defaultDataStore] removeDataOfTypes:types

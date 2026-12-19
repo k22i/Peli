@@ -275,6 +275,10 @@ type rangeCache struct {
 
 func (c *rangeCache) Size() int64 { return c.r.Size() }
 
+// maxCachedBlock caps individual rangeCache entries so large single-use
+// fetches (4 MiB tailCues or up to 16 MiB Cues bodies) aren't pinned in RAM.
+const maxCachedBlock = 512 << 10
+
 func (c *rangeCache) ReadAt(ctx context.Context, off, n int64) ([]byte, error) {
 	for _, b := range c.blocks {
 		end := b.off + int64(len(b.data))
@@ -287,7 +291,7 @@ func (c *rangeCache) ReadAt(ctx context.Context, off, n int64) ([]byte, error) {
 		}
 	}
 	data, err := c.r.ReadAt(ctx, off, n)
-	if err == nil && len(data) > 0 && len(c.blocks) < 8 {
+	if err == nil && len(data) > 0 && len(data) <= maxCachedBlock && len(c.blocks) < 8 {
 		c.blocks = append(c.blocks, cachedBlock{off: off, data: data})
 	}
 	return data, err
@@ -339,11 +343,13 @@ func fetchElement(ctx context.Context, r ranges, abs int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	body = append(body, rest...)
-	if int64(len(body)) < e.size {
+	if int64(len(body))+int64(len(rest)) < e.size {
 		return nil, io.ErrUnexpectedEOF
 	}
-	return body, nil
+	full := make([]byte, len(body)+len(rest))
+	copy(full, body)
+	copy(full[len(body):], rest)
+	return full[:e.size], nil
 }
 
 // tailCues looks for Cues in the last few MB, for files whose SeekHead

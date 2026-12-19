@@ -186,6 +186,18 @@ func (h *httpRanges) read(ctx context.Context, off, n int64) ([]byte, error) {
 			}
 		}
 	}
+	want := n
+	if resp.ContentLength > 0 && resp.ContentLength < want {
+		want = resp.ContentLength
+	}
+	if want > 0 && want <= maxElement {
+		buf := make([]byte, want)
+		read, err := io.ReadFull(io.LimitReader(resp.Body, want), buf)
+		if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+			return nil, err
+		}
+		return buf[:read], nil
+	}
 	return io.ReadAll(io.LimitReader(resp.Body, n))
 }
 
