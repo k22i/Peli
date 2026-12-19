@@ -28,6 +28,11 @@ export const slowZone = 40;
 export const slowFactor = 0.25;
 // Back within this of where the seek started, a release cancels it.
 export const seekCancel = 10;
+// Top-left corner drag-to-go-back: start within this box (inside safe insets)
+// and drag rightward / down-right past backDistance to leave the player.
+export const backCornerWidth = 96;
+export const backCornerHeight = 96;
+export const backDistance = 72;
 export const fillOver = 1.15;
 export const originalUnder = 0.87;
 
@@ -39,7 +44,15 @@ type Point = { x: number; y: number };
 export type GestureState =
   | { kind: "idle" }
   // One finger down, not yet a pan, a hold or a tap.
-  | { kind: "pending"; id: number; start: Point; t0: number; zone: Zone; moved: number }
+  | {
+      kind: "pending";
+      id: number;
+      start: Point;
+      t0: number;
+      zone: Zone;
+      topLeft: boolean;
+      moved: number;
+    }
   | {
       kind: "level";
       id: number;
@@ -50,6 +63,15 @@ export type GestureState =
       bumped: boolean;
     }
   | { kind: "seek"; id: number; x0: number; from: number; to: number }
+  | {
+      kind: "back";
+      id: number;
+      x0: number;
+      y0: number;
+      progress: number;
+      armed: boolean;
+      bumped: boolean;
+    }
   | { kind: "hold"; id: number }
   | { kind: "pinch"; ids: [number, number]; d0: number; scale: number }
   // The rest of the touch is ignored (a dead-zone pan, a vertical pan in the
@@ -84,9 +106,12 @@ export type GestureOutput =
   // A level pan's value; bump is the first time it reached 0 or 1 this touch.
   | { type: "level"; side: Side; value: number; bump: boolean }
   | { type: "level-end"; side: Side }
-  | { type: "scrub"; from: number; to: number }
+  | { type: "scrub"; from: number; to: number; cancelling: boolean }
   | { type: "seek"; to: number }
   | { type: "seek-cancel"; from: number }
+  | { type: "back-drag"; progress: number; armed: boolean; bump: boolean }
+  | { type: "back" }
+  | { type: "back-cancel" }
   | { type: "hold" }
   | { type: "hold-end" }
   | { type: "pinch"; fill: boolean }
@@ -118,6 +143,10 @@ export function zoneOf(p: Point, ctx: Pick<GestureContext, "width" | "height" | 
   if (x < inner * 0.4) return "brightness";
   if (x > inner * 0.6) return "volume";
   return "centre";
+}
+
+export function isTopLeft(p: Point, ctx: Pick<GestureContext, "insets">): boolean {
+  return p.x <= ctx.insets.left + backCornerWidth && p.y <= ctx.insets.top + backCornerHeight;
 }
 
 // Which way a pan goes once it has travelled far enough: undefined while it
@@ -199,6 +228,7 @@ export function reduce(
       scale: 1,
     };
     if (state.kind === "seek") return step(pinch, { type: "seek-cancel", from: state.from });
+    if (state.kind === "back") return step(pinch, { type: "back-cancel" });
     if (state.kind === "hold") return step(pinch, { type: "hold-end" });
     if (state.kind === "level") return step(pinch, { type: "level-end", side: state.side });
     return step(pinch);
@@ -217,6 +247,7 @@ export function reduce(
         start,
         t0: event.t,
         zone: zoneOf(start, ctx),
+        topLeft: isTopLeft(start, ctx),
         moved: 0,
       });
     }
@@ -236,6 +267,25 @@ export function reduce(
       const dx = event.x - state.start.x;
       const dy = event.y - state.start.y;
       const moved = Math.max(state.moved, Math.hypot(dx, dy));
+      // Top-left corner drag toward the right / bottom-right goes back, even
+      // when starting inside the top or left safe-area dead zone. A straight
+      // downward drag below the dead edge still falls through to brightness.
+      if (state.topLeft && moved >= lockAfter && dx > 0 && dx >= Math.abs(dy) * 0.75) {
+        const progress = clamp(dx / backDistance, 0, 1);
+        const armed = progress >= 1;
+        return step(
+          {
+            kind: "back",
+            id: state.id,
+            x0: state.start.x,
+            y0: state.start.y,
+            progress,
+            armed,
+            bumped: armed,
+          },
+          { type: "back-drag", progress, armed, bump: armed },
+        );
+      }
       const direction = directionOf(dx, dy);
       if (!direction) return step({ ...state, moved });
       if (state.zone === "dead") return step({ kind: "ignored", ids: [state.id] });
@@ -244,7 +294,7 @@ export function reduce(
         const to = clamp(ctx.position + seekBy(dx, ctx.width, ctx.duration), 0, ctx.duration);
         return step(
           { kind: "seek", id: state.id, x0: state.start.x, from: ctx.position, to },
-          { type: "scrub", from: ctx.position, to },
+          { type: "scrub", from: ctx.position, to, cancelling: Math.abs(dx) <= seekCancel },
         );
       }
       if (state.zone === "centre" || !ctx.levels) return step({ kind: "ignored", ids: [state.id] });
@@ -274,12 +324,12 @@ export function reduce(
     }
     case "seek": {
       if (event.type === "move" && event.id === state.id) {
-        const to = clamp(
-          state.from + seekBy(event.x - state.x0, ctx.width, ctx.duration),
-          0,
-          ctx.duration,
+        const dx = event.x - state.x0;
+        const to = clamp(state.from + seekBy(dx, ctx.width, ctx.duration), 0, ctx.duration);
+        return step(
+          { ...state, to },
+          { type: "scrub", from: state.from, to, cancelling: Math.abs(dx) <= seekCancel },
         );
-        return step({ ...state, to }, { type: "scrub", from: state.from, to });
       }
       if (event.type === "cancel" && event.id === state.id) {
         return step(idle, { type: "seek-cancel", from: state.from });
@@ -291,6 +341,25 @@ export function reduce(
           idle,
           near ? { type: "seek-cancel", from: state.from } : { type: "seek", to: state.to },
         );
+      }
+      return step(state);
+    }
+    case "back": {
+      if (event.type === "move" && event.id === state.id) {
+        const dx = Math.max(0, event.x - state.x0);
+        const progress = clamp(dx / backDistance, 0, 1);
+        const armed = progress >= 1;
+        const bump = armed && !state.bumped;
+        return step(
+          { ...state, progress, armed, bumped: state.bumped || armed },
+          { type: "back-drag", progress, armed, bump },
+        );
+      }
+      if (event.type === "cancel" && event.id === state.id) {
+        return step(idle, { type: "back-cancel" });
+      }
+      if (event.type === "up" && event.id === state.id) {
+        return step(idle, state.armed ? { type: "back" } : { type: "back-cancel" });
       }
       return step(state);
     }

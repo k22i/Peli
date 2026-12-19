@@ -54,6 +54,7 @@ import { ShortcutsOverlay } from "@/components/player/shortcuts";
 import { PlayerEndsAt } from "@/components/player/ends-at";
 import { SpeedMenu } from "@/components/player/speed-menu";
 import {
+  BackGestureIndicator,
   EpisodesSheet,
   GlassButton,
   HoldPill,
@@ -564,7 +565,8 @@ function PlayerFile({
   // A scrub in progress: where it started and where it's going. The seek
   // bar's drag drives it, and #131's horizontal swipe will through
   // scrubTo/endScrub; everything but the seek row fades meanwhile.
-  const [scrub, setScrub] = useState<{ from: number; to: number }>();
+  const [scrub, setScrub] = useState<{ from: number; to: number; cancelling?: boolean }>();
+  const [backDrag, setBackDrag] = useState<{ progress: number; armed: boolean }>();
   // The touch player's gestures (#131): how far a double tap and the skip
   // buttons go (Settings › Playback › Gestures), and the Lock, which hides
   // every control and turns the gestures off until its pill is held.
@@ -1338,11 +1340,17 @@ function PlayerFile({
   };
   // A tap on the picture, on touch: the second tap of a pair on the left or
   // right third skips that way (and on the touch chrome, each further tap
-  // within 600 ms adds as much again); a pair in the middle plays or
-  // pauses. A single tap (once no second one came) hides the controls when
-  // they show, and shows them when they don't.
+  // within 600 ms adds as much again). A centre tap toggles the controls at
+  // once (no 280 ms wait, since the 64 pt Play/Pause button sits right there).
   const tapPicture = (x: number, box: DOMRect) => {
     const side = x < box.left + box.width / 3 ? -1 : x > box.right - box.width / 3 ? 1 : 0;
+    if (side === 0) {
+      clearTimeout(lastTap.current?.timer);
+      lastTap.current = undefined;
+      if (shownRef.current) hideControls();
+      else wake();
+      return;
+    }
     const run = skipRun.current;
     if (touchLayout && run && side === run.side && Date.now() - run.at < 600) {
       clearTimeout(lastTap.current?.timer);
@@ -1354,10 +1362,6 @@ function PlayerFile({
     if (last && last.side === side && Date.now() - last.at < 300) {
       clearTimeout(last.timer);
       lastTap.current = undefined;
-      if (side === 0) {
-        togglePause();
-        return;
-      }
       if (touchLayout) {
         addSkip(side);
         return;
@@ -2605,7 +2609,7 @@ function PlayerFile({
         if (hud) showHud(out.side, levels.current[out.side], true);
         return;
       case "scrub":
-        setScrub({ from: out.from, to: out.to });
+        setScrub({ from: out.from, to: out.to, cancelling: out.cancelling });
         seeker({ to: out.to, exact: false });
         return;
       case "seek":
@@ -2616,9 +2620,22 @@ function PlayerFile({
         setScrub(undefined);
         seek(out.from);
         return;
+      case "back-drag":
+        setBackDrag({ progress: out.progress, armed: out.armed });
+        if (out.bump) haptic("light");
+        return;
+      case "back":
+        setBackDrag(undefined);
+        haptic("medium");
+        leave();
+        return;
+      case "back-cancel":
+        setBackDrag(undefined);
+        return;
       case "hold":
         heldSpeed.current = speed;
         setHolding(true);
+        haptic("light");
         Player.SetSpeed(2).catch(() => {});
         return;
       case "hold-end":
@@ -2660,6 +2677,7 @@ function PlayerFile({
       heldSpeed.current = undefined;
       setHolding(false);
     }
+    if (g.state.kind === "back") setBackDrag(undefined);
     g.state = gestureIdle;
     g.points = new Map();
   }, [gesturesOn]);
@@ -2925,7 +2943,14 @@ function PlayerFile({
           </div>
         )}
       </div>
-      {scrub && <ScrubLabel from={scrub.from} to={scrub.to} thumb={previews.near(scrub.to)} />}
+      {scrub && (
+        <ScrubLabel
+          from={scrub.from}
+          to={scrub.to}
+          thumb={previews.near(scrub.to)}
+          cancelling={scrub.cancelling}
+        />
+      )}
     </>
   );
   // "Resumed at 12:34 · Start over" on touch: a small quiet pill in the top
@@ -3418,6 +3443,7 @@ function PlayerFile({
           />
           {ripple && <SkipRipple side={ripple.side} seconds={ripple.total} />}
           {hud && <LevelHud side={hud.side} value={hud.value} shown={hud.shown} />}
+          {backDrag && <BackGestureIndicator progress={backDrag.progress} armed={backDrag.armed} />}
           {holding && <HoldPill />}
           {lockedNow && <LockPill shown={lockPill} onUnlock={() => setLocked(false)} />}
         </>

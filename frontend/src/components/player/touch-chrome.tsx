@@ -595,17 +595,46 @@ export function LockPill({ shown, onUnlock }: { shown: boolean; onUnlock: () => 
   );
 }
 
+// While dragging from the top-left corner to leave the player: a pill that
+// slides in from the left edge and highlights once armed.
+export function BackGestureIndicator({ progress, armed }: { progress: number; armed: boolean }) {
+  return (
+    <div
+      aria-hidden
+      data-testid="back-gesture"
+      style={{
+        transform: `translateX(${Math.round(progress * 16)}px)`,
+        opacity: Math.min(1, 0.35 + progress * 0.65),
+      }}
+      className="pointer-events-none absolute top-[calc(1rem+env(safe-area-inset-top))] start-[calc(0.75rem+env(safe-area-inset-left))] z-30"
+    >
+      <div
+        className={cn(
+          "material-media flex h-10 items-center gap-1.5 rounded-full ps-2.5 pe-3.5 text-[0.8125rem] font-[650] transition-[background-color,color,scale] duration-150",
+          armed ? "scale-105 bg-white text-black" : "text-white",
+        )}
+      >
+        <ChevronLeft aria-hidden className="size-4.5" />
+        <span>Back</span>
+      </div>
+    </div>
+  );
+}
+
 // While scrubbing (a drag on the bar, or #131's swipe): the time it goes to,
 // large at the centre, and how far that is from where it was.
 export function ScrubLabel({
   from,
   to,
   thumb,
+  cancelling = false,
 }: {
   from: number;
   to: number;
   // The nearest seek preview already made (lib/previews), over the big time.
   thumb?: PreviewImage | undefined;
+  // True when a swipe-to-seek has returned inside the cancel zone.
+  cancelling?: boolean | undefined;
 }) {
   const delta = Math.round(to) - Math.round(from);
   return (
@@ -624,8 +653,14 @@ export function ScrubLabel({
         )}
         <p className="text-[2.75rem] leading-none font-[650] text-white tnum">{formatTime(to)}</p>
         <p className="text-[0.9375rem] font-[600] text-white/80 tnum">
-          {delta < 0 ? "−" : "+"}
-          {formatTime(Math.abs(delta))}
+          {cancelling ? (
+            "Release to cancel"
+          ) : (
+            <>
+              {delta < 0 ? "−" : "+"}
+              {formatTime(Math.abs(delta))}
+            </>
+          )}
         </p>
       </div>
     </div>
