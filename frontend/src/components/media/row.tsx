@@ -2,6 +2,7 @@ import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/rea
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
   createContext,
+  memo,
   useCallback,
   useContext,
   useEffect,
@@ -94,10 +95,10 @@ function adjacentRow(rows: Set<RowHandle>, row: RowHandle, step: 1 | -1) {
 }
 
 // A titled, horizontally scrolling shelf of cards (posters, landscape cards).
-// Snaps to cards, shows paging arrows on hover, and is a single Tab stop.
-// Virtualized: only the cards near the viewport are mounted, so a 200-poster
-// row keeps ~15 images decoded, not 200 (WebKit keeps every <img> in the DOM
-// decoded, #41).
+// Scrolls smoothly without forced snap catches, shows paging arrows on hover,
+// and is a single Tab stop. Virtualized: only the cards near the viewport are
+// mounted, so a 200-poster row keeps ~15 images decoded, not 200 (WebKit keeps
+// every <img> in the DOM decoded, #41).
 export function Row<T>({
   title,
   action,
@@ -182,6 +183,9 @@ export function Row<T>({
     overscan: isIOS() ? 2 : 4,
     // Before the first measure: a window's width, not one card.
     initialRect: { width: window.innerWidth, height: 0 },
+    // Don't flushSync synchronously inside the native scroll handler: let
+    // React schedule updates so horizontal momentum scrolling never hitches.
+    useFlushSync: false,
     rangeExtractor: useCallback(
       (range: Range) => withIndex(defaultRangeExtractor(range), active),
       [active],
@@ -202,12 +206,15 @@ export function Row<T>({
     edgeFrame.current = requestAnimationFrame(flushEdges);
   }, [flushEdges]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const element = scroller.current;
+    if (!element) return undefined;
+    element.addEventListener("scroll", updateEdges, { passive: true });
+    return () => {
+      element.removeEventListener("scroll", updateEdges);
       if (edgeFrame.current !== null) cancelAnimationFrame(edgeFrame.current);
-    },
-    [],
-  );
+    };
+  }, [updateEdges]);
 
   useEffect(() => {
     const element = scroller.current;
@@ -277,6 +284,11 @@ export function Row<T>({
     [active, count, focusIndex, group, setActive],
   );
 
+  const renderAt = useCallback(
+    (index: number) => renderItem(items[index]!, index),
+    [items, renderItem],
+  );
+
   const page = (direction: 1 | -1) => {
     const element = scroller.current;
     if (!element) return;
@@ -303,28 +315,17 @@ export function Row<T>({
       <div className="relative">
         <div
           ref={scroller}
-          onScroll={updateEdges}
           data-slot="row-scroller"
-          className="no-scrollbar snap-x snap-mandatory scroll-px-page overflow-x-auto overscroll-x-contain pt-3 pb-4"
+          className="no-scrollbar scroll-px-page overflow-x-auto overscroll-x-contain pt-3 pb-4"
         >
           <RovingContext.Provider value={roving}>
             <EagerArtwork value>
-              {/* Every card in one grid cell, each pushed along by its offset:
-                the row is as tall as its tallest card, and snapping sees each
-                card where it's drawn. */}
+              {/* Every card in one grid cell, positioned with translateX: the
+                row stays as tall as its tallest card without forcing CSS Grid
+                to recompute track widths as virtualized items mount/unmount. */}
               <ul className="grid" style={{ width: totalSize }}>
                 {virtualizer.getVirtualItems().map((item) => (
-                  <li
-                    key={item.key}
-                    data-index={item.index}
-                    data-item={item.index}
-                    className="col-start-1 row-start-1 w-fit snap-start self-start"
-                    style={{ marginInlineStart: item.start }}
-                  >
-                    <RovingIndexContext.Provider value={item.index}>
-                      {renderItem(items[item.index]!, item.index)}
-                    </RovingIndexContext.Provider>
-                  </li>
+                  <RowItem key={item.key} index={item.index} start={item.start} render={renderAt} />
                 ))}
               </ul>
             </EagerArtwork>
@@ -347,6 +348,29 @@ export function Row<T>({
     </section>
   );
 }
+
+// One virtualized card slot: memoized so already-mounted cards skip React
+// re-renders while the row scrolls or updates its paging-edge state.
+const RowItem = memo(function RowItem({
+  index,
+  start,
+  render,
+}: {
+  index: number;
+  start: number;
+  render: (index: number) => ReactNode;
+}) {
+  return (
+    <li
+      data-index={index}
+      data-item={index}
+      className="col-start-1 row-start-1 w-fit self-start hover:z-1 focus-within:z-1"
+      style={{ transform: `translateX(${start}px)` }}
+    >
+      <RovingIndexContext.Provider value={index}>{render(index)}</RovingIndexContext.Provider>
+    </li>
+  );
+});
 
 // A tall edge over the clipped end of the row: the canvas darkens towards
 // it and a chevron shows on hover.

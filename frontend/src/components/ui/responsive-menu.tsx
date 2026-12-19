@@ -197,11 +197,16 @@ export function ResponsiveContextMenu({
 }) {
   const compact = useCompactShell();
   const [open, setOpen] = useState(false);
+  const [sheetMounted, setSheetMounted] = useState(false);
   // A trackpad's secondary click in a narrow iPad window (#138): a popover
   // at the pointer, as at regular width, not the sheet a finger gets.
   const [popover, setPopover] = useState(false);
-  const press = useLongPress(() => {
+  const openSheet = () => {
+    setSheetMounted(true);
     setOpen(true);
+  };
+  const press = useLongPress(() => {
+    openSheet();
     haptic("light");
   });
   if (!compact) {
@@ -237,7 +242,7 @@ export function ResponsiveContextMenu({
             // press: the sheet.
             event.preventDefault();
             event.stopPropagation();
-            setOpen(true);
+            openSheet();
           }}
         >
           {children}
@@ -246,15 +251,17 @@ export function ResponsiveContextMenu({
       <ContextMenuPopup className={popupClassName} finalFocus={finalFocus}>
         <ModeContext value="context">{items}</ModeContext>
       </ContextMenuPopup>
-      <SheetMenu
-        open={open}
-        onOpenChange={setOpen}
-        label={label}
-        header={header}
-        finalFocus={finalFocus}
-      >
-        {items}
-      </SheetMenu>
+      {sheetMounted && (
+        <SheetMenu
+          open={open}
+          onOpenChange={setOpen}
+          label={label}
+          header={header}
+          finalFocus={finalFocus}
+        >
+          {items}
+        </SheetMenu>
+      )}
     </ContextMenu>
   );
 }

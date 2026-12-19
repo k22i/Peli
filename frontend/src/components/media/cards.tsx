@@ -44,7 +44,7 @@ export type CardProps = useRender.ComponentProps<"button"> & {
 // The art grows a little towards you on hover and focus, and its shadow
 // deepens; focus draws the sun ring around the art, not the caption.
 const frame =
-  "relative overflow-hidden rounded-card bg-muted shadow-card transition-[scale,box-shadow,filter] duration-(--duration-base) ease-out-soft after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)] group-hover/card:shadow-float group-focus-visible/card:shadow-float group-focus-visible/card:outline-2 group-focus-visible/card:outline-offset-[3px] group-focus-visible/card:outline-ring motion-safe:group-hover/card:scale-[1.035] motion-safe:group-focus-visible/card:scale-[1.035] motion-safe:group-active/card:scale-[0.985]";
+  "relative overflow-hidden rounded-card bg-muted shadow-card transition-[scale] duration-(--duration-base) ease-out-soft after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)] group-hover/card:shadow-float group-focus-visible/card:shadow-float group-focus-visible/card:outline-2 group-focus-visible/card:outline-offset-[3px] group-focus-visible/card:outline-ring motion-safe:group-hover/card:scale-[1.035] motion-safe:group-focus-visible/card:scale-[1.035] motion-safe:group-active/card:scale-[0.985]";
 
 function Card({
   title,

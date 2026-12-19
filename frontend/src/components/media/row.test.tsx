@@ -1,6 +1,6 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import { PosterCard } from "@/components/media/cards";
 import { Row, RowGroup, cardRem } from "@/components/media/row";
@@ -123,5 +123,37 @@ describe("Row", () => {
     await user.tab();
     await user.keyboard("{ArrowDown}");
     expect(screen.getByRole("button", { name: "First 1" })).toHaveFocus();
+  });
+
+  it("scrolls freely without mandatory snap points or re-rendering mounted cards", () => {
+    const items = titles(50);
+    const renders = vi.fn<(item: string) => void>();
+    render(
+      <Row
+        title="Trending"
+        items={items}
+        getKey={(item) => item}
+        renderItem={(item) => {
+          renders(item);
+          return <PosterCard title={item} />;
+        }}
+      />,
+    );
+
+    const scroller = screen
+      .getByRole("region", { name: "Trending" })
+      .querySelector<HTMLElement>("[data-slot='row-scroller']")!;
+    expect(scroller.className).not.toMatch(/\bsnap-/);
+    expect(scroller.className).toContain("scroll-px-page");
+
+    const beforeScroll = renders.mock.calls.filter(([name]) => name === "Title 4").length;
+    expect(beforeScroll).toBeGreaterThan(0);
+
+    scroller.scrollLeft = 400;
+    fireEvent.scroll(scroller);
+
+    // Cards that stay mounted across the scroll do not re-render.
+    const afterScroll = renders.mock.calls.filter(([name]) => name === "Title 4").length;
+    expect(afterScroll).toBe(beforeScroll);
   });
 });

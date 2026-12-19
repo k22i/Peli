@@ -87,13 +87,19 @@ export function TitleMenu({
 }) {
   const trigger = useRef<HTMLDivElement>(null);
   // What to do once the user agrees to a question the menu asked. The dialog
-  // is here, not in the popup, which unmounts when an item is chosen.
+  // is here, not in the popup, which unmounts when an item is chosen, and only
+  // mounts once a card actually asks so scrolled cards stay light.
   const [asked, setAsked] = useState<{ run: () => void }>();
+  const [dialogMounted, setDialogMounted] = useState(false);
   // The download queue lives on the card, not in the popup (#85): choosing
   // Download closes the menu, and the ranking goes on. The rest of the
   // downloads (the records, the actions) are read by the menu while it's open.
   const profile = useQuery(currentProfileQuery).data;
   const queue = useDownloadQueue(profile?.id);
+  const confirm = (run: () => void) => {
+    setDialogMounted(true);
+    setAsked({ run });
+  };
   return (
     <>
       <ResponsiveContextMenu
@@ -103,20 +109,18 @@ export function TitleMenu({
         popupClassName="material-pop w-60"
         // Not the trigger, which is a layout-less wrapper: the card in it.
         finalFocus={() => focusTarget(trigger.current)}
-        items={
-          items ?? (
-            <TitleMenuItems title={title} queue={queue} confirm={(run) => setAsked({ run })} />
-          )
-        }
+        items={items ?? <TitleMenuItems title={title} queue={queue} confirm={confirm} />}
       >
         {children}
       </ResponsiveContextMenu>
-      <RemoveTrackingDialog
-        open={asked !== undefined}
-        onOpenChange={(open) => !open && setAsked(undefined)}
-        onConfirm={() => asked?.run()}
-        finalFocus={() => focusTarget(trigger.current)}
-      />
+      {dialogMounted && (
+        <RemoveTrackingDialog
+          open={asked !== undefined}
+          onOpenChange={(open) => !open && setAsked(undefined)}
+          onConfirm={() => asked?.run()}
+          finalFocus={() => focusTarget(trigger.current)}
+        />
+      )}
       {queue.runner}
     </>
   );

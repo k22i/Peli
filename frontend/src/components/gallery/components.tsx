@@ -102,7 +102,7 @@ export function Components() {
 
       <GallerySection
         title="Rows"
-        description="Shelves of cards that snap as they scroll. A row is one Tab stop: ←/→, Home and End move between cards, ↑/↓ move to the row above or below, and the paging arrows appear on hover. Only the cards near the viewport are mounted."
+        description="Horizontally scrolling shelves of cards. A row is one Tab stop: ←/→, Home and End move between cards, ↑/↓ move to the row above or below, and the paging arrows appear on hover. Only the cards near the viewport are mounted."
         bleed
       >
         <RowGroup>
