@@ -23,7 +23,16 @@ const (
 	imageTimeout = 15 * time.Second
 )
 
-var imageClient = &http.Client{Timeout: imageTimeout}
+var imageClient = &http.Client{
+	Timeout: imageTimeout,
+	Transport: &http.Transport{
+		MaxIdleConns:        32,
+		MaxIdleConnsPerHost: 12,
+		IdleConnTimeout:     60 * time.Second,
+	},
+}
+
+var imageSem = make(chan struct{}, 16)
 
 // imageProxy answers GET /__image?url=<http url> with that image, and passes
 // everything else on. Only http: URLs, only image/* answers, at most 8 MiB.
@@ -49,6 +58,13 @@ func imageProxy(next http.Handler) http.Handler {
 			http.Error(w, "bad url", http.StatusBadRequest)
 			return
 		}
+		select {
+		case imageSem <- struct{}{}:
+			defer func() { <-imageSem }()
+		case <-r.Context().Done():
+			http.Error(w, "cancelled", http.StatusRequestTimeout)
+			return
+		}
 		req.Header.Set("Accept", "image/*")
 		resp, err := imageClient.Do(req)
 		if err != nil {
@@ -59,6 +75,10 @@ func imageProxy(next http.Handler) http.Handler {
 		kind := resp.Header.Get("Content-Type")
 		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(kind, "image/") {
 			http.Error(w, "not an image", http.StatusBadGateway)
+			return
+		}
+		if resp.ContentLength > imageLimit {
+			http.Error(w, "image too large", http.StatusRequestEntityTooLarge)
 			return
 		}
 		w.Header().Set("Content-Type", kind)

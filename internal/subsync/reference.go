@@ -126,12 +126,15 @@ func (h *httpRanges) Size() int64 {
 // errRange: the server didn't answer a range (most say 206; this one
 // didn't, or said 4xx/5xx). Its errors name no URL: stream links carry
 // debrid keys.
-var errRange = errors.New("subsync: range not served")
+var (
+	errRange        = errors.New("subsync: range not served")
+	errNonRetryable = errors.New("subsync: range unavailable")
+)
 
 func (h *httpRanges) ReadAt(ctx context.Context, off, n int64) ([]byte, error) {
 	data, err := h.read(ctx, off, n)
 	// Debrid CDNs sometimes refuse a fresh link's first request.
-	if errors.Is(err, errRange) && ctx.Err() == nil {
+	if errors.Is(err, errRange) && !errors.Is(err, errNonRetryable) && ctx.Err() == nil {
 		select {
 		case <-time.After(time.Second):
 		case <-ctx.Done():
@@ -169,6 +172,9 @@ func (h *httpRanges) read(ctx context.Context, off, n int64) ([]byte, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusPartialContent {
+		if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusRequestedRangeNotSatisfiable {
+			return nil, fmt.Errorf("%w: %w: status %d", errRange, errNonRetryable, resp.StatusCode)
+		}
 		return nil, fmt.Errorf("%w: status %d", errRange, resp.StatusCode)
 	}
 	if cr := resp.Header.Get("Content-Range"); cr != "" {

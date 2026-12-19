@@ -744,7 +744,11 @@ void peli_brightness_restore(void) {
 @end
 
 static MPVolumeView *g_volumeView;
+static __weak UISlider *g_volumeSlider;
+static _Atomic int g_volumeHasSlider;
 static PeliVolumeObserver *g_volumeObserver;
+
+static UISlider *find_slider(UIView *view);
 
 static void volume_attach(UIView *root) { // main thread
 	if (g_volumeView) return;
@@ -754,6 +758,9 @@ static void volume_attach(UIView *root) { // main thread
 	g_volumeView.isAccessibilityElement = NO;
 	g_volumeView.accessibilityElementsHidden = YES;
 	[root addSubview:g_volumeView];
+	[g_volumeView layoutIfNeeded];
+	g_volumeSlider = find_slider(g_volumeView);
+	atomic_store(&g_volumeHasSlider, g_volumeSlider != nil ? 1 : 0);
 	g_volumeObserver = [PeliVolumeObserver new];
 	[AVAudioSession.sharedInstance addObserver:g_volumeObserver forKeyPath:@"outputVolume"
 	                                  options:NSKeyValueObservingOptionNew context:NULL];
@@ -764,6 +771,8 @@ static void volume_detach(void) { // main thread
 		[AVAudioSession.sharedInstance removeObserver:g_volumeObserver forKeyPath:@"outputVolume"];
 		g_volumeObserver = nil;
 	}
+	atomic_store(&g_volumeHasSlider, 0);
+	g_volumeSlider = nil;
 	[g_volumeView removeFromSuperview];
 	g_volumeView = nil;
 }
@@ -780,17 +789,14 @@ static UISlider *find_slider(UIView *view) {
 int peli_volume_set(double v) {
 	if (v < 0) v = 0;
 	if (v > 1) v = 1;
-	__block int rc = -1;
-	on_main(^{
-		if (!g_volumeView) return;
-		[g_volumeView layoutIfNeeded];
-		UISlider *slider = find_slider(g_volumeView);
+	if (!atomic_load(&g_volumeHasSlider)) return -1;
+	dispatch_async(dispatch_get_main_queue(), ^{
+		UISlider *slider = g_volumeSlider;
 		if (!slider) return;
 		[slider setValue:(float)v animated:NO];
 		[slider sendActionsForControlEvents:UIControlEventValueChanged];
-		rc = 0;
 	});
-	return rc;
+	return 0;
 }
 
 double peli_volume_get(void) { return AVAudioSession.sharedInstance.outputVolume; }
@@ -957,6 +963,10 @@ void peli_media_clear(void) {
 
 @implementation PeliPiPController {
 	_Atomic int _active;
+	CVPixelBufferPoolRef _pixelPool;
+	CMVideoFormatDescriptionRef _formatDesc;
+	int _poolW;
+	int _poolH;
 }
 
 - (instancetype)initWithHostView:(UIView *)host {
@@ -978,6 +988,26 @@ void peli_media_clear(void) {
 
 - (BOOL)isActive { return atomic_load(&_active) != 0; }
 
+- (void)releasePixelPool {
+	@synchronized(self) {
+		if (_formatDesc) {
+			CFRelease(_formatDesc);
+			_formatDesc = NULL;
+		}
+		if (_pixelPool) {
+			CVPixelBufferPoolFlush(_pixelPool, kCVPixelBufferPoolFlushExcessBuffers);
+			CFRelease(_pixelPool);
+			_pixelPool = NULL;
+		}
+		_poolW = 0;
+		_poolH = 0;
+	}
+}
+
+- (void)dealloc {
+	[self releasePixelPool];
+}
+
 - (void)teardown {
 	if (_pip.isPictureInPictureActive) [_pip stopPictureInPicture];
 	_pip.delegate = nil;
@@ -986,6 +1016,87 @@ void peli_media_clear(void) {
 	[_displayLayer removeFromSuperlayer];
 	_displayLayer = nil;
 	atomic_store(&_active, 0);
+	[self releasePixelPool];
+}
+
+- (void)enqueueBGRA:(const void *)data width:(int)w height:(int)h stride:(int)stride {
+	if (!data || w <= 0 || h <= 0 || stride < w * 4 || !_displayLayer) return;
+	CVPixelBufferRef pb = NULL;
+	CMVideoFormatDescriptionRef fmt = NULL;
+	@synchronized(self) {
+		if (!_displayLayer) return;
+		if (!_pixelPool || _poolW != w || _poolH != h) {
+			if (_formatDesc) {
+				CFRelease(_formatDesc);
+				_formatDesc = NULL;
+			}
+			if (_pixelPool) {
+				CVPixelBufferPoolFlush(_pixelPool, kCVPixelBufferPoolFlushExcessBuffers);
+				CFRelease(_pixelPool);
+				_pixelPool = NULL;
+			}
+			_poolW = 0;
+			_poolH = 0;
+			NSDictionary *attrs = @{
+				(id)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32BGRA),
+				(id)kCVPixelBufferWidthKey: @(w),
+				(id)kCVPixelBufferHeightKey: @(h),
+				(id)kCVPixelBufferIOSurfacePropertiesKey: @{},
+				(id)kCVPixelBufferCGImageCompatibilityKey: @YES,
+				(id)kCVPixelBufferCGBitmapContextCompatibilityKey: @YES,
+			};
+			if (CVPixelBufferPoolCreate(kCFAllocatorDefault, NULL, (__bridge CFDictionaryRef)attrs, &_pixelPool) != kCVReturnSuccess || !_pixelPool) {
+				return;
+			}
+			_poolW = w;
+			_poolH = h;
+		}
+		if (CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, _pixelPool, &pb) != kCVReturnSuccess || !pb) {
+			return;
+		}
+		if (!_formatDesc) {
+			if (CMVideoFormatDescriptionCreateForImageBuffer(kCFAllocatorDefault, pb, &_formatDesc) != noErr || !_formatDesc) {
+				CVPixelBufferRelease(pb);
+				return;
+			}
+		}
+		fmt = (CMVideoFormatDescriptionRef)CFRetain(_formatDesc);
+	}
+	CVPixelBufferLockBaseAddress(pb, 0);
+	uint8_t *dst = (uint8_t *)CVPixelBufferGetBaseAddress(pb);
+	size_t dstStride = CVPixelBufferGetBytesPerRow(pb);
+	const uint8_t *src = (const uint8_t *)data;
+	size_t copyBytes = (size_t)w * 4;
+	for (int y = 0; y < h; y++) {
+		memcpy(dst + (size_t)y * dstStride, src + (size_t)y * (size_t)stride, copyBytes);
+	}
+	CVPixelBufferUnlockBaseAddress(pb, 0);
+
+	CMSampleTimingInfo timing = {
+		.duration = CMTimeMake(1, 30),
+		.presentationTimeStamp = CMClockGetTime(CMClockGetHostTimeClock()),
+		.decodeTimeStamp = kCMTimeInvalid,
+	};
+	CMSampleBufferRef sb = NULL;
+	if (CMSampleBufferCreateForImageBuffer(kCFAllocatorDefault, pb, true, NULL, NULL, fmt, &timing, &sb) == noErr && sb) {
+		CFArrayRef attachments = CMSampleBufferGetSampleAttachmentsArray(sb, true);
+		if (attachments && CFArrayGetCount(attachments) > 0) {
+			CFMutableDictionaryRef dict = (CFMutableDictionaryRef)CFArrayGetValueAtIndex(attachments, 0);
+			CFDictionarySetValue(dict, kCMSampleAttachmentKey_DisplayImmediately, kCFBooleanTrue);
+		}
+		AVSampleBufferDisplayLayer *layer = _displayLayer;
+		if (layer) {
+			dispatch_async(dispatch_get_main_queue(), ^{
+				if (layer.status == AVQueuedSampleBufferRenderingStatusFailed) [layer flush];
+				[layer enqueueSampleBuffer:sb];
+				CFRelease(sb);
+			});
+		} else {
+			CFRelease(sb);
+		}
+	}
+	CFRelease(fmt);
+	CVPixelBufferRelease(pb);
 }
 
 - (void)pictureInPictureControllerWillStartPictureInPicture:(AVPictureInPictureController *)controller {
@@ -1077,54 +1188,7 @@ void peli_pip_update(int paused, double position, double duration) {
 }
 
 void peli_pip_enqueue_bgra(const void *data, int w, int h, int stride) {
-	if (!data || w <= 0 || h <= 0 || stride < w * 4) return;
 	PeliPiPController *pip = g_pip;
-	if (!pip || !pip.displayLayer) return;
-
-	CVPixelBufferRef pb = NULL;
-	NSDictionary *attrs = @{
-		(id)kCVPixelBufferIOSurfacePropertiesKey: @{},
-		(id)kCVPixelBufferCGImageCompatibilityKey: @YES,
-		(id)kCVPixelBufferCGBitmapContextCompatibilityKey: @YES,
-	};
-	if (CVPixelBufferCreate(kCFAllocatorDefault, (size_t)w, (size_t)h,
-	                        kCVPixelFormatType_32BGRA, (__bridge CFDictionaryRef)attrs, &pb) != kCVReturnSuccess || !pb) {
-		return;
-	}
-	CVPixelBufferLockBaseAddress(pb, 0);
-	uint8_t *dst = (uint8_t *)CVPixelBufferGetBaseAddress(pb);
-	size_t dstStride = CVPixelBufferGetBytesPerRow(pb);
-	const uint8_t *src = (const uint8_t *)data;
-	size_t copyBytes = (size_t)w * 4;
-	for (int y = 0; y < h; y++) {
-		memcpy(dst + (size_t)y * dstStride, src + (size_t)y * (size_t)stride, copyBytes);
-	}
-	CVPixelBufferUnlockBaseAddress(pb, 0);
-
-	CMVideoFormatDescriptionRef fmt = NULL;
-	if (CMVideoFormatDescriptionCreateForImageBuffer(kCFAllocatorDefault, pb, &fmt) != noErr || !fmt) {
-		CVPixelBufferRelease(pb);
-		return;
-	}
-	CMSampleTimingInfo timing = {
-		.duration = CMTimeMake(1, 30),
-		.presentationTimeStamp = CMClockGetTime(CMClockGetHostTimeClock()),
-		.decodeTimeStamp = kCMTimeInvalid,
-	};
-	CMSampleBufferRef sb = NULL;
-	if (CMSampleBufferCreateForImageBuffer(kCFAllocatorDefault, pb, true, NULL, NULL, fmt, &timing, &sb) == noErr && sb) {
-		CFArrayRef attachments = CMSampleBufferGetSampleAttachmentsArray(sb, true);
-		if (attachments && CFArrayGetCount(attachments) > 0) {
-			CFMutableDictionaryRef dict = (CFMutableDictionaryRef)CFArrayGetValueAtIndex(attachments, 0);
-			CFDictionarySetValue(dict, kCMSampleAttachmentKey_DisplayImmediately, kCFBooleanTrue);
-		}
-		AVSampleBufferDisplayLayer *layer = pip.displayLayer;
-		dispatch_async(dispatch_get_main_queue(), ^{
-			if (layer.status == AVQueuedSampleBufferRenderingStatusFailed) [layer flush];
-			[layer enqueueSampleBuffer:sb];
-			CFRelease(sb);
-		});
-	}
-	CFRelease(fmt);
-	CVPixelBufferRelease(pb);
+	if (!pip) return;
+	[pip enqueueBGRA:data width:w height:h stride:stride];
 }

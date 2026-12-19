@@ -154,7 +154,8 @@ func stringOf(b []byte) string { return strings.TrimRight(string(b), "\x00") }
 // loadMatroska reads the subtitle tracks of the Matroska file r and the
 // times of their indexed packets.
 func loadMatroska(ctx context.Context, r ranges) (*Reference, error) {
-	head, err := r.ReadAt(ctx, 0, headRead)
+	rc := &rangeCache{r: r}
+	head, err := rc.ReadAt(ctx, 0, headRead)
 	if err != nil {
 		return nil, err
 	}
@@ -196,14 +197,14 @@ func loadMatroska(ctx context.Context, r ranges) (*Reference, error) {
 	for hop := 0; hop < maxSeekHops && len(more) > 0; hop++ {
 		at := more[0]
 		more = more[1:]
-		if body, err := fetchElement(ctx, r, at); err == nil {
+		if body, err := fetchElement(ctx, rc, at); err == nil {
 			seekHead(body, segData, pos, &more)
 		}
 	}
 
 	if infoBody == nil {
 		if at, ok := pos[idInfo]; ok {
-			infoBody, _ = fetchElement(ctx, r, at)
+			infoBody, _ = fetchElement(ctx, rc, at)
 		}
 	}
 	scale := uint64(defaultScale)
@@ -220,7 +221,7 @@ func loadMatroska(ctx context.Context, r ranges) (*Reference, error) {
 		if !ok {
 			return nil, fmt.Errorf("%w: no track list", ErrNoReference)
 		}
-		if tracksBody, err = fetchElement(ctx, r, at); err != nil {
+		if tracksBody, err = fetchElement(ctx, rc, at); err != nil {
 			return nil, err
 		}
 	}
@@ -230,10 +231,10 @@ func loadMatroska(ctx context.Context, r ranges) (*Reference, error) {
 	}
 	if cuesBody == nil {
 		if at, ok := pos[idCues]; ok {
-			if cuesBody, err = fetchElement(ctx, r, at); err != nil {
+			if cuesBody, err = fetchElement(ctx, rc, at); err != nil {
 				return nil, err
 			}
-		} else if cuesBody, err = tailCues(ctx, r); err != nil {
+		} else if cuesBody, err = tailCues(ctx, rc); err != nil {
 			return nil, err
 		}
 	}
@@ -259,9 +260,66 @@ func loadMatroska(ctx context.Context, r ranges) (*Reference, error) {
 	return ref, nil
 }
 
+type cachedBlock struct {
+	off  int64
+	data []byte
+}
+
+// rangeCache keeps a small set of fetched byte ranges (head, tail, etc.) so
+// fetchElement can serve elements contained inside them without extra HTTP
+// Range requests.
+type rangeCache struct {
+	r      ranges
+	blocks []cachedBlock
+}
+
+func (c *rangeCache) Size() int64 { return c.r.Size() }
+
+func (c *rangeCache) ReadAt(ctx context.Context, off, n int64) ([]byte, error) {
+	for _, b := range c.blocks {
+		end := b.off + int64(len(b.data))
+		if off >= b.off && off < end {
+			start := off - b.off
+			avail := int64(len(b.data)) - start
+			if avail >= n || (c.r.Size() > 0 && end >= c.r.Size()) {
+				return b.data[start : start+min(n, avail)], nil
+			}
+		}
+	}
+	data, err := c.r.ReadAt(ctx, off, n)
+	if err == nil && len(data) > 0 && len(c.blocks) < 8 {
+		c.blocks = append(c.blocks, cachedBlock{off: off, data: data})
+	}
+	return data, err
+}
+
+func (c *rangeCache) elementAt(abs int64) ([]byte, bool) {
+	for _, b := range c.blocks {
+		end := b.off + int64(len(b.data))
+		if abs < b.off || abs >= end {
+			continue
+		}
+		rel := b.data[abs-b.off:]
+		e, err := readElement(rel, abs)
+		if err != nil || e.size == unknownSize || e.size > maxElement {
+			continue
+		}
+		total := int64(e.hdrLen) + e.size
+		if total <= int64(len(rel)) {
+			return rel[e.hdrLen:total], true
+		}
+	}
+	return nil, false
+}
+
 // fetchElement reads the element whose header is at abs: its header and
 // what follows, then the rest of its body if it's longer.
 func fetchElement(ctx context.Context, r ranges, abs int64) ([]byte, error) {
+	if rc, ok := r.(*rangeCache); ok {
+		if body, hit := rc.elementAt(abs); hit {
+			return body, nil
+		}
+	}
 	hdr, err := r.ReadAt(ctx, abs, headerRead)
 	if err != nil {
 		return nil, err

@@ -864,11 +864,26 @@ func (e *Engine) stopPiPFeed() {
 	e.mu.Unlock()
 }
 
+func (e *Engine) isPaused() bool {
+	e.mu.Lock()
+	paused := e.state.Paused
+	e.mu.Unlock()
+	return paused
+}
+
+func (e *Engine) isPausedAndPos() (bool, float64) {
+	e.mu.Lock()
+	paused, pos := e.state.Paused, e.state.Position
+	e.mu.Unlock()
+	return paused, pos
+}
+
 // feedPiP pushes frames into AVSampleBufferDisplayLayer using mpv's
 // screenshot-raw (no OpenGL ES commands) so PiP renders safely in background.
 func (e *Engine) feedPiP(ctx context.Context, ses *session) {
 	ticker := time.NewTicker(time.Second / 24)
 	defer ticker.Stop()
+	lastPos := -1.0
 	for {
 		select {
 		case <-ctx.Done():
@@ -877,7 +892,11 @@ func (e *Engine) feedPiP(ctx context.Context, ses *session) {
 			return
 		case <-ticker.C:
 		}
-		if e.Snapshot().Paused {
+		paused, pos := e.isPausedAndPos()
+		if paused {
+			continue
+		}
+		if pos == lastPos && lastPos >= 0 {
 			continue
 		}
 		v, err := ses.m.commandResult("screenshot-raw", "subtitles", "bgr0")
@@ -892,6 +911,7 @@ func (e *Engine) feedPiP(ctx context.Context, ses *session) {
 		if len(data) == 0 || w <= 0 || h <= 0 || stride < w*4 {
 			continue
 		}
+		lastPos = pos
 		C.peli_pip_enqueue_bgra(unsafe.Pointer(&data[0]), C.int(w), C.int(h), C.int(stride))
 	}
 }
@@ -1340,6 +1360,30 @@ func (e *Engine) handle(ses *session, ev mpvEvent) {
 		e.due(playback.ReportEnded)
 		e.mu.Unlock()
 	case eventLogMessage:
+		if ev.Level == "v" || ev.Level == "debug" {
+			raw := strings.TrimSpace(ev.Text)
+			expired := strings.Contains(raw, "HTTP error ") && playback.ExpiredLog(raw)
+			if expired {
+				ses.httpErr = playback.RedactURLs(raw)
+			}
+			// A zero-copy frame that won't map: copy frames back instead.
+			if ses.hw == hwVideoToolbox && !ses.hwSwitched {
+				for _, f := range mapFailed {
+					if strings.Contains(raw, f) {
+						e.switchHW(ses, hwVideoToolboxCopy, f)
+						break
+					}
+				}
+			}
+			if slog.Default().Enabled(context.Background(), slog.LevelDebug) {
+				text := ses.httpErr
+				if !expired {
+					text = playback.RedactURLs(raw)
+				}
+				slog.Debug("mpv: "+text, "module", ev.Prefix, "level", ev.Level)
+			}
+			return
+		}
 		text := playback.RedactURLs(strings.TrimSpace(ev.Text))
 		if playback.ExpiredLog(text) {
 			ses.httpErr = text

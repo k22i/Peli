@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 
 	g "github.com/anacrolix/generics"
@@ -47,6 +48,22 @@ type cache struct {
 	// has is otherwise stale until a read fails, and a peer that thinks
 	// we have the whole torrent drops us.
 	evicted func(pieceKey)
+
+	// Bounded LRU cache of open piece file handles so ReadAt/WriteAt avoid
+	// os.Open/Close on every 16 KiB chunk.
+	fileMu  sync.Mutex
+	fileLRU *list.List // of *fileHandle, most recently used at the front
+	fileMap map[string]*list.Element
+}
+
+const maxOpenFiles = 24
+
+type fileHandle struct {
+	path  string
+	f     *os.File
+	write bool
+	refs  int
+	stale bool
 }
 
 type pieceKey struct {
@@ -77,6 +94,8 @@ func openCache(dir string, max int64) (*cache, error) {
 		index:   map[pieceKey]*list.Element{},
 		open:    map[metainfo.Hash]int{},
 		evicted: func(pieceKey) {},
+		fileLRU: list.New(),
+		fileMap: map[string]*list.Element{},
 	}
 	type found struct {
 		entry
@@ -128,7 +147,10 @@ func (c *cache) OpenTorrent(_ context.Context, info *metainfo.Info, hash metainf
 		PieceWithHash: func(p metainfo.Piece, _ g.Option[[]byte]) storage.PieceImpl {
 			return piece{c, pieceKey{hash, p.Index()}, p.Length()}
 		},
-		Close: func() error { return nil },
+		Close: func() error {
+			c.evictPrefix(c.torrentDir(hash) + string(filepath.Separator))
+			return nil
+		},
 	}, nil
 }
 
@@ -195,10 +217,166 @@ func (c *cache) evict(keep pieceKey) {
 	}
 }
 
+// Close releases all cached open file handles.
+func (c *cache) Close() error {
+	c.closeAllFiles()
+	return nil
+}
+
+func (c *cache) acquireFile(path string, write bool) (*fileHandle, error) {
+	c.fileMu.Lock()
+	if elem, ok := c.fileMap[path]; ok {
+		h := elem.Value.(*fileHandle)
+		if h.write || !write {
+			c.fileLRU.MoveToFront(elem)
+			h.refs++
+			c.fileMu.Unlock()
+			return h, nil
+		}
+		c.fileLRU.Remove(elem)
+		delete(c.fileMap, path)
+		h.stale = true
+		var toClose *os.File
+		if h.refs == 0 {
+			toClose = h.f
+		}
+		c.fileMu.Unlock()
+		if toClose != nil {
+			_ = toClose.Close()
+		}
+	} else {
+		c.fileMu.Unlock()
+	}
+
+	var (
+		f   *os.File
+		err error
+	)
+	if write {
+		f, err = os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+	} else {
+		f, err = os.Open(path)
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	h := &fileHandle{path: path, f: f, write: write, refs: 1}
+	var toClose []*os.File
+	c.fileMu.Lock()
+	if elem, ok := c.fileMap[path]; ok {
+		existing := elem.Value.(*fileHandle)
+		if existing.write || !write {
+			c.fileLRU.MoveToFront(elem)
+			existing.refs++
+			c.fileMu.Unlock()
+			_ = f.Close()
+			return existing, nil
+		}
+		c.fileLRU.Remove(elem)
+		delete(c.fileMap, path)
+		existing.stale = true
+		if existing.refs == 0 {
+			toClose = append(toClose, existing.f)
+		}
+	}
+	c.fileMap[path] = c.fileLRU.PushFront(h)
+	for c.fileLRU.Len() > maxOpenFiles {
+		back := c.fileLRU.Back()
+		ev := back.Value.(*fileHandle)
+		c.fileLRU.Remove(back)
+		delete(c.fileMap, ev.path)
+		ev.stale = true
+		if ev.refs == 0 {
+			toClose = append(toClose, ev.f)
+		}
+	}
+	c.fileMu.Unlock()
+	for _, old := range toClose {
+		_ = old.Close()
+	}
+	return h, nil
+}
+
+func (c *cache) releaseFile(h *fileHandle) {
+	c.fileMu.Lock()
+	h.refs--
+	var toClose *os.File
+	if h.stale && h.refs == 0 {
+		toClose = h.f
+	}
+	c.fileMu.Unlock()
+	if toClose != nil {
+		_ = toClose.Close()
+	}
+}
+
+func (c *cache) evictFile(path string) {
+	c.fileMu.Lock()
+	var toClose *os.File
+	if elem, ok := c.fileMap[path]; ok {
+		h := elem.Value.(*fileHandle)
+		c.fileLRU.Remove(elem)
+		delete(c.fileMap, path)
+		h.stale = true
+		if h.refs == 0 {
+			toClose = h.f
+		}
+	}
+	c.fileMu.Unlock()
+	if toClose != nil {
+		_ = toClose.Close()
+	}
+}
+
+func (c *cache) evictPrefix(prefix string) {
+	var toClose []*os.File
+	c.fileMu.Lock()
+	for e := c.fileLRU.Front(); e != nil; {
+		next := e.Next()
+		h := e.Value.(*fileHandle)
+		if strings.HasPrefix(h.path, prefix) {
+			c.fileLRU.Remove(e)
+			delete(c.fileMap, h.path)
+			h.stale = true
+			if h.refs == 0 {
+				toClose = append(toClose, h.f)
+			}
+		}
+		e = next
+	}
+	c.fileMu.Unlock()
+	for _, f := range toClose {
+		_ = f.Close()
+	}
+}
+
+func (c *cache) closeAllFiles() {
+	var toClose []*os.File
+	c.fileMu.Lock()
+	for e := c.fileLRU.Front(); e != nil; {
+		next := e.Next()
+		h := e.Value.(*fileHandle)
+		c.fileLRU.Remove(e)
+		delete(c.fileMap, h.path)
+		h.stale = true
+		if h.refs == 0 {
+			toClose = append(toClose, h.f)
+		}
+		e = next
+	}
+	c.fileMu.Unlock()
+	for _, f := range toClose {
+		_ = f.Close()
+	}
+}
+
 // drop deletes a piece. Called with mu held.
 func (c *cache) drop(e *list.Element) {
 	en := e.Value.(*entry)
-	_ = os.Remove(c.path(en.key))
+	path := c.path(en.key)
+	c.evictFile(path)
+	_ = os.Remove(path)
 	c.lru.Remove(e)
 	delete(c.index, en.key)
 	c.size -= en.size
@@ -245,15 +423,15 @@ func (p piece) ReadAt(b []byte, off int64) (int, error) {
 	if p.complete() {
 		name = p.final()
 	}
-	f, err := os.Open(name)
+	h, err := p.c.acquireFile(name, false)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, errEvicted
 	}
 	if err != nil {
 		return 0, err
 	}
-	defer f.Close()
-	n, err := f.ReadAt(b, off)
+	defer p.c.releaseFile(h)
+	n, err := h.f.ReadAt(b, off)
 	// A piece read up to its end is all there.
 	if err == io.EOF && off+int64(n) == p.length {
 		err = nil
@@ -262,18 +440,17 @@ func (p piece) ReadAt(b []byte, off int64) (int, error) {
 }
 
 func (p piece) WriteAt(b []byte, off int64) (int, error) {
-	f, err := os.OpenFile(p.part(), os.O_WRONLY|os.O_CREATE, 0o600)
+	h, err := p.c.acquireFile(p.part(), true)
 	if err != nil {
 		return 0, err
 	}
-	n, err := f.WriteAt(b, off)
-	if closeErr := f.Close(); err == nil {
-		err = closeErr
-	}
-	return n, err
+	defer p.c.releaseFile(h)
+	return h.f.WriteAt(b, off)
 }
 
 func (p piece) MarkComplete() error {
+	p.c.evictFile(p.part())
+	p.c.evictFile(p.final())
 	if err := os.Rename(p.part(), p.final()); err != nil {
 		// Already complete: the client marks a piece again after checking it.
 		if p.complete() {
@@ -294,6 +471,7 @@ func (p piece) MarkComplete() error {
 }
 
 func (p piece) MarkNotComplete() error {
+	p.c.evictFile(p.part())
 	c := p.c
 	c.mu.Lock()
 	if e, ok := c.index[p.key]; ok {

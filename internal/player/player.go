@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1103,9 +1104,17 @@ func (s *Service) handle(ses *session, ev mpvEvent) {
 		s.due(ReportEnded)
 		s.mu.Unlock()
 	case eventLogMessage:
+		if ev.Level == "v" || ev.Level == "debug" {
+			if !slog.Default().Enabled(context.Background(), slog.LevelDebug) {
+				return
+			}
+			text := redact(strings.TrimSpace(ev.Text))
+			slog.Debug("mpv: "+text, "module", ev.Prefix, "level", ev.Level)
+			return
+		}
 		text := redact(strings.TrimSpace(ev.Text))
 		// FFmpeg says "HTTP error 403" at warn, before mpv's error.
-		if expired.MatchString(text) {
+		if (ev.Level == "warn" || ev.Level == "error" || ev.Level == "fatal") && expired.MatchString(text) {
 			ses.httpErr = text
 		}
 		if ev.Level == "error" || ev.Level == "fatal" {
@@ -1156,18 +1165,25 @@ func (s *Service) property(ses *session, name string, v any) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st := &s.state
+	changed := false
 	switch name {
 	case "time-pos":
-		st.Position = number(v)
-		s.timeDirty = true
+		if pos := number(v); pos != st.Position {
+			st.Position = pos
+			s.timeDirty = true
+		}
 		return
 	case "duration":
-		st.Duration = number(v)
-		s.timeDirty = true
+		if dur := number(v); dur != st.Duration {
+			st.Duration = dur
+			s.timeDirty = true
+		}
 		return
 	case "demuxer-cache-duration":
-		st.Buffered = number(v)
-		s.timeDirty = true
+		if buf := number(v); math.Abs(buf-st.Buffered) >= 0.01 {
+			st.Buffered = buf
+			s.timeDirty = true
+		}
 		return
 	case "pause":
 		paused, _ := v.(bool)
@@ -1177,58 +1193,119 @@ func (s *Service) property(ses *session, name string, v any) {
 		if !paused && st.Paused && ses.loaded && ses.started {
 			s.due(ReportResumed)
 		}
-		st.Paused = paused
+		if paused != st.Paused {
+			st.Paused = paused
+			changed = true
+		}
 	case "paused-for-cache":
-		st.Buffering, _ = v.(bool)
+		if buf, _ := v.(bool); buf != st.Buffering {
+			st.Buffering = buf
+			changed = true
+		}
 	case "cache-buffering-state":
-		st.BufferPercent = int(number(v))
+		if pct := int(number(v)); pct != st.BufferPercent {
+			st.BufferPercent = pct
+			changed = true
+		}
 	case "seeking":
-		st.Seeking, _ = v.(bool)
+		if seeking, _ := v.(bool); seeking != st.Seeking {
+			st.Seeking = seeking
+			changed = true
+		}
 	case "seekable":
-		st.Seekable, _ = v.(bool)
+		if seekable, _ := v.(bool); seekable != st.Seekable {
+			st.Seekable = seekable
+			changed = true
+		}
 	case "volume":
-		st.Volume = number(v)
+		if vol := number(v); vol != st.Volume {
+			st.Volume = vol
+			changed = true
+		}
 	case "mute":
-		st.Muted, _ = v.(bool)
+		if muted, _ := v.(bool); muted != st.Muted {
+			st.Muted = muted
+			changed = true
+		}
 	case "speed":
-		st.Speed = number(v)
+		if speed := number(v); speed != st.Speed {
+			st.Speed = speed
+			changed = true
+		}
 	case "sub-visibility":
 		// mpv's property is true when the subtitles show: the field is
 		// the other way round.
 		visible, _ := v.(bool)
-		s.subHidden = !visible
-		if s.trackList != nil {
-			s.showTracks(st)
+		hidden := !visible
+		if hidden != s.subHidden {
+			s.subHidden = hidden
+			if s.trackList != nil {
+				s.showTracks(st)
+			}
+			changed = true
 		}
 	case "chapter-list":
-		st.Chapters = chapters(v)
+		if ch := chapters(v); !slices.Equal(ch, st.Chapters) {
+			st.Chapters = ch
+			changed = true
+		}
 	case "hwdec-current":
-		st.HWDec, _ = v.(string)
-		if st.HWDec == "no" {
-			st.HWDec = ""
+		hw, _ := v.(string)
+		if hw == "no" {
+			hw = ""
+		}
+		if hw != st.HWDec {
+			st.HWDec = hw
+			changed = true
 		}
 	case "sub-delay":
 		// mpv keeps it as a float32: -0.3 comes back as -0.30000001.
-		st.SubtitleDelay = math.Round(number(v)*1000) / 1000
+		if d := math.Round(number(v)*1000) / 1000; d != st.SubtitleDelay {
+			st.SubtitleDelay = d
+			changed = true
+		}
 	case "audio-delay":
-		st.AudioDelay = math.Round(number(v)*1000) / 1000
+		if d := math.Round(number(v)*1000) / 1000; d != st.AudioDelay {
+			st.AudioDelay = d
+			changed = true
+		}
 	case "volume-max":
-		st.VolumeMax = number(v)
+		if vm := number(v); vm != st.VolumeMax {
+			st.VolumeMax = vm
+			changed = true
+		}
 	case "sub-scale":
 		// Held at 1 for picture subtitles, it isn't the size asked for.
 		if !s.subScale.Image() {
-			st.SubtitleSize = subtitleSize(number(v))
+			if sz := subtitleSize(number(v)); sz != st.SubtitleSize {
+				st.SubtitleSize = sz
+				changed = true
+			}
 		}
 	case "sub-text":
-		st.SubtitleText, _ = v.(string)
+		if txt, _ := v.(string); txt != st.SubtitleText {
+			st.SubtitleText = txt
+			changed = true
+		}
 	case "secondary-sub-text":
-		st.SecondarySubtitleText, _ = v.(string)
+		if txt, _ := v.(string); txt != st.SecondarySubtitleText {
+			st.SecondarySubtitleText = txt
+			changed = true
+		}
 	case "ab-loop-a":
-		st.LoopA = loopEnd(v)
+		if a := loopEnd(v); !sameLoopEnd(a, st.LoopA) {
+			st.LoopA = a
+			changed = true
+		}
 	case "ab-loop-b":
-		st.LoopB = loopEnd(v)
+		if b := loopEnd(v); !sameLoopEnd(b, st.LoopB) {
+			st.LoopB = b
+			changed = true
+		}
 	}
-	s.stateDirty = true
+	if changed {
+		s.stateDirty = true
+	}
 }
 
 // showTracks rebuilds State.Tracks from mpv's last track-list, with the main
@@ -1435,6 +1512,13 @@ func loopEnd(v any) *float64 {
 		return nil
 	}
 	return &t
+}
+
+func sameLoopEnd(a, b *float64) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 func chapters(v any) []Chapter {

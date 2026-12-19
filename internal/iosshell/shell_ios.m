@@ -156,6 +156,13 @@ int peli_shell_webview_probe(uint8_t *mean) {
         WKWebView *web = peliWebview();
         if (!web || !web.window || web.bounds.size.width < 1 || web.bounds.size.height < 1) return;
         const NSInteger w = 64, h = 48;
+        static uint8_t px[64 * 48 * 4];
+        static CGColorSpaceRef cs = NULL;
+        static dispatch_once_t once;
+        dispatch_once(&once, ^{
+            cs = CGColorSpaceCreateDeviceRGB();
+        });
+        if (!cs) return;
         UIGraphicsImageRendererFormat *f = [[UIGraphicsImageRendererFormat alloc] init];
         f.opaque = YES;
         f.scale = 1;
@@ -166,12 +173,8 @@ int peli_shell_webview_probe(uint8_t *mean) {
             [web drawViewHierarchyInRect:web.bounds afterScreenUpdates:NO];
         }];
         if (!img) return;
-        uint8_t *px = (uint8_t *)malloc((size_t)(w * h * 4));
-        if (!px) return;
-        CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
         CGContextRef bm = CGBitmapContextCreate(px, w, h, 8, w * 4, cs, kCGBitmapByteOrder32Little | kCGImageAlphaNoneSkipFirst);
-        CGColorSpaceRelease(cs);
-        if (!bm) { free(px); return; }
+        if (!bm) return;
         CGContextDrawImage(bm, CGRectMake(0, 0, w, h), img.CGImage);
         uint64_t sum = 0;
         for (NSInteger i = 0; i < w * h; i++) {
@@ -180,7 +183,6 @@ int peli_shell_webview_probe(uint8_t *mean) {
         }
         m = (uint8_t)(sum / (3 * (uint64_t)(w * h)));
         CGContextRelease(bm);
-        free(px);
         rc = 0;
     });
     *mean = m;
