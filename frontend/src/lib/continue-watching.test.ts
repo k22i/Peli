@@ -92,6 +92,62 @@ describe("watchedSeriesCandidates", () => {
     const candidates = watchedSeriesCandidates(watched, [], dismissed);
     expect(candidates.map((c) => c.contentId)).toEqual(["tt2"]);
   });
+
+  it("merges watched history across equivalent standard catalog ids linked by progress videoId", () => {
+    const watched = [
+      mark("tmdb:40290", 4, 11, 5500),
+      mark("tt1694423", 4, 10, 4000),
+      mark("tt1694423", 4, 11, 5000),
+    ];
+    const finished = [
+      prog("tmdb:40290", 5500, {
+        season: 4,
+        episode: 11,
+        videoId: "tt1694423:4:11",
+        position: 2_500_000,
+        duration: 2_520_000,
+      }),
+    ];
+    const candidates = watchedSeriesCandidates(watched, [], {}, finished);
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0]?.contentId).toBe("tt1694423");
+    expect(candidates[0]?.latestWatched.watchedAt).toBe(5500);
+    expect(candidates[0]?.marks).toHaveLength(2);
+  });
+
+  it("suppresses watched alias candidates when an equivalent id is in progress or dismissed", () => {
+    const watched = [mark("tt1694423", 4, 11, 5000), mark("tmdb:95480", 1, 1, 3000)];
+    const inProgress = [
+      prog("tmdb:40290", 6000, { season: 4, episode: 12, videoId: "tt1694423:4:12" }),
+    ];
+    const finished = [
+      prog("tmdb:95480", 3000, {
+        season: 1,
+        episode: 1,
+        videoId: "tt5875444:1:1",
+        position: 2_500_000,
+        duration: 2_520_000,
+      }),
+    ];
+    const dismissed = { tt5875444: 4000 };
+    const candidates = watchedSeriesCandidates(watched, inProgress, dismissed, finished);
+    expect(candidates).toEqual([]);
+  });
+
+  it("does not bridge anime namespaces to IMDb ids", () => {
+    const watched = [mark("kitsu:46474", 1, 3, 5000), mark("tt22248376", 1, 3, 4000)];
+    const finished = [
+      prog("kitsu:46474", 5000, {
+        season: 1,
+        episode: 3,
+        videoId: "tt22248376:1:3",
+        position: 1_400_000,
+        duration: 1_420_000,
+      }),
+    ];
+    const candidates = watchedSeriesCandidates(watched, [], {}, finished);
+    expect(candidates.map((c) => c.contentId)).toEqual(["kitsu:46474", "tt22248376"]);
+  });
 });
 
 describe("upNextEntry", () => {
@@ -209,5 +265,127 @@ describe("mergeContinueWatching", () => {
     expect(merged).toHaveLength(1);
     expect(merged[0]?.kind).toBe("up-next");
     expect(merged[0]?.videoId).toBe("tt1:1:2");
+  });
+
+  it("deduplicates up-next entries for the same series across tmdb and IMDb ids", () => {
+    const tmdbMeta: Meta = {
+      id: "tmdb:40290",
+      type: "series",
+      name: "Cooking Show",
+      imdb_id: "tt1694423",
+      videos: [
+        {
+          id: "tmdb:40290:4:11",
+          title: "Ep 11",
+          season: 4,
+          episode: 11,
+          released: "2026-11-01T00:00:00Z",
+        },
+        {
+          id: "tmdb:40290:4:12",
+          title: "Ep 12",
+          season: 4,
+          episode: 12,
+          released: "2026-11-08T00:00:00Z",
+        },
+      ],
+    };
+    const imdbMeta: Meta = {
+      id: "tt1694423",
+      type: "series",
+      name: "Cooking Show",
+      imdb_id: "tt1694423",
+      videos: [
+        {
+          id: "tt1694423:4:11",
+          title: "Ep 11",
+          season: 4,
+          episode: 11,
+          released: "2026-11-01T00:00:00Z",
+        },
+        {
+          id: "tt1694423:4:12",
+          title: "Ep 12",
+          season: 4,
+          episode: 12,
+          released: "2026-11-08T00:00:00Z",
+        },
+      ],
+    };
+    const [cTmdb, cImdb] = watchedSeriesCandidates(
+      [mark("tmdb:40290", 4, 11, now - 1000), mark("tt1694423", 4, 11, now - 2000)],
+      [],
+    );
+    const upNext = [upNextEntry(cTmdb!, tmdbMeta, now)!, upNextEntry(cImdb!, imdbMeta, now)!];
+    const metaById = new Map<string, Meta>([
+      ["tmdb:40290", tmdbMeta],
+      ["tt1694423", imdbMeta],
+    ]);
+
+    const merged = mergeContinueWatching([], upNext, {}, metaById);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.contentId).toBe("tt1694423");
+    expect(merged[0]?.season).toBe(4);
+    expect(merged[0]?.episode).toBe(12);
+    expect(merged[0]?.lastWatched).toBe(now - 1000);
+  });
+
+  it("deduplicates in-progress entries across equivalent catalog ids and respects alias dismissals", () => {
+    const olderTmdb = prog("tmdb:40290", now - 2 * day, {
+      videoId: "tt1694423:3:4",
+    });
+    const newerImdb = prog("tt1694423", now - day, {
+      season: 4,
+      episode: 4,
+      videoId: "tt1694423:4:4",
+    });
+
+    const merged = mergeContinueWatching([newerImdb, olderTmdb], []);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.contentId).toBe("tt1694423");
+    expect(merged[0]?.season).toBe(4);
+    expect(merged[0]?.episode).toBe(4);
+
+    // Dismissing the IMDb id also hides the older TMDB progress row.
+    const afterDismiss = mergeContinueWatching([olderTmdb], [], { tt1694423: now });
+    expect(afterDismiss).toEqual([]);
+  });
+
+  it("drops a stale in-progress entry when a newer up-next entry exists under an alias id", () => {
+    const staleTmdb = prog("tmdb:40290", now - 5 * day, {
+      season: 4,
+      episode: 4,
+      videoId: "tt1694423:4:4",
+    });
+    const imdbMeta: Meta = {
+      id: "tt1694423",
+      type: "series",
+      name: "Cooking Show",
+      videos: [
+        {
+          id: "tt1694423:4:7",
+          title: "Ep 7",
+          season: 4,
+          episode: 7,
+          released: "2026-11-01T00:00:00Z",
+        },
+        {
+          id: "tt1694423:4:8",
+          title: "Ep 8",
+          season: 4,
+          episode: 8,
+          released: "2026-11-08T00:00:00Z",
+        },
+      ],
+    };
+    const [candidate] = watchedSeriesCandidates([mark("tt1694423", 4, 7, now - day)], [staleTmdb]);
+    const upNext = upNextEntry(candidate!, imdbMeta, now)!;
+
+    const merged = mergeContinueWatching([staleTmdb], [upNext]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.kind).toBe("up-next");
+    expect(merged[0]?.contentId).toBe("tt1694423");
+    expect(merged[0]?.season).toBe(4);
+    expect(merged[0]?.episode).toBe(8);
   });
 });

@@ -152,7 +152,7 @@ function HomeRows({ profile }: { profile: Profile }) {
     watching: watching.entries,
     metaById: watching.metaById,
   };
-  const watchingIds = new Set(watching.entries.map((entry) => entry.contentId));
+  const watchingIds = watching.watchingIds;
   const surprise = <SurpriseButton profileId={profileId} source={featured?.source} />;
   return (
     <div className="flex flex-col pb-12">

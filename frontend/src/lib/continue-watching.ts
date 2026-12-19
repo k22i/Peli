@@ -60,9 +60,185 @@ const byWatchedOrder = (a: WatchedItem, b: WatchedItem) =>
   (b.season ?? -1) - (a.season ?? -1) ||
   (b.episode ?? -1) - (a.episode ?? -1);
 
+const isStandardTitleId = (id: string) => /^(?:tt\d+|(?:tmdb|tvdb):\d+)$/i.test(id);
+const isImdbId = (id: string) => /^tt\d+$/i.test(id);
+
+function normalizeTitleId(id: string): string {
+  return isStandardTitleId(id) ? id.toLowerCase() : id;
+}
+
+function imdbIdOf(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const match = /^(tt\d+)(?::|$)/i.exec(value.trim());
+  return match?.[1]?.toLowerCase();
+}
+
+function prefixedId(prefix: "tmdb" | "tvdb", value: unknown): string | undefined {
+  if (typeof value === "number" && Number.isInteger(value) && value > 0) {
+    return `${prefix}:${value}`;
+  }
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (/^\d+$/.test(trimmed)) return `${prefix}:${trimmed}`;
+  const match = new RegExp(`^(${prefix}:\\d+)(?::|$)`, "i").exec(trimmed);
+  return match?.[1]?.toLowerCase();
+}
+
+function videoTitleId(videoId: string | undefined): string | undefined {
+  if (!videoId) return undefined;
+  return imdbIdOf(videoId) ?? prefixedId("tmdb", videoId) ?? prefixedId("tvdb", videoId);
+}
+
+function metaTitleIds(contentId: string, meta: Meta): string[] {
+  if (!isStandardTitleId(contentId)) return [];
+  const ids: string[] = [normalizeTitleId(contentId)];
+  const add = (value: string | undefined) => {
+    if (value) ids.push(normalizeTitleId(value));
+  };
+  if (isStandardTitleId(meta.id)) add(meta.id);
+  add(imdbIdOf(meta["imdb_id"]));
+  add(prefixedId("tmdb", meta["moviedb_id"]));
+  add(prefixedId("tvdb", meta["tvdb_id"]));
+  if (meta.videos) {
+    for (const video of meta.videos) {
+      const fromVideo = videoTitleId(video.id);
+      if (fromVideo) {
+        add(fromVideo);
+        break;
+      }
+    }
+  }
+  return ids;
+}
+
+// Disjoint-set equivalence map for standard catalog title IDs (IMDb, TMDB,
+// TVDB). Anime namespaces (kitsu:, anilist:) are never cross-bridged because
+// their season/episode numbering can differ from IMDb's.
+class TitleAliases {
+  private readonly parent = new Map<string, string>();
+
+  private find(id: string): string {
+    const p = this.parent.get(id);
+    if (!p || p === id) return id;
+    const root = this.find(p);
+    this.parent.set(id, root);
+    return root;
+  }
+
+  link(ids: readonly (string | undefined)[]): void {
+    const standard: string[] = [];
+    for (const raw of ids) {
+      if (raw && isStandardTitleId(raw)) standard.push(normalizeTitleId(raw));
+    }
+    if (standard.length < 2) return;
+    let root = this.find(standard[0]!);
+    if (!this.parent.has(root)) this.parent.set(root, root);
+    for (let i = 1; i < standard.length; i++) {
+      const next = this.find(standard[i]!);
+      if (!this.parent.has(next)) this.parent.set(next, next);
+      if (root === next) continue;
+      // Prefer IMDb IDs as the canonical root, else lexicographical order.
+      const keepRoot = isImdbId(root) !== isImdbId(next) ? isImdbId(root) : root < next;
+      if (keepRoot) {
+        this.parent.set(next, root);
+      } else {
+        this.parent.set(root, next);
+        root = next;
+      }
+    }
+  }
+
+  canonical(id: string): string {
+    if (!isStandardTitleId(id)) return id;
+    return this.find(normalizeTitleId(id));
+  }
+
+  // All known IDs in the same equivalence group as id (including id itself).
+  groupIds(id: string): string[] {
+    if (!isStandardTitleId(id)) return [id];
+    const target = this.canonical(id);
+    const members = new Set<string>([id, target]);
+    for (const key of this.parent.keys()) {
+      if (this.find(key) === target) members.add(key);
+    }
+    return [...members];
+  }
+}
+
+function buildTitleAliases(sources: {
+  inProgress?: readonly Progress[];
+  finishedProgress?: readonly Progress[];
+  upNext?: readonly ContinueWatchingEntry[];
+  metaById?: ReadonlyMap<string, Meta> | undefined;
+}): TitleAliases {
+  const aliases = new TitleAliases();
+  const linkProgress = (list: readonly Progress[] | undefined) => {
+    if (!list) return;
+    for (const entry of list) {
+      if (isStandardTitleId(entry.contentId)) {
+        aliases.link([entry.contentId, videoTitleId(entry.videoId)]);
+      }
+    }
+  };
+  linkProgress(sources.inProgress);
+  linkProgress(sources.finishedProgress);
+  linkProgress(sources.upNext);
+  if (sources.metaById) {
+    for (const [contentId, meta] of sources.metaById) {
+      aliases.link(metaTitleIds(contentId, meta));
+    }
+  }
+  return aliases;
+}
+
+function dismissedMapByGroup(
+  dismissed: Readonly<Record<string, number | undefined>>,
+  aliases: TitleAliases,
+): Map<string, number> {
+  const byGroup = new Map<string, number>();
+  for (const [id, at] of Object.entries(dismissed)) {
+    if (at === undefined || at <= 0) continue;
+    const group = aliases.canonical(id);
+    const prev = byGroup.get(group) ?? 0;
+    if (at > prev) byGroup.set(group, at);
+  }
+  return byGroup;
+}
+
+function preferredUpNext(
+  a: ContinueWatchingEntry,
+  b: ContinueWatchingEntry,
+): ContinueWatchingEntry {
+  const sameEpisode = a.season === b.season && a.episode === b.episode;
+  if (sameEpisode) {
+    const pick =
+      isImdbId(a.contentId) !== isImdbId(b.contentId)
+        ? isImdbId(a.contentId)
+          ? a
+          : b
+        : a.lastWatched >= b.lastWatched
+          ? a
+          : b;
+    return {
+      ...pick,
+      lastWatched: Math.max(a.lastWatched, b.lastWatched),
+      sortAt: Math.max(a.sortAt, b.sortAt),
+      newlyAired: Boolean(a.newlyAired || b.newlyAired),
+    };
+  }
+  if (b.lastWatched !== a.lastWatched) return b.lastWatched > a.lastWatched ? b : a;
+  if (b.sortAt !== a.sortAt) return b.sortAt > a.sortAt ? b : a;
+  if ((b.season ?? -1) !== (a.season ?? -1)) return (b.season ?? -1) > (a.season ?? -1) ? b : a;
+  if ((b.episode ?? -1) !== (a.episode ?? -1)) {
+    return (b.episode ?? -1) > (a.episode ?? -1) ? b : a;
+  }
+  return isImdbId(b.contentId) && !isImdbId(a.contentId) ? b : a;
+}
+
 // Selects watched series that may have an "up-next" episode to show:
 // - Skips movies and title-only marks without episode history.
 // - Merges finished (≥ 90 %) progress timestamps so rewatches advance smoothly.
+// - Merges equivalent standard catalog IDs (e.g. tmdb: and tt… for the same show).
 // - Skips series that already have a newer or equal in-progress entry.
 // - Skips series the user explicitly dismissed after their latest watch.
 export function watchedSeriesCandidates(
@@ -70,19 +246,31 @@ export function watchedSeriesCandidates(
   inProgress: readonly Progress[],
   dismissed: Readonly<Record<string, number | undefined>> = {},
   finishedProgress: readonly Progress[] = [],
+  metaById?: ReadonlyMap<string, Meta>,
 ): WatchedSeriesCandidate[] {
-  const progressById = new Map(inProgress.map((entry) => [entry.contentId, entry]));
-  const grouped = new Map<string, Map<string, WatchedItem>>();
+  const aliases = buildTitleAliases({ inProgress, finishedProgress, metaById });
+  const progressByGroup = new Map<string, Progress>();
+  for (const entry of inProgress) {
+    const group = aliases.canonical(entry.contentId);
+    const prev = progressByGroup.get(group);
+    if (!prev || entry.lastWatched > prev.lastWatched) progressByGroup.set(group, entry);
+  }
+  const dismissedByGroup = dismissedMapByGroup(dismissed, aliases);
+
+  const grouped = new Map<string, { contentId: string; byEp: Map<string, WatchedItem> }>();
   const addMark = (item: WatchedItem) => {
     if (!isSeriesType(item.contentType) || item.season == null || item.episode == null) return;
-    let byEp = grouped.get(item.contentId);
-    if (!byEp) {
-      byEp = new Map();
-      grouped.set(item.contentId, byEp);
+    const group = aliases.canonical(item.contentId);
+    let bucket = grouped.get(group);
+    if (!bucket) {
+      bucket = { contentId: item.contentId, byEp: new Map() };
+      grouped.set(group, bucket);
+    } else if (isImdbId(item.contentId) && !isImdbId(bucket.contentId)) {
+      bucket.contentId = item.contentId;
     }
     const key = epKey(item.season, item.episode);
-    const existing = byEp.get(key);
-    if (!existing || item.watchedAt > existing.watchedAt) byEp.set(key, item);
+    const existing = bucket.byEp.get(key);
+    if (!existing || item.watchedAt > existing.watchedAt) bucket.byEp.set(key, item);
   };
   for (const item of watched) addMark(item);
   for (const entry of finishedProgress) {
@@ -97,15 +285,15 @@ export function watchedSeriesCandidates(
   }
 
   const candidates: WatchedSeriesCandidate[] = [];
-  for (const [contentId, byEp] of grouped) {
+  for (const [group, { contentId, byEp }] of grouped) {
     const sorted = [...byEp.values()].toSorted(byWatchedOrder);
     const latestWatched = sorted[0];
     if (!latestWatched) continue;
 
-    const active = progressById.get(contentId);
+    const active = progressByGroup.get(group);
     if (active && active.lastWatched >= latestWatched.watchedAt) continue;
 
-    const dismissedAt = dismissed[contentId] ?? 0;
+    const dismissedAt = dismissedByGroup.get(group) ?? 0;
     if (dismissedAt > 0 && latestWatched.watchedAt <= dismissedAt) continue;
 
     candidates.push({
@@ -194,24 +382,37 @@ export function upNextEntry(
 }
 
 // Combines in-progress entries and up-next entries into one list, newest
-// activity first, deduplicated by contentId and respecting local dismissals.
+// activity first, deduplicated across equivalent standard catalog IDs and
+// respecting local dismissals.
 export function mergeContinueWatching(
   inProgress: readonly Progress[],
   upNext: readonly ContinueWatchingEntry[],
   dismissed: Readonly<Record<string, number | undefined>> = {},
+  metaById?: ReadonlyMap<string, Meta>,
 ): ContinueWatchingEntry[] {
-  const upNextById = new Map(upNext.map((entry) => [entry.contentId, entry]));
+  const aliases = buildTitleAliases({ inProgress, upNext, metaById });
+  const dismissedByGroup = dismissedMapByGroup(dismissed, aliases);
+  const upNextByGroup = new Map<string, ContinueWatchingEntry>();
+  for (const entry of upNext) {
+    const group = aliases.canonical(entry.contentId);
+    const prev = upNextByGroup.get(group);
+    upNextByGroup.set(group, prev ? preferredUpNext(prev, entry) : entry);
+  }
+
   const combined: ContinueWatchingEntry[] = [];
   const seen = new Set<string>();
 
-  for (const entry of inProgress) {
-    const dismissedAt = dismissed[entry.contentId] ?? 0;
+  const sortedProgress = inProgress.toSorted((a, b) => b.lastWatched - a.lastWatched);
+  for (const entry of sortedProgress) {
+    const group = aliases.canonical(entry.contentId);
+    if (seen.has(group)) continue;
+    const dismissedAt = dismissedByGroup.get(group) ?? 0;
     if (dismissedAt > 0 && entry.lastWatched <= dismissedAt) continue;
     // If a newer watched episode superseded an older unfinished progress row,
     // let the up-next entry represent the series.
-    const next = upNextById.get(entry.contentId);
+    const next = upNextByGroup.get(group);
     if (next && next.lastWatched > entry.lastWatched) continue;
-    seen.add(entry.contentId);
+    seen.add(group);
     combined.push({
       ...entry,
       kind: "resume",
@@ -219,9 +420,11 @@ export function mergeContinueWatching(
     });
   }
 
-  for (const entry of upNext) {
-    if (seen.has(entry.contentId)) continue;
-    seen.add(entry.contentId);
+  for (const [group, entry] of upNextByGroup) {
+    if (seen.has(group)) continue;
+    const dismissedAt = dismissedByGroup.get(group) ?? 0;
+    if (dismissedAt > 0 && entry.lastWatched <= dismissedAt) continue;
+    seen.add(group);
     combined.push(entry);
   }
 
@@ -259,12 +462,22 @@ export function useContinueWatching(
   const finished = useQuery({ ...finishedProgressQuery(profileId), enabled });
   const dismissed = useQuery({ ...continueDismissedQuery(profileId), enabled });
 
+  const cachedMetas = new Map<string, Meta>();
+  if (enabled && addons.length > 0) {
+    for (const entry of progress.data ?? []) {
+      const cached = cachedTitleMeta(client, addons, entry.contentType, entry.contentId).initialData
+        ?.meta;
+      if (cached) cachedMetas.set(entry.contentId, cached);
+    }
+  }
+
   const allCandidates = enabled
     ? watchedSeriesCandidates(
         watched.data ?? [],
         progress.data ?? [],
         dismissed.data ?? {},
         finished.data ?? [],
+        cachedMetas,
       )
     : [];
   const candidates =
@@ -280,7 +493,7 @@ export function useContinueWatching(
     })),
   });
 
-  const metaById = new Map<string, Meta>();
+  const metaById = new Map<string, Meta>(cachedMetas);
   const upNext: ContinueWatchingEntry[] = [];
   for (const [index, candidate] of candidates.entries()) {
     const meta = details[index]?.data?.meta;
@@ -290,11 +503,27 @@ export function useContinueWatching(
     if (entry) upNext.push(entry);
   }
 
-  const entries = mergeContinueWatching(progress.data ?? [], upNext, dismissed.data ?? {});
+  const entries = mergeContinueWatching(
+    progress.data ?? [],
+    upNext,
+    dismissed.data ?? {},
+    metaById,
+  );
+  const aliases = buildTitleAliases({
+    inProgress: progress.data ?? [],
+    finishedProgress: finished.data ?? [],
+    upNext,
+    metaById,
+  });
+  const watchingIds = new Set<string>();
+  for (const entry of entries) {
+    for (const id of aliases.groupIds(entry.contentId)) watchingIds.add(id);
+  }
 
   return {
     entries,
     metaById,
+    watchingIds,
     isPending: progress.isPending,
     isError: progress.isError,
     ready: progress.data !== undefined,
