@@ -48,6 +48,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { nextLoopLabel } from "@/lib/ab-loop";
 import type { Meta } from "@/lib/addon-protocol";
 import { chapterName } from "@/lib/chapters";
+import { haptic } from "@/lib/haptics";
 import { formatTime, subtitleDelayText, trackLabel, type Track } from "@/lib/player";
 import type { PreviewImage } from "@/lib/previews";
 import { sleepChoices } from "@/lib/sleep-timer";
@@ -740,7 +741,7 @@ export function ScrubLabel({
 }
 
 // A side sheet over the picture, from the right: full height inside the
-// safe area, on the strong media glass.
+// safe area, on the strong media glass. Supports swipe-right to dismiss.
 function SideSheet({
   label,
   onClose,
@@ -753,6 +754,10 @@ function SideSheet({
   children: ReactNode;
 }) {
   const sheet = useRef<HTMLDialogElement>(null);
+  const swipe = useRef<{ id: number; x0: number; y0: number; locked: boolean } | undefined>(
+    undefined,
+  );
+  const [dragX, setDragX] = useState(0);
   useEffect(() => {
     const frame = requestAnimationFrame(() =>
       sheet.current
@@ -761,11 +766,55 @@ function SideSheet({
     );
     return () => cancelAnimationFrame(frame);
   }, []);
+  const endSwipe = (commit: boolean) => {
+    const current = dragX;
+    swipe.current = undefined;
+    setDragX(0);
+    if (commit && current >= 80) {
+      haptic("light");
+      onClose();
+    }
+  };
   return (
     <dialog
       ref={sheet}
       open
       aria-label={label}
+      style={
+        dragX > 0
+          ? { transform: `translateX(${dragX}px)`, transition: "none" }
+          : { transition: "transform 200ms ease-out" }
+      }
+      onPointerDown={(event) => {
+        if (event.pointerType === "mouse") return;
+        swipe.current = {
+          id: event.pointerId,
+          x0: event.clientX,
+          y0: event.clientY,
+          locked: false,
+        };
+      }}
+      onPointerMove={(event) => {
+        const s = swipe.current;
+        if (!s || s.id !== event.pointerId) return;
+        const dx = event.clientX - s.x0;
+        const dy = event.clientY - s.y0;
+        if (!s.locked) {
+          if (Math.hypot(dx, dy) < 12) return;
+          if (dx > 0 && dx > Math.abs(dy) * 1.5) s.locked = true;
+          else {
+            swipe.current = undefined;
+            return;
+          }
+        }
+        setDragX(Math.max(0, dx));
+      }}
+      onPointerUp={(event) => {
+        if (swipe.current?.id === event.pointerId) endSwipe(true);
+      }}
+      onPointerCancel={(event) => {
+        if (swipe.current?.id === event.pointerId) endSwipe(false);
+      }}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.stopPropagation();
@@ -896,6 +945,48 @@ export function TracksSheet({
   onOriginalTiming?: (() => void) | undefined;
 }) {
   const [timing, setTiming] = useState(false);
+  const repeat = useRef<{
+    delay?: ReturnType<typeof setTimeout>;
+    tick?: ReturnType<typeof setInterval>;
+    didRepeat: boolean;
+  }>({ didRepeat: false });
+  const stopRepeat = () => {
+    clearTimeout(repeat.current.delay);
+    clearInterval(repeat.current.tick);
+  };
+  useEffect(() => {
+    const current = repeat.current;
+    return () => {
+      clearTimeout(current.delay);
+      clearInterval(current.tick);
+    };
+  }, []);
+  const holdStep = (by: number) => ({
+    onPointerDown: () => {
+      stopRepeat();
+      repeat.current.didRepeat = false;
+      repeat.current.delay = setTimeout(() => {
+        repeat.current.didRepeat = true;
+        haptic("selection");
+        onDelayChange(by);
+        repeat.current.tick = setInterval(() => {
+          haptic("selection");
+          onDelayChange(by);
+        }, 110);
+      }, 350);
+    },
+    onPointerUp: stopRepeat,
+    onPointerLeave: stopRepeat,
+    onPointerCancel: stopRepeat,
+    onClick: () => {
+      if (repeat.current.didRepeat) {
+        repeat.current.didRepeat = false;
+        return;
+      }
+      haptic("selection");
+      onDelayChange(by);
+    },
+  });
   const summary = syncSummary(sync);
   const fileTracks = subtitleTracks.filter((track) => !addedIds.has(track.id));
   const groups = byLanguage(addonSubtitles, preferredLanguage);
@@ -974,13 +1065,25 @@ export function TracksSheet({
           {timing && (
             <fieldset className="m-0 flex min-w-0 items-center gap-2 border-0 px-1 py-0">
               <legend className="sr-only">Subtitle timing</legend>
-              <GlassButton label="Earlier" bare onClick={() => onDelayChange(-0.1)}>
+              <GlassButton label="Earlier" bare {...holdStep(-0.1)}>
                 <Minus />
               </GlassButton>
               <p className="flex-1 text-center text-[0.8125rem] font-[600] tnum">
                 {subtitleDelayText(delay)}
               </p>
-              <GlassButton label="Later" bare onClick={() => onDelayChange(0.1)}>
+              {Math.abs(delay) >= 0.05 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic("light");
+                    onDelayChange(-delay);
+                  }}
+                  className="h-8 shrink-0 rounded-full bg-white/10 px-2.5 text-[0.75rem] font-[620] text-white/85 outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-white/18"
+                >
+                  Reset
+                </button>
+              )}
+              <GlassButton label="Later" bare {...holdStep(0.1)}>
                 <Plus />
               </GlassButton>
             </fieldset>

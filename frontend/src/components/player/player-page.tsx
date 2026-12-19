@@ -2701,6 +2701,7 @@ function PlayerFile({
     else feed({ type, id: event.pointerId }, box);
   };
   const lock = () => {
+    haptic("medium");
     setPanel(undefined);
     setEpisodesOpen(false);
     setMoreOpen(false);
@@ -2820,7 +2821,10 @@ function PlayerFile({
           label={`Back ${skipBy} seconds`}
           size="skip"
           aria-keyshortcuts="ArrowLeft"
-          onClick={() => seek(position - skipBy)}
+          onClick={() => {
+            haptic("light");
+            seek(position - skipBy);
+          }}
           disabled={!ready || !known}
         >
           <RotateCcw />
@@ -2832,7 +2836,10 @@ function PlayerFile({
           label={paused ? "Play" : "Pause"}
           size="play"
           aria-keyshortcuts="Space K"
-          onClick={togglePause}
+          onClick={() => {
+            haptic("light");
+            togglePause();
+          }}
           disabled={!ready}
         >
           {paused ? (
@@ -2845,7 +2852,10 @@ function PlayerFile({
           label={`Forward ${skipBy} seconds`}
           size="skip"
           aria-keyshortcuts="ArrowRight"
-          onClick={() => seek(position + skipBy)}
+          onClick={() => {
+            haptic("light");
+            seek(position + skipBy);
+          }}
           disabled={!ready || !known}
         >
           <RotateCw />
@@ -3516,7 +3526,15 @@ function PlayerFile({
           {hud && <LevelHud side={hud.side} value={hud.value} shown={hud.shown} />}
           {backDrag && <BackGestureIndicator progress={backDrag.progress} armed={backDrag.armed} />}
           {holding && <HoldPill />}
-          {lockedNow && <LockPill shown={lockPill} onUnlock={() => setLocked(false)} />}
+          {lockedNow && (
+            <LockPill
+              shown={lockPill}
+              onUnlock={() => {
+                haptic("medium");
+                setLocked(false);
+              }}
+            />
+          )}
         </>
       )}
       {asking !== undefined && !failure && (
