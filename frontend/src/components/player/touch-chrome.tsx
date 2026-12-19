@@ -10,6 +10,7 @@ import {
   FastForward,
   Gauge,
   LifeBuoy,
+  ListVideo,
   Lock,
   Minus,
   Moon,
@@ -281,6 +282,7 @@ export function TouchMoreMenu({
   sleep,
   stats,
   onPicture,
+  onStreams,
   shortcuts,
   onReport,
 }: {
@@ -292,6 +294,8 @@ export function TouchMoreMenu({
   stats: { open: boolean; onToggle: () => void };
   // "Picture and sound": the sheet the desktop dock has its own button for.
   onPicture?: (() => void) | undefined;
+  // "Streams": the stream switcher sheet, when playing a title.
+  onStreams?: (() => void) | undefined;
   // "Keyboard shortcuts": the list (shortcuts.tsx), while an iPad has a
   // hardware keyboard attached (#138). iPadOS's own ⌘-hold list only shows
   // UIKeyCommands, and Peli's keys live in the webview.
@@ -325,6 +329,11 @@ export function TouchMoreMenu({
       {onPicture && (
         <PlayerMenuItem icon={<SlidersHorizontal aria-hidden />} onClick={onPicture}>
           Picture and sound
+        </PlayerMenuItem>
+      )}
+      {onStreams && (
+        <PlayerMenuItem icon={<ListVideo aria-hidden />} onClick={onStreams}>
+          Streams
         </PlayerMenuItem>
       )}
       <PlayerSubmenu icon={<Moon aria-hidden />} label="Sleep timer" hint={sleep.hint ?? "Off"}>

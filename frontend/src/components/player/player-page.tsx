@@ -296,7 +296,6 @@ const delayStep = 0.1;
 const iosKeysOff: ReadonlySet<string> = new Set([
   "f",
   "i",
-  "s",
   "p",
   "b",
   "l",
@@ -2763,6 +2762,7 @@ function PlayerFile({
               // The sheet's way in on touch: the desktop dock's button for it
               // isn't drawn in this branch (#130).
               onPicture={ready ? openPicture : undefined}
+              onStreams={watching ? openSwitcher : undefined}
               shortcuts={
                 desktopControls
                   ? {

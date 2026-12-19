@@ -46,6 +46,7 @@ import {
 import { useBulkEdits } from "@/lib/library-bulk";
 import { currentProfileQuery } from "@/lib/profile";
 import { useFeature } from "@/lib/features";
+import { isTouch } from "@/lib/platform";
 import { useCompactShell } from "@/lib/shell-mode";
 import { clickKind, selectRange, toggleKey } from "@/lib/selection";
 import { useOpenTitle } from "@/lib/title";
@@ -210,6 +211,10 @@ function Library({ profile }: { profile: Profile }) {
   // The episode each show in progress (or up next) is on, for its card.
   const { addons, loading: addonsLoading } = useLoadedAddons(profile.id);
   const progress = useContinueWatching(profile.id, addons, addonsLoading).entries;
+  const multi = useFeature("multiSelect");
+  const [selectingMode, setSelectingMode] = useState(false);
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+  const [anchor, setAnchor] = useState<string>();
 
   // One component for both views, so the header stays mounted (and keeps
   // its scroll state) when the switch changes.
@@ -306,16 +311,41 @@ function Library({ profile }: { profile: Profile }) {
       </ChipRail>
     ) : undefined;
 
+  const clearSelection = () => {
+    setSelectingMode(false);
+    setChosen(new Set());
+    setAnchor(undefined);
+  };
+  const selectActive = selectingMode || chosen.size > 0;
+  const selectToggle =
+    multi && isTouch() ? (
+      <Button
+        variant={selectActive ? "secondary" : "ghost"}
+        size="sm"
+        className="h-9 rounded-full px-3.5"
+        aria-pressed={selectActive}
+        onClick={() => (selectActive ? clearSelection() : setSelectingMode(true))}
+      >
+        {selectActive ? "Done" : "Select"}
+      </Button>
+    ) : null;
+
   return (
     <LibraryFrame
       chips={chips}
-      sort={<SortMenu sort={sort} onChange={(next) => choose({ type, sort: next })} />}
+      sort={
+        <div className="flex items-center gap-1">
+          {selectToggle}
+          <SortMenu sort={sort} onChange={(next) => choose({ type, sort: next })} />
+        </div>
+      }
       caption={sortCaption(sort)}
       rail={
         // The type chips share one line with Sort and scroll sideways when
         // there are more than fit (#116); the rail brings its own gutter.
         <div className="flex items-center gap-3">
           {chips ?? <div className="flex-1" />}
+          {selectToggle}
           <ResponsiveSelect
             items={librarySorts}
             value={sort}
@@ -332,6 +362,12 @@ function Library({ profile }: { profile: Profile }) {
         items={items}
         episodes={episodeLabels(progress ?? [])}
         progress={progressFractions(progress ?? [])}
+        selectingMode={selectingMode}
+        chosen={chosen}
+        setChosen={setChosen}
+        anchor={anchor}
+        setAnchor={setAnchor}
+        onClear={clearSelection}
       />
     </LibraryFrame>
   );
@@ -396,6 +432,12 @@ function LibraryGrid({
   items,
   episodes,
   progress,
+  selectingMode,
+  chosen,
+  setChosen,
+  anchor,
+  setAnchor,
+  onClear,
 }: {
   profile: Profile;
   items: LibraryItem[];
@@ -403,6 +445,12 @@ function LibraryGrid({
   episodes: ReadonlyMap<string, string>;
   // How far into each title in progress, 0 to 1, for the dense cards' bar.
   progress: ReadonlyMap<string, number>;
+  selectingMode: boolean;
+  chosen: ReadonlySet<string>;
+  setChosen: (next: ReadonlySet<string>) => void;
+  anchor: string | undefined;
+  setAnchor: (next: string | undefined) => void;
+  onClear: () => void;
 }) {
   // The iPhone's dense grid (#132): three columns, one meta line and a
   // progress bar on the poster.
@@ -413,18 +461,12 @@ function LibraryGrid({
   const keys = items.map(itemKey);
   // The selection, as far as the grid still shows it: filtering or sorting
   // away a title drops it.
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
-  const [anchor, setAnchor] = useState<string>();
   const selected = new Set(keys.filter((key) => chosen.has(key)));
   const picked = items.filter((item) => selected.has(itemKey(item)));
   const selecting = selected.size > 0;
-  const clear = () => {
-    setChosen(new Set());
-    setAnchor(undefined);
-  };
+  const inSelectionMode = selecting || selectingMode;
+  const clear = onClear;
 
-  // Not on the iPhone (ADR-0055): there is no Shift or ⌘ to start one. An
-  // iPad at regular width with a hardware keyboard has them (#138).
   const multi = useFeature("multiSelect");
   const toggle = (key: string) => {
     if (!multi) return;
@@ -441,7 +483,7 @@ function LibraryGrid({
     if (!multi) return undefined;
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.defaultPrevented || inOverlay(event.target)) return;
-      if (event.key === "Escape" && selecting) {
+      if (event.key === "Escape" && inSelectionMode) {
         event.preventDefault();
         clear();
       } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "a") {
@@ -513,7 +555,7 @@ function LibraryGrid({
                 ) : undefined
               }
               onClick={(event) => {
-                const kind = multi ? clickKind(event, selecting) : "open";
+                const kind = multi ? clickKind(event, inSelectionMode) : "open";
                 if (kind === "toggle") toggle(key);
                 else if (kind === "range") extend(key);
                 else open(libraryPreview(item));

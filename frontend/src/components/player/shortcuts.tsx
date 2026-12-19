@@ -29,7 +29,7 @@ export const playerShortcuts: {
       { keys: ["M"], action: "Mute or unmute" },
       { keys: ["F"], action: "Full screen", desktop: true },
       { keys: ["I"], action: "Mini player", desktop: true },
-      { keys: ["S"], action: "Choose another stream", desktop: true },
+      { keys: ["S"], action: "Choose another stream" },
       { keys: ["W"], action: "Watch party (opens beside the video when Keep open is on)" },
       { keys: ["P"], action: "Picture and sound", desktop: true },
       { keys: ["Shift F"], action: "Fit, fill, stretch or original size", desktop: true },
@@ -56,10 +56,10 @@ export const playerShortcuts: {
     // While the Streams panel (S) is open; the stream picker's keys too.
     group: "In the Streams panel",
     items: [
-      { keys: ["P"], action: "Play the top pick", desktop: true },
-      { keys: ["↑", "↓"], action: "Move through the streams", desktop: true },
-      { keys: ["I"], action: "Show a stream’s file name", desktop: true },
-      { keys: ["1–9"], action: "Jump to the top pick or a quality group", desktop: true },
+      { keys: ["P"], action: "Play the top pick" },
+      { keys: ["↑", "↓"], action: "Move through the streams" },
+      { keys: ["I"], action: "Show a stream’s file name" },
+      { keys: ["1–9"], action: "Jump to the top pick or a quality group" },
     ],
   },
   {

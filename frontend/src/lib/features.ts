@@ -2,7 +2,6 @@ import { useSyncExternalStore } from "react";
 
 import { hardwareKeyboard, subscribeInputDevices } from "@/lib/input-devices";
 import { isIOS } from "@/lib/platform";
-import { regularWidthIOS, subscribeCompact } from "@/lib/shell-mode";
 import { nativeTabBar } from "@/lib/tab-bar";
 
 // The parts of Peli that are not in the iOS app (ADR-0055), and the few the
@@ -58,10 +57,7 @@ const notOnIOS: ReadonlySet<Feature> = new Set<Feature>([
   "playerPanels",
   "hdr",
   "desktopControls",
-  "streamSwitcher",
   "commandPalette",
-  "people",
-  "multiSelect",
   "gallery",
   // The phone downloads into its own sandbox, where there is no folder to
   // pick and no dialog to pick one: ChooseFolder is ErrUnsupported there.
@@ -81,38 +77,24 @@ const notOnIOS: ReadonlySet<Feature> = new Set<Feature>([
 // lacks, since it is not about a part being missing.
 const onlyOnIOS: ReadonlySet<Feature> = new Set<Feature>(["downloadsWiFiOnly"]);
 
-// On an iPad some come back (#138):
-// - with a hardware keyboard attached: the desktop shortcuts (and their
-//   list) and ⌘K's palette, off again when it detaches;
-// - at regular width: person pages, which work with touch and a pointer;
-// - at regular width with a keyboard: the Library's multi-select, which is
-//   ⌘/Shift-click and Space, with no touch way in.
+// On an iPad with a hardware keyboard attached (#138), desktop shortcuts
+// (and their list) and ⌘K's palette come back, off again when it detaches.
 const withKeyboard: ReadonlySet<Feature> = new Set<Feature>(["desktopControls", "commandPalette"]);
 
 // Whether this build has the feature. Read when asked, not at import; a
-// component that must follow a keyboard or a resize uses useFeature.
+// component that must follow a keyboard change uses useFeature.
 export function feature(name: Feature): boolean {
   if (name === "nativeTabBar") return isIOS() && nativeTabBar.available;
   if (onlyOnIOS.has(name)) return isIOS();
   if (!isIOS() || !notOnIOS.has(name)) return true;
   if (withKeyboard.has(name)) return hardwareKeyboard();
-  if (name === "people") return regularWidthIOS();
-  if (name === "multiSelect") return regularWidthIOS() && hardwareKeyboard();
   return false;
 }
 
-function subscribeFeatures(onChange: () => void): () => void {
-  const stops = [subscribeInputDevices(onChange), subscribeCompact(onChange)];
-  return () => {
-    for (const stop of stops) stop();
-  };
-}
-
-// feature(), re-rendering when a keyboard comes or goes or the window
-// crosses the compact breakpoint.
+// feature(), re-rendering when a keyboard comes or goes.
 export function useFeature(name: Feature): boolean {
   return useSyncExternalStore(
-    subscribeFeatures,
+    subscribeInputDevices,
     () => feature(name),
     () => feature(name),
   );

@@ -3,6 +3,7 @@ import { AlertCircle, Download, Users } from "lucide-react";
 
 import type { Watching } from "@bindings/playback";
 import { Connection } from "@bindings/syncer";
+import { BottomSheet, BottomSheetTitle } from "@/components/ui/bottom-sheet";
 import { Spinner } from "@/components/ui/spinner";
 import {
   Sheet,
@@ -18,6 +19,7 @@ import { filteredListProps } from "@/components/streams/stream-toolbar";
 import type { Stream } from "@/lib/addon-protocol";
 import { formatBytes, playableQuery, type Playable } from "@/lib/downloads";
 import { sharedStreamLabel, type SharedStream } from "@/lib/party";
+import { useCompactShell } from "@/lib/shell-mode";
 import { cn } from "@/lib/utils";
 import { useConnection } from "@/lib/sync";
 import type { Candidate } from "@/lib/ranking";
@@ -66,6 +68,65 @@ export function StreamSwitcher({
   onPickDownload: (playable: Playable) => void;
   onPickShared?: (shared: SharedStream) => void;
 }) {
+  const compact = useCompactShell();
+  const statusLine = (
+    <div aria-live="polite">
+      {status &&
+        (status.failed ? (
+          <div role="alert" className="flex items-start gap-2 text-body">
+            <AlertCircle
+              aria-hidden
+              className="mt-0.5 size-4 shrink-0 text-destructive-foreground"
+            />
+            <p>
+              {status.text && <span className="font-medium">{status.text} </span>}
+              <span className="text-muted-foreground">{status.failed}</span>
+            </p>
+          </div>
+        ) : (
+          <p className="flex items-center gap-2 text-body">
+            <Spinner className="size-3.5" />
+            {status.text}
+          </p>
+        ))}
+    </div>
+  );
+  const content = (
+    <Choices
+      watching={watching}
+      title={title}
+      playing={playing}
+      playingDownload={playingDownload}
+      shared={shared}
+      playingShared={playingShared}
+      onPick={onPick}
+      onPickDownload={onPickDownload}
+      onPickShared={onPickShared}
+    />
+  );
+
+  if (compact) {
+    return (
+      <BottomSheet
+        open={open}
+        onOpenChange={onOpenChange}
+        label="Streams"
+        header={
+          <>
+            <BottomSheetTitle>Streams</BottomSheetTitle>
+            <p className="px-5 pb-3 text-center text-small text-muted-foreground">
+              Another stream plays from where this one is.
+            </p>
+            {status && <div className="px-5 pb-3">{statusLine}</div>}
+          </>
+        }
+        className="dark h-[min(44rem,85dvh)] max-h-none text-foreground [--spacing-page:--spacing(3)]"
+      >
+        <div className="flex h-full min-h-0 flex-col">{content}</div>
+      </BottomSheet>
+    );
+  }
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetPopup
@@ -75,38 +136,9 @@ export function StreamSwitcher({
         <SheetHeader className="px-6 pb-3">
           <SheetTitle>Streams</SheetTitle>
           <SheetDescription>Another stream plays from where this one is.</SheetDescription>
-          <div aria-live="polite">
-            {status &&
-              (status.failed ? (
-                <div role="alert" className="flex items-start gap-2 text-body">
-                  <AlertCircle
-                    aria-hidden
-                    className="mt-0.5 size-4 shrink-0 text-destructive-foreground"
-                  />
-                  <p>
-                    {status.text && <span className="font-medium">{status.text} </span>}
-                    <span className="text-muted-foreground">{status.failed}</span>
-                  </p>
-                </div>
-              ) : (
-                <p className="flex items-center gap-2 text-body">
-                  <Spinner className="size-3.5" />
-                  {status.text}
-                </p>
-              ))}
-          </div>
+          {statusLine}
         </SheetHeader>
-        <Choices
-          watching={watching}
-          title={title}
-          playing={playing}
-          playingDownload={playingDownload}
-          shared={shared}
-          playingShared={playingShared}
-          onPick={onPick}
-          onPickDownload={onPickDownload}
-          onPickShared={onPickShared}
-        />
+        {content}
       </SheetPopup>
     </Sheet>
   );

@@ -346,12 +346,12 @@ describe("routes that aren't in the iOS app", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/"));
   });
 
-  // Person pages are back on an iPad at regular width (#138), not on an iPhone.
-  it("sends /person/1 to Home on an iPhone", async () => {
+  // Person pages are enabled on iOS at both compact (iPhone) and regular (iPad) widths.
+  it("keeps /person/1 on an iPhone", async () => {
     width(true);
     const { router } = await renderApp("/person/1");
 
-    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+    expect(router.state.location.pathname).toBe("/person/1");
   });
 
   it("keeps /person/1 on an iPad at regular width", async () => {

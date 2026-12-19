@@ -26,7 +26,7 @@ export function SelectionBar({
       <div
         role="toolbar"
         aria-label="Selection"
-        className="material-pop pointer-events-auto flex flex-wrap items-center gap-1 rounded-full p-1.5 ps-5"
+        className="material-pop pointer-events-auto flex flex-wrap items-center justify-center gap-1 rounded-3xl p-2 sm:rounded-full sm:p-1.5 sm:ps-5"
       >
         <output className="me-2 type-item tnum">{count} selected</output>
         <Button variant="ghost" onClick={onMarkWatched}>

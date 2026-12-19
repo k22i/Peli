@@ -12,10 +12,7 @@ const outOnIOS: Feature[] = [
   "playerPanels",
   "hdr",
   "desktopControls",
-  "streamSwitcher",
   "commandPalette",
-  "people",
-  "multiSelect",
   "gallery",
   "downloadFolder",
   // The picture controls the iOS player can't do.
@@ -54,10 +51,20 @@ describe("feature", () => {
     }
   });
 
-  it("brings person pages back on an iPad at regular width (#138)", () => {
+  // Stream switcher, person pages and library multi-select are enabled on iOS at all widths.
+  it("has stream switcher, person pages and multi-select on an iPhone and an iPad", () => {
     onIOS();
+    expect(feature("streamSwitcher")).toBe(true);
     expect(feature("people")).toBe(true);
-    expect(outOnIOS.filter((name) => name !== "people" && feature(name))).toEqual([]);
+    expect(feature("multiSelect")).toBe(true);
+    const restore = onCompactIOS();
+    try {
+      expect(feature("streamSwitcher")).toBe(true);
+      expect(feature("people")).toBe(true);
+      expect(feature("multiSelect")).toBe(true);
+    } finally {
+      restore();
+    }
   });
 
   it("has the native tab bar only on iOS, once the app found one", () => {

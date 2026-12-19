@@ -101,11 +101,14 @@ function Missing() {
 
 function HeaderSkeleton() {
   return (
-    <div className="flex items-end gap-8 px-page pt-10" aria-hidden>
-      <Skeleton className="size-52 shrink-0 rounded-full" />
+    <div
+      className="flex flex-col gap-6 px-page pt-10 ios-compact:pt-3 sm:flex-row sm:items-end sm:gap-8"
+      aria-hidden
+    >
+      <Skeleton className="size-36 shrink-0 rounded-full sm:size-52" />
       <div className="flex flex-col gap-3 pb-2">
         <Skeleton className="h-4 w-24" />
-        <Skeleton className="h-14 w-80" />
+        <Skeleton className="h-14 w-64 max-w-full sm:w-80" />
       </div>
     </div>
   );
@@ -145,10 +148,10 @@ function Header({ person }: { person: TmdbPerson }) {
   return (
     <section
       aria-label={person.name}
-      className="relative isolate flex flex-col gap-8 px-page pt-10 sm:flex-row sm:items-end"
+      className="relative isolate flex flex-col gap-6 px-page pt-10 ios-compact:pt-3 sm:flex-row sm:items-end sm:gap-8"
     >
       <Ambient src={person.photo} className="top-[calc(-1*(var(--spacing-bar)+1.5rem))]" />
-      <div className="aspect-[2/3] w-52 shrink-0 overflow-hidden rounded-xl shadow-float">
+      <div className="aspect-[2/3] w-36 shrink-0 overflow-hidden rounded-xl shadow-float sm:w-52">
         <Artwork src={person.photo} use="avatar" title={person.name} />
       </div>
       <div className="flex min-w-0 max-w-prose flex-col gap-3 pb-2">
