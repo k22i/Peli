@@ -143,6 +143,7 @@ type Engine struct {
 
 	// pipCancel stops the background PiP frame feeder when PiP exits or closes.
 	pipCancel context.CancelFunc
+	onPiPStop func()
 
 	watching    *playback.Watching
 	nowPlaying  playback.NowPlaying
@@ -799,6 +800,17 @@ func (e *Engine) SetMini(on bool) error {
 	return nil
 }
 
+// PiPActive reports whether native iOS Picture-in-Picture is currently active.
+func (e *Engine) PiPActive() bool { return C.peli_pip_active() != 0 }
+
+// OnPiPStop registers a callback fired when PiP ends while the app is in the
+// background (e.g. closing the PiP window from another app).
+func (e *Engine) OnPiPStop(fn func()) {
+	e.mu.Lock()
+	e.onPiPStop = fn
+	e.mu.Unlock()
+}
+
 //export peliPiPState
 func peliPiPState(active C.int) {
 	e := audioTarget.Load()
@@ -807,8 +819,22 @@ func peliPiPState(active C.int) {
 	}
 	if active != 0 {
 		e.startPiPFeed()
-	} else {
-		e.stopPiPFeed()
+		return
+	}
+	e.stopPiPFeed()
+	e.suspendMu.Lock()
+	bg := e.held
+	e.suspendMu.Unlock()
+	if bg {
+		go func() {
+			e.pauseAndReport()
+			e.mu.Lock()
+			fn := e.onPiPStop
+			e.mu.Unlock()
+			if fn != nil {
+				fn()
+			}
+		}()
 	}
 }
 

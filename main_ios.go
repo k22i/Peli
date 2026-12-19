@@ -115,6 +115,9 @@ func main() {
 	engine := iosplayer.New(window.NativeWindow, player.SinkOf(p.players), p.db, appinfo.Version)
 	// An iPhone stays upright except in the player (rotation_ios.go).
 	player.UseEngine(p.players, rotatingEngine(engine))
+	// If PiP closes while Peli is in the background, close the party socket
+	// cleanly before iOS suspends the process.
+	engine.OnPiPStop(func() { party.Away(p.parties) })
 
 	// The floating tab bar goes over the webview in the same controller.
 	shell.UseWindow(window.NativeWindow)
@@ -209,8 +212,12 @@ func (p *peli) enterBackground(engine *iosplayer.Engine) {
 		defer application.IOS.EndBackgroundTask()
 		engine.Suspend()
 		// Close the party's socket on purpose, keeping the seat, so
-		// the reconnect loop doesn't spin while suspended.
-		party.Away(p.parties)
+		// the reconnect loop doesn't spin while suspended. While native PiP is
+		// active the process stays alive, so keep the party socket open for
+		// live pause/seek sync until PiP stops.
+		if !engine.PiPActive() {
+			party.Away(p.parties)
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), backgroundFlush-2*time.Second)
 		defer cancel()
 		var wg sync.WaitGroup
