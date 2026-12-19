@@ -2589,4 +2589,61 @@ describe("touch player", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/streams/series/tt0903747"));
     expect(router.state.location.search).toEqual({ video: "tt0903747:1:2" });
   });
+
+  it("toggles remaining time to total duration and exposes Fit/Fill and Picture & sound on iPad", async () => {
+    await openPlayer();
+    emit("player:state", {
+      ...playing,
+      chapters: [
+        { time: 0, title: "Opening" },
+        { time: 1800, title: "Act I" },
+      ],
+    });
+    const user = userEvent.setup();
+    const remaining = await screen.findByTestId("remaining");
+    expect(remaining).toHaveTextContent("-1:50:00");
+    await user.click(remaining);
+    expect(remaining).toHaveTextContent("2:00:00");
+
+    // Regular-width iPad promotes Fill, Chapters, and Picture & sound to the bottom row.
+    const row = screen.getByTestId("bottom-row");
+    expect(within(row).getByRole("button", { name: "Fill" })).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: /Chapters, Opening/ })).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "Picture & sound" })).toBeInTheDocument();
+    await user.click(within(row).getByRole("button", { name: "Fill" }));
+    expect(within(row).getByRole("button", { name: "Original" })).toBeInTheDocument();
+  });
+
+  it("resets subtitle timing and dismisses side sheets on swipe right", async () => {
+    await openPlayer();
+    emit("player:state", withTracks);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Audio and subtitles" }));
+    const sheet = await screen.findByRole("dialog", { name: "Audio and subtitles" });
+    await user.click(within(sheet).getByRole("button", { name: /^Timing/ }));
+    await user.click(within(sheet).getByRole("button", { name: "Later" }));
+    await waitFor(() => expect(mocks.setSubtitleDelay).toHaveBeenLastCalledWith(0.1));
+
+    const reset = await within(sheet).findByRole("button", { name: "Reset" });
+    await user.click(reset);
+    await waitFor(() => expect(mocks.setSubtitleDelay).toHaveBeenLastCalledWith(0));
+
+    // Swipe right past 80 px dismisses the side sheet.
+    fireEvent.pointerDown(sheet, {
+      pointerId: 1,
+      pointerType: "touch",
+      clientX: 100,
+      clientY: 200,
+    });
+    fireEvent.pointerMove(sheet, {
+      pointerId: 1,
+      pointerType: "touch",
+      clientX: 220,
+      clientY: 204,
+    });
+    fireEvent.pointerUp(sheet, { pointerId: 1, pointerType: "touch", clientX: 220, clientY: 204 });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Audio and subtitles" })).not.toBeInTheDocument(),
+    );
+  });
 });
