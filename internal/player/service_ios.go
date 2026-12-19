@@ -4,7 +4,9 @@ package player
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"net/url"
 	"path/filepath"
@@ -70,6 +72,43 @@ func UseEngine(s *Service, e playback.Engine) {
 			s.mu.Unlock()
 			emit(EventSystemVolume, level)
 		})
+	}
+	if m, ok := e.(interface{ OnMediaCommand(func(int, float64)) }); ok {
+		m.OnMediaCommand(s.mediaCommand)
+	}
+}
+
+// Remote command IDs matching PELI_MEDIA_* in internal/iosplayer/host_ios.h.
+const (
+	iosMediaPlay   = 1
+	iosMediaPause  = 2
+	iosMediaToggle = 3
+	iosMediaSeekBy = 4
+	iosMediaSeekTo = 5
+)
+
+// mediaCommand runs Lock-Screen / Control Center commands through Service so
+// watch-party gates apply just like user controls.
+func (s *Service) mediaCommand(command int, value float64) {
+	var err error
+	switch command {
+	case iosMediaPlay:
+		err = s.SetPaused(false)
+	case iosMediaPause:
+		err = s.SetPaused(true)
+	case iosMediaToggle:
+		err = s.SetPaused(!s.Snapshot().Paused)
+	case iosMediaSeekBy:
+		err = s.SeekBy(value)
+	case iosMediaSeekTo:
+		duration := s.Snapshot().Duration
+		if duration > 0 {
+			value = math.Min(value, duration)
+		}
+		err = s.Seek(math.Max(0, value))
+	}
+	if err != nil && !errors.Is(err, ErrNotPlaying) {
+		slog.Warn("player: iOS media command failed", "command", command, "error", err)
 	}
 }
 

@@ -16,9 +16,12 @@ type fakeEngine struct {
 	seeks  []float64
 	speeds []float64
 	scrubs []float64
-	loops  [][2]float64
-	pos    float64
+	loops   [][2]float64
+	pos     float64
+	onMedia func(int, float64)
 }
+
+func (f *fakeEngine) OnMediaCommand(fn func(int, float64)) { f.onMedia = fn }
 
 func (f *fakeEngine) Snapshot() State {
 	var st State
@@ -78,6 +81,15 @@ func TestGateRefusalKeepsTheEngineUntouched(t *testing.T) {
 	}
 	if len(e.loops) != 1 || e.loops[0] != [2]float64{-1, -1} {
 		t.Fatalf("loops = %v, want [[-1 -1]]", e.loops)
+	}
+	// Remote media commands also go through the gate.
+	if e.onMedia == nil {
+		t.Fatal("OnMediaCommand was not wired")
+	}
+	e.onMedia(iosMediaPlay, 0)
+	e.onMedia(iosMediaSeekBy, 10)
+	if len(e.pauses)+len(e.seeks) != 0 {
+		t.Fatalf("media commands bypassed gate: %+v", e)
 	}
 }
 

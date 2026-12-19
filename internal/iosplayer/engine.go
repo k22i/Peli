@@ -12,6 +12,7 @@
 package iosplayer
 
 /*
+#include <stdlib.h>
 #include "host_ios.h"
 */
 import "C"
@@ -140,6 +141,9 @@ type Engine struct {
 
 	watching    *playback.Watching
 	nowPlaying  playback.NowPlaying
+	mediaDirty  bool
+	mediaActive bool
+	onMedia     func(command int, value float64)
 	reportWhy   string
 	lastReport  time.Time
 	reportEvery time.Duration
@@ -477,6 +481,9 @@ func (e *Engine) Stop() error {
 	e.mu.Lock()
 	e.s = nil
 	e.watching = nil
+	e.nowPlaying = playback.NowPlaying{}
+	e.mediaDirty = false
+	e.mediaActive = false
 	// The closed file's track list (mpv's raw node tree, copied into Go) and
 	// its size go with it; nothing of the session it came from is kept.
 	e.trackList, e.subHidden = nil, false
@@ -522,6 +529,7 @@ func (e *Engine) closeSession(ses *session) {
 	before := C.peli_footprint()
 	C.peli_host_detach()
 	C.peli_host_awake(0)
+	C.peli_media_clear()
 	ses.m.destroy()
 	if ses.subDir != "" {
 		os.RemoveAll(ses.subDir)
@@ -784,13 +792,65 @@ func (e *Engine) SetSubtitleStyle(style playback.SubtitleStyle) error {
 	return nil
 }
 
-// SetNowPlaying remembers the current title metadata (used for screenshot
-// filenames; lock-screen controls are a separate follow-up).
+// SetNowPlaying names what plays for Lock-Screen / Control Center Now Playing
+// and screenshot filenames, until Stop.
 func (e *Engine) SetNowPlaying(np playback.NowPlaying) error {
 	e.mu.Lock()
-	e.nowPlaying = np
+	e.nowPlaying, e.mediaDirty = np, true
+	ses := e.s
 	e.mu.Unlock()
+	if ses != nil {
+		ses.m.wakeup()
+	}
 	return nil
+}
+
+// OnMediaCommand registers a handler for Lock-Screen / Control Center remote
+// commands (Play, Pause, Toggle, SeekBy, SeekTo). player.Service uses it so
+// remote commands respect the watch-party gate.
+func (e *Engine) OnMediaCommand(fn func(command int, value float64)) {
+	e.mu.Lock()
+	e.onMedia = fn
+	e.mu.Unlock()
+}
+
+//export peliMediaCommand
+func peliMediaCommand(command C.int, value C.double) {
+	e := audioTarget.Load()
+	if e == nil {
+		return
+	}
+	go e.handleMediaCommand(int(command), float64(value))
+}
+
+func (e *Engine) handleMediaCommand(command int, value float64) {
+	e.mu.Lock()
+	fn := e.onMedia
+	e.mu.Unlock()
+	if fn != nil {
+		fn(command, value)
+		return
+	}
+	var err error
+	switch command {
+	case C.PELI_MEDIA_PLAY:
+		err = e.SetPaused(false)
+	case C.PELI_MEDIA_PAUSE:
+		err = e.SetPaused(true)
+	case C.PELI_MEDIA_TOGGLE:
+		err = e.SetPaused(!e.Snapshot().Paused)
+	case C.PELI_MEDIA_SEEK_BY:
+		err = e.SeekBy(value)
+	case C.PELI_MEDIA_SEEK_TO:
+		st := e.Snapshot()
+		if st.Duration > 0 {
+			value = math.Min(value, st.Duration)
+		}
+		err = e.Seek(math.Max(0, value))
+	}
+	if err != nil && !errors.Is(err, playback.ErrNotPlaying) {
+		slog.Warn("iosplayer: media command failed", "command", command, "error", err)
+	}
 }
 
 func osCaptions() bool { return C.peli_system_captions() != 0 }
@@ -1170,6 +1230,7 @@ func (e *Engine) property(ses *session, name string, v any) {
 	case "duration":
 		st.Duration = playback.Number(v)
 		e.timeDirty = true
+		e.mediaDirty = true
 		return
 	case "demuxer-cache-duration":
 		st.Buffered = playback.Number(v)
@@ -1184,12 +1245,16 @@ func (e *Engine) property(ses *session, name string, v any) {
 			e.due(playback.ReportResumed)
 		}
 		st.Paused = paused
+		e.mediaDirty = true
 	case "paused-for-cache":
 		st.Buffering, _ = v.(bool)
 	case "cache-buffering-state":
 		st.BufferPercent = int(playback.Number(v))
 	case "seeking":
 		st.Seeking, _ = v.(bool)
+		if !st.Seeking {
+			e.mediaDirty = true
+		}
 	case "seekable":
 		st.Seekable, _ = v.(bool)
 	case "volume":
@@ -1198,6 +1263,7 @@ func (e *Engine) property(ses *session, name string, v any) {
 		st.Muted, _ = v.(bool)
 	case "speed":
 		st.Speed = playback.Number(v)
+		e.mediaDirty = true
 	case "sub-visibility":
 		// mpv's property is true when the subtitles show: the field is
 		// the other way round.
@@ -1272,7 +1338,49 @@ func (e *Engine) flush(ses *session) float64 {
 		report = e.reportNow(e.reportWhy)
 		e.reportWhy, e.lastReport = "", now
 	}
+	var media *struct {
+		np       playback.NowPlaying
+		paused   bool
+		position float64
+		duration float64
+		speed    float64
+		start    bool
+	}
+	if e.mediaDirty && ses != nil && e.state.Active {
+		media = &struct {
+			np       playback.NowPlaying
+			paused   bool
+			position float64
+			duration float64
+			speed    float64
+			start    bool
+		}{
+			np:       e.nowPlaying,
+			paused:   e.state.Paused,
+			position: e.state.Position,
+			duration: e.state.Duration,
+			speed:    e.state.Speed,
+			start:    !e.mediaActive,
+		}
+		e.mediaActive = true
+		e.mediaDirty = false
+	}
 	e.mu.Unlock()
+
+	if media != nil {
+		if media.start {
+			C.peli_media_start()
+		}
+		ct := C.CString(media.np.Title)
+		ca := C.CString(media.np.Subtitle)
+		paused := C.int(0)
+		if media.paused {
+			paused = 1
+		}
+		C.peli_media_show(ct, ca, paused, C.double(media.position), C.double(media.duration), C.double(media.speed))
+		C.free(unsafe.Pointer(ct))
+		C.free(unsafe.Pointer(ca))
+	}
 
 	if ses != nil && playing != ses.awake {
 		ses.awake = playing
@@ -1459,7 +1567,7 @@ func (e *Engine) pauseNow() {
 		e.state.Position = f
 	}
 	e.state.Paused = true
-	e.stateDirty, e.timeDirty, e.forceTime = true, true, true
+	e.stateDirty, e.timeDirty, e.forceTime, e.mediaDirty = true, true, true, true
 	if e.reportWhy == playback.ReportPlaying {
 		e.reportWhy = "" // superseded by this one
 	}

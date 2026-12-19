@@ -689,3 +689,85 @@ void peli_immersive(int on) {
 		}
 	});
 }
+
+// ---- Now Playing and Lock-Screen / Control Center remote commands -----------
+
+static BOOL g_mediaStarted;
+static const double kMediaSkip = 10;
+
+static MPRemoteCommandHandlerStatus send_media_command(int cmd, double value) {
+	peliMediaCommand(cmd, value);
+	return MPRemoteCommandHandlerStatusSuccess;
+}
+
+void peli_media_start(void) {
+	dispatch_async(dispatch_get_main_queue(), ^{
+		if (g_mediaStarted) return;
+		g_mediaStarted = YES;
+		[UIApplication.sharedApplication beginReceivingRemoteControlEvents];
+		MPRemoteCommandCenter *center = [MPRemoteCommandCenter sharedCommandCenter];
+		center.playCommand.enabled = YES;
+		[center.playCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *e) {
+			return send_media_command(PELI_MEDIA_PLAY, 0);
+		}];
+		center.pauseCommand.enabled = YES;
+		[center.pauseCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *e) {
+			return send_media_command(PELI_MEDIA_PAUSE, 0);
+		}];
+		center.togglePlayPauseCommand.enabled = YES;
+		[center.togglePlayPauseCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *e) {
+			return send_media_command(PELI_MEDIA_TOGGLE, 0);
+		}];
+		center.skipForwardCommand.enabled = YES;
+		center.skipForwardCommand.preferredIntervals = @[ @(kMediaSkip) ];
+		[center.skipForwardCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *e) {
+			return send_media_command(PELI_MEDIA_SEEK_BY, ((MPSkipIntervalCommandEvent *)e).interval);
+		}];
+		center.skipBackwardCommand.enabled = YES;
+		center.skipBackwardCommand.preferredIntervals = @[ @(kMediaSkip) ];
+		[center.skipBackwardCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *e) {
+			return send_media_command(PELI_MEDIA_SEEK_BY, -((MPSkipIntervalCommandEvent *)e).interval);
+		}];
+		center.changePlaybackPositionCommand.enabled = YES;
+		[center.changePlaybackPositionCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *e) {
+			return send_media_command(PELI_MEDIA_SEEK_TO, ((MPChangePlaybackPositionCommandEvent *)e).positionTime);
+		}];
+	});
+}
+
+void peli_media_show(const char *title, const char *artist, int paused, double position, double duration, double speed) {
+	NSString *t = title ? [NSString stringWithUTF8String:title] : @"";
+	NSString *a = artist ? [NSString stringWithUTF8String:artist] : @"";
+	dispatch_async(dispatch_get_main_queue(), ^{
+		NSMutableDictionary *info = [NSMutableDictionary dictionary];
+		info[MPNowPlayingInfoPropertyMediaType] = @(MPNowPlayingInfoMediaTypeVideo);
+		if (t.length > 0) info[MPMediaItemPropertyTitle] = t;
+		if (a.length > 0) info[MPMediaItemPropertyArtist] = a;
+		if (duration > 0) info[MPMediaItemPropertyPlaybackDuration] = @(duration);
+		info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = @(position);
+		info[MPNowPlayingInfoPropertyPlaybackRate] = @(paused ? 0.0 : speed);
+		info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = @1.0;
+		MPNowPlayingInfoCenter *center = [MPNowPlayingInfoCenter defaultCenter];
+		center.nowPlayingInfo = info;
+		center.playbackState = paused ? MPNowPlayingPlaybackStatePaused : MPNowPlayingPlaybackStatePlaying;
+	});
+}
+
+void peli_media_clear(void) {
+	dispatch_async(dispatch_get_main_queue(), ^{
+		if (g_mediaStarted) {
+			g_mediaStarted = NO;
+			MPRemoteCommandCenter *center = [MPRemoteCommandCenter sharedCommandCenter];
+			for (MPRemoteCommand *each in @[
+				     center.playCommand, center.pauseCommand, center.togglePlayPauseCommand,
+				     center.skipForwardCommand, center.skipBackwardCommand, center.changePlaybackPositionCommand
+			     ]) {
+				[each removeTarget:nil];
+			}
+			[UIApplication.sharedApplication endReceivingRemoteControlEvents];
+		}
+		MPNowPlayingInfoCenter *info = [MPNowPlayingInfoCenter defaultCenter];
+		info.nowPlayingInfo = nil;
+		info.playbackState = MPNowPlayingPlaybackStateStopped;
+	});
+}

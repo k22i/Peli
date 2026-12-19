@@ -95,5 +95,17 @@ void peli_immersive(int on);
 // peli_host_width is the video view's width in points, 0 when there is no
 // view. The docked watch party's inset is a share of it.
 double peli_host_width(void);
+// Now Playing and Lock-Screen / Control Center remote commands
+// (MPNowPlayingInfoCenter + MPRemoteCommandCenter). Commands come back to
+// Go via peliMediaCommand (exported from engine.go).
+#define PELI_MEDIA_PLAY 1
+#define PELI_MEDIA_PAUSE 2
+#define PELI_MEDIA_TOGGLE 3
+#define PELI_MEDIA_SEEK_BY 4
+#define PELI_MEDIA_SEEK_TO 5
+void peliMediaCommand(int command, double value);
+void peli_media_start(void);
+void peli_media_show(const char *title, const char *artist, int paused, double position, double duration, double speed);
+void peli_media_clear(void);
 
 #endif
