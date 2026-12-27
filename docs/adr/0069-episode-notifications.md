@@ -16,6 +16,7 @@ Peli knows what airs when (`lib/calendar.ts`) but only says so while its page is
 5. **A tap is a `links.Link`** (ADR-0070) naming the profile, title and episode.
 6. **Windows uses Wails' notifications service** for toasts and clicks; it writes its own registry keys, so the installer needs nothing. It can't schedule beyond the process, so reminders are kept in memory with one timer and **come only while Peli runs**. The timer wakes at least once a minute, so one that fell due during sleep shows on wake.
 7. **Linux is unsupported.**
+8. **A removed profile's reminders are dropped in Go.** Sign-out clears the frontend's record of them, but the pending identifiers carry the profile id. `notify.DropRemoved` removes those of profiles no longer in the store, at startup and after sign-in, sign-out, deletion and a profile refresh (`account.OnProfilesChanged`, wired in `main.go`), and every `Schedule` does the same. If the profile list can't be read, nothing is removed.
 
 ## Not done
 

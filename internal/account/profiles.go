@@ -233,7 +233,11 @@ func (s *Service) DeleteProfile(ctx context.Context, profileID uint64) error {
 			return err
 		}
 	}
-	return db.DeleteProfile(profileID)
+	if err := db.DeleteProfile(profileID); err != nil {
+		return err
+	}
+	s.changedProfiles()
+	return nil
 }
 
 // UnlockProfile checks a profile's PIN and marks it unlocked for this
@@ -480,6 +484,7 @@ func (s *Service) RefreshProfiles(ctx context.Context) error {
 	if err != nil || !changed {
 		return err
 	}
+	s.changedProfiles()
 	current, err := db.CurrentProfile()
 	if err != nil {
 		return err

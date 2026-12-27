@@ -20,6 +20,8 @@ metadata:
 - `localStorage` `peli.reminders.<profileId>` keeps the last list and checked times, so a show whose meta is gone (offline, or evicted: the persisted cache keeps 60 details) keeps its reminders. An empty list with never-seen shows isn't sent.
 - Only the profile in use is refreshed; a PIN profile only after unlock.
 
+**Removed profiles:** dropped in Go, not the frontend (sign-out clears its record). `notify.DropRemoved` compares pending `episode:<id>:` with the store's profiles; `account.OnProfilesChanged` (startup, sign-in, sign-out, delete, refresh) calls it from `main.go`, and `Schedule` does the same. An unreadable list removes nothing. A new path that removes profiles must call `changedProfiles`.
+
 **Gotchas:**
 - `UNUserNotificationCenter` throws without a bundle identifier; keep the `available()` check in every C entry point.
 - Wails sets its own center delegate in iOS `didFinishLaunching` (and again if its `ios_post_notification` is ever called, which would replace ours). Ours is set from `+load` after it and forwards non-reminders.

@@ -8,6 +8,8 @@ package notify
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
+	"slices"
 	"sync"
 	"time"
 )
@@ -75,10 +77,47 @@ type Service struct {
 	// together, or two profiles' could pass the cap between them.
 	mu  sync.Mutex
 	now func() time.Time
+	// The profiles on this device (UseProfiles).
+	profiles func() ([]uint64, error)
 }
 
 // NewService returns a Service on this platform's notifications.
 func NewService() *Service { return &Service{p: newPlatform(), now: time.Now} }
+
+// UseProfiles tells s which profiles exist, so it can drop the reminders of
+// removed ones. Call it before the app runs. A function rather than a method,
+// so Wails doesn't bind it.
+func UseProfiles(s *Service, profiles func() ([]uint64, error)) { s.profiles = profiles }
+
+// DropRemoved removes the pending reminders of profiles that no longer exist
+// (signed out, deleted). It asks the system and waits, so keep it off the main
+// thread.
+func DropRemoved(s *Service) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	pending, err := s.p.pending()
+	if err != nil {
+		return // no notifications here, so nothing pending
+	}
+	_, gone := split(pending, s.exists())
+	if len(gone) == 0 {
+		return
+	}
+	if err := s.p.apply(gone, nil); err != nil {
+		slog.Warn("notify: removed profiles' reminders not dropped", "error", err)
+	}
+}
+
+// exists answers whether a profile is still on this device. With no list to
+// go by, every profile is: nothing is removed on a guess.
+func (s *Service) exists() func(uint64) bool {
+	if s.profiles != nil {
+		if ids, err := s.profiles(); err == nil {
+			return func(id uint64) bool { return slices.Contains(ids, id) }
+		}
+	}
+	return func(uint64) bool { return true }
+}
 
 // Permission says whether Peli may notify, without asking.
 func (s *Service) Permission() string { return s.p.permission() }
@@ -114,8 +153,14 @@ func (s *Service) Schedule(profileID uint64, reminders []Reminder) error {
 	if err != nil {
 		return fail(CodeFailed)
 	}
+	exists := s.exists()
+	// A list sent for a profile just removed only clears it.
+	if !exists(profileID) {
+		reminders = nil
+	}
+	pending, gone := split(pending, exists)
 	remove, add := plan(profileID, reminders, pending, s.now().UnixMilli())
-	if err := s.p.apply(remove, add); err != nil {
+	if err := s.p.apply(append(gone, remove...), add); err != nil {
 		return fail(CodeFailed)
 	}
 	return nil

@@ -128,6 +128,30 @@ func TestScheduleRefusals(t *testing.T) {
 	}
 }
 
+func TestRemovedProfilesRemindersAreDropped(t *testing.T) {
+	f := &fake{granted: PermissionGranted, items: map[string]int64{}}
+	s := service(f)
+	schedule(t, s, 1, reminder("a", now+1))
+	schedule(t, s, 2, reminder("b", now+2))
+	schedule(t, s, 12, reminder("c", now+3))
+
+	// A list that can't be read removes nothing.
+	UseProfiles(s, func() ([]uint64, error) { return nil, errors.New("closed") })
+	DropRemoved(s)
+	want(t, f, "episode:12:c", "episode:1:a", "episode:2:b")
+
+	// Signing out leaves the guest, 1.
+	UseProfiles(s, func() ([]uint64, error) { return []uint64{1}, nil })
+	DropRemoved(s)
+	want(t, f, "episode:1:a")
+
+	// A late list for a removed profile doesn't bring it back, and a
+	// Schedule clears leftovers too.
+	f.items["episode:12:c"] = now + 3
+	schedule(t, s, 2, reminder("b", now+2))
+	want(t, f, "episode:1:a")
+}
+
 // A test binary has no bundle identifier, as wails3 dev's bare binary has
 // none: UNUserNotificationCenter would throw there.
 func TestUnbundledBinaryIsUnsupported(t *testing.T) {

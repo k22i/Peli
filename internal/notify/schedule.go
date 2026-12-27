@@ -43,6 +43,20 @@ func prefix(profileID uint64) string {
 	return "episode:" + strconv.FormatUint(profileID, 10) + ":"
 }
 
+// split separates the pending reminders of profiles that exist from the
+// identifiers of the rest.
+func split(pending []entry, exists func(uint64) bool) (kept []entry, gone []string) {
+	for _, e := range pending {
+		owner, _, _ := strings.Cut(strings.TrimPrefix(e.Ident, "episode:"), ":")
+		if id, err := strconv.ParseUint(owner, 10, 64); err == nil && !exists(id) {
+			gone = append(gone, e.Ident)
+		} else {
+			kept = append(kept, e)
+		}
+	}
+	return kept, gone
+}
+
 // plan works out what replacing profileID's reminders means: the soonest
 // MaxReminders over all profiles stay, past ones are dropped, and whatever
 // lost its place is removed. Another profile's evicted reminders come back

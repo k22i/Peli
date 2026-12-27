@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"embed"
+	"errors"
 	"os"
 	"path/filepath"
 
@@ -194,11 +195,33 @@ func newPeli(dbPath string) *peli {
 	// What plays on a TV counts like what plays here.
 	p.casting = cast.NewService(cast.Config{Version: appinfo.Version, Report: report})
 	p.reminders = notify.NewService()
+	// A removed profile's reminders are pending in the system still (ADR-0069).
+	notify.UseProfiles(p.reminders, p.profileIDs)
+	account.OnProfilesChanged(p.accounts, func() {
+		safego.Go("notify: removed profiles", func() { notify.DropRemoved(p.reminders) })
+	})
 	p.backups = backup.NewService(backup.Config{
 		Open:    func() *store.Store { return store.Opened(p.db) },
 		Version: appinfo.Version,
 	})
 	return p
+}
+
+// profileIDs lists the profiles on this device.
+func (p *peli) profileIDs() ([]uint64, error) {
+	s := store.Opened(p.db)
+	if s == nil {
+		return nil, errors.New("store not open")
+	}
+	profiles, err := s.Profiles()
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uint64, len(profiles))
+	for i, profile := range profiles {
+		ids[i] = profile.ID
+	}
+	return ids, nil
 }
 
 // extras are the platform services that join the shared ones; nil is left

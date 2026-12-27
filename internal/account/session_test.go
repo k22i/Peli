@@ -392,6 +392,24 @@ func TestSignOutPushesWhatIsQueued(t *testing.T) {
 	}
 }
 
+// What keeps things for a profile outside the store (notifications) hears of a
+// sign-out once the profiles are gone.
+func TestSignOutTellsOfRemovedProfiles(t *testing.T) {
+	f, _, _ := signedIn(t)
+	var left []store.Profile
+	calls := 0
+	OnProfilesChanged(f.service, func() {
+		calls++
+		left, _ = f.store.Profiles()
+	})
+	if err := f.service.SignOut(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 || len(left) != 0 {
+		t.Fatalf("calls = %d with profiles %+v, want once with none left", calls, left)
+	}
+}
+
 // Offline, the push fails at once and the sign-out still goes ahead.
 func TestSignOutOfflineStillSignsOutWithAFlusher(t *testing.T) {
 	f, _, _ := signedIn(t)

@@ -81,6 +81,10 @@ type Service struct {
 	// Sends what is queued before a sign-out removes it (#30).
 	flusher Flusher
 
+	// Told when the profiles on this device may have changed
+	// (OnProfilesChanged).
+	profilesChanged func()
+
 	// Tells the frontend of a profiles refresh that changed something, and
 	// the stock avatars' images, read once a run (RefreshProfiles).
 	emitProfiles func(ProfilesChanged)
@@ -122,6 +126,18 @@ const flushWithin = 10 * time.Second
 // isn't a method, so Wails doesn't bind it.
 func FlushOnSignOut(service *Service, flusher Flusher) { service.flusher = flusher }
 
+// OnProfilesChanged has service call changed at startup and after profiles may
+// have been removed or replaced, so what is kept outside the store for a
+// profile can follow (notifications, ADR-0069). changed runs inside the
+// service's lock: it mustn't block or call back into the service.
+func OnProfilesChanged(service *Service, changed func()) { service.profilesChanged = changed }
+
+func (s *Service) changedProfiles() {
+	if s.profilesChanged != nil {
+		s.profilesChanged()
+	}
+}
+
 // SessionOf returns service's session, for calling the backend from Go. It
 // isn't a method, so Wails doesn't bind it.
 func SessionOf(service *Service) *Session { return service.session }
@@ -138,6 +154,8 @@ func (s *Service) ServiceStartup(ctx context.Context, _ application.ServiceOptio
 	s.restoreServer()
 	ctx, s.stop = context.WithCancel(context.WithoutCancel(ctx))
 	go s.session.run(ctx, checkEvery)
+	// The store has started by now; a removal cut short last run is made up.
+	s.changedProfiles()
 	return nil
 }
 
@@ -253,6 +271,7 @@ func (s *Service) link(ctx context.Context, session nuvio.Session, avatars <-cha
 		linked, err = store.Opened(s.store).LinkNuvioProfiles(session.UserID, profiles)
 		return err
 	})
+	s.changedProfiles()
 	return linked, err
 }
 
@@ -319,10 +338,13 @@ func (s *Service) signOut(ctx context.Context) error {
 		}
 		cancel()
 	}
-	return s.session.end(ctx, func() error {
+	err := s.session.end(ctx, func() error {
 		db := store.Opened(s.store)
 		return errors.Join(db.RemoveNuvioProfiles(), db.ClearCache())
 	})
+	// Even after an error: the profiles may be gone already.
+	s.changedProfiles()
+	return err
 }
 
 // ErrProfileLocked means the profile needs its PIN before it can be used
