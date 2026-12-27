@@ -16,12 +16,16 @@ import (
 	"github.com/k22i/Peli/internal/animelist"
 	"github.com/k22i/Peli/internal/appinfo"
 	"github.com/k22i/Peli/internal/backend"
+	"github.com/k22i/Peli/internal/backup"
+	"github.com/k22i/Peli/internal/cast"
 	"github.com/k22i/Peli/internal/diagnostics"
 	"github.com/k22i/Peli/internal/downloads"
 	"github.com/k22i/Peli/internal/haptics"
 	"github.com/k22i/Peli/internal/licences"
+	"github.com/k22i/Peli/internal/links"
 	"github.com/k22i/Peli/internal/livetv"
 	"github.com/k22i/Peli/internal/markers"
+	"github.com/k22i/Peli/internal/notify"
 	"github.com/k22i/Peli/internal/nuvio"
 	"github.com/k22i/Peli/internal/pairing"
 	"github.com/k22i/Peli/internal/party"
@@ -87,6 +91,12 @@ type peli struct {
 	// player.GateWith, below). Nuvio's backend keeps the membership, so the
 	// party works on both builds.
 	parties *party.Service
+	// casting plays on a TV instead (ADR-0068).
+	casting *cast.Service
+	// reminders are the new-episode notifications (ADR-0069).
+	reminders *notify.Service
+	// backups saves a profile to a file and back (ADR-0072).
+	backups *backup.Service
 
 	// diag is the logs, crash files and the frontend's error reports
 	// (#127): main_desktop.go and main_ios.go make it, before newPeli.
@@ -174,9 +184,17 @@ func newPeli(dbPath string) *peli {
 	p.anilistAddon = anilistaddon.New(anilistClient, p.animeList, anilistaddon.KitsuURL, appinfo.Version)
 	p.addonFetcher.Register(anilistaddon.Name, p.anilistAddon)
 	safego.Go("animelist: download", func() { p.animeList.Warm(context.Background()) })
-	player.ReportTo(p.players, func(r playback.Report) {
+	report := func(r playback.Report) {
 		p.watched.Report(r)
 		tracking.Report(p.trackers, r)
+	}
+	player.ReportTo(p.players, report)
+	// What plays on a TV counts like what plays here.
+	p.casting = cast.NewService(cast.Config{Version: appinfo.Version, Report: report})
+	p.reminders = notify.NewService()
+	p.backups = backup.NewService(backup.Config{
+		Open:    func() *store.Store { return store.Opened(p.db) },
+		Version: appinfo.Version,
 	})
 	return p
 }
@@ -205,6 +223,12 @@ func (p *peli) services(x extras) []application.Service {
 	list = append(list, application.NewService(&haptics.Service{}))
 	// The Home Screen icon menu (#141); a no-op on the desktop.
 	list = append(list, application.NewService(&quickactions.Service{}))
+	// peli:// links and notification taps (ADR-0070).
+	list = append(list, application.NewService(&links.Service{}))
+	list = append(list, application.NewServiceWithOptions(p.reminders,
+		application.ServiceOptions{MarshalError: notify.MarshalError}))
+	list = append(list, application.NewServiceWithOptions(p.backups,
+		application.ServiceOptions{MarshalError: backup.MarshalError}))
 	if p.diag != nil {
 		list = append(list, application.NewService(p.diag))
 	}
@@ -245,6 +269,9 @@ func (p *peli) services(x extras) []application.Service {
 			application.ServiceOptions{MarshalError: player.MarshalError}),
 		// Seek-bar thumbnails for the player.
 		application.NewService(p.previews),
+		// After the trackers and the store, so its last report still lands.
+		application.NewServiceWithOptions(p.casting,
+			application.ServiceOptions{MarshalError: cast.MarshalError}),
 	)
 	// After the player, so it leaves the party first on the way out.
 	list = append(list, application.NewServiceWithOptions(p.parties,

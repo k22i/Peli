@@ -46,6 +46,8 @@ const (
 	CodeNotPlaylist = "not_playlist" // no channels in it
 	CodeNotGuide    = "not_guide"    // not XMLTV, or no programme in it
 	CodeKeychain    = "keychain"     // the URLs couldn't be kept or read
+	CodeDenied      = "denied"       // the server refused the username and password
+	CodeNoCatchUp   = "no_catch_up"  // the channel doesn't keep that programme
 	CodeFailed      = "failed"
 )
 
@@ -102,18 +104,33 @@ type Config struct {
 // or file name stands in. GuideURL may be "": the playlist's url-tvg or
 // x-tvg-url header stands in. Each URL is http(s)://, file:// or a local
 // path ("/…", "~/…", "C:\…").
+//
+// With Kind KindXtream, Server ("http://host:port"), Username and Password
+// stand in for PlaylistURL (ADR-0071); GuideURL may still override the
+// server's own guide.
 type SourceInput struct {
 	ProfileID   uint64 `json:"profileId"`
+	Kind        string `json:"kind"`
 	Name        string `json:"name"`
 	PlaylistURL string `json:"playlistUrl"`
 	GuideURL    string `json:"guideUrl"`
+	Server      string `json:"server"`
+	Username    string `json:"username"`
+	Password    string `json:"password"`
 }
+
+// Kinds of source; "" is KindM3U, as in records from before kinds.
+const (
+	KindM3U    = "m3u"
+	KindXtream = "xtream"
+)
 
 // Source is a source as the frontend sees it: the store's record and what
 // the last refresh found. It never holds a URL.
 type Source struct {
 	ID        string `json:"id"`
 	ProfileID uint64 `json:"profileId"`
+	Kind      string `json:"kind"`
 	Name      string `json:"name"`
 	CreatedAt int64  `json:"createdAt"` // unix ms
 	UpdatedAt int64  `json:"updatedAt"` // unix ms
@@ -151,6 +168,9 @@ type Channel struct {
 	Group   string `json:"group"`
 	TvgID   string `json:"tvgId"`
 	TvgName string `json:"tvgName"`
+	// CatchUpDays is how far back the channel's programmes can still be
+	// played (CatchUp), 0 for not at all.
+	CatchUpDays int `json:"catchUpDays"`
 }
 
 // Programme is one guide entry. Times are unix ms.

@@ -42,6 +42,9 @@ type Title struct {
 	IMDbID  string `json:"imdbId"`
 	Season  int    `json:"season"`
 	Episode int    `json:"episode"`
+	// KitsuID names an anime entry, whose episodes count from 1 and have no
+	// season; 0 for none. AniSkip answers for these.
+	KitsuID int `json:"kitsuId,omitempty"`
 }
 
 // Settings is where the service reads whether it may ask IntroDB: the

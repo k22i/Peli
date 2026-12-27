@@ -96,6 +96,7 @@ const source: Source = {
   createdAt: 1,
   updatedAt: 1,
   hasGuide: true,
+  kind: "m3u",
   guideFromPlaylist: false,
   channels: 5,
   guideChannels: 5,
@@ -116,6 +117,7 @@ const channel = (id: string, number: number, name: string, group: string): Chann
   group,
   tvgId: "",
   tvgName: "",
+  catchUpDays: 0,
 });
 
 const newsOne = channel("src1:1", 1, "News One", "News");

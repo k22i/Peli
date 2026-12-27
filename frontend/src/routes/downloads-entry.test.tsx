@@ -206,6 +206,7 @@ const device: DeviceSettings = {
   downloadsCapGB: 50,
   downloadsWiFiOnly: true,
   skipProfilePicker: false,
+  language: "",
   quality: defaultQuality,
   audio: defaultAudio,
   subtitles: {

@@ -73,6 +73,7 @@ const channel = (changes: Partial<Channel> = {}): Channel => ({
   group: "News",
   tvgId: "bbc1",
   tvgName: "BBC One",
+  catchUpDays: 0,
   ...changes,
 });
 

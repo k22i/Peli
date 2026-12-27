@@ -61,6 +61,7 @@ function source(changes: Partial<Source> = {}): Source {
     createdAt: at,
     updatedAt: at + 60_000,
     hasGuide: true,
+    kind: "m3u",
     guideFromPlaylist: false,
     channels: 120,
     guideChannels: 110,

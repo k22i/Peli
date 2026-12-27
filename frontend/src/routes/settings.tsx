@@ -6,8 +6,11 @@ import { ProfileAvatar } from "@/components/account/profile-avatar";
 import { SignOutDialog } from "@/components/account/sign-out-dialog";
 import { AudioLanguagesRow } from "@/components/settings/audio-languages";
 import { DiagnosticsRows } from "@/components/settings/diagnostics-rows";
+import { BackupRows } from "@/components/settings/backup-rows";
 import { DownloadsPane } from "@/components/settings/downloads-pane";
+import { LanguageRow } from "@/components/settings/language-row";
 import { LiveTVPane } from "@/components/settings/livetv-pane";
+import { NotificationRows } from "@/components/settings/notification-rows";
 import { LicencesDialog } from "@/components/settings/licences-dialog";
 import {
   defaultPane,
@@ -369,6 +372,7 @@ function AccountPane({ title }: { title: string }) {
         </SettingRow>
         <AskWhoRow />
       </SettingsGroup>
+      {profile.id !== undefined && <BackupRows profileId={profile.id} />}
     </SettingsPaneView>
   );
 }
@@ -618,6 +622,7 @@ function PlaybackPane({ title, profileId }: { title: string; profileId: number |
                 />
               </SettingRow>
             </SettingsGroup>
+            {profileId !== undefined && <NotificationRows profileId={profileId} />}
             {/* #69: chapters first, IntroDB for files without them. */}
             <SettingsGroup title="Intros and credits">
               <SettingRow
@@ -1192,6 +1197,7 @@ function LanguagesPane({ title, profileId }: { title: string; profileId: number 
           return (
             <>
               <SettingsGroup title="Languages">
+                <LanguageRow />
                 <AudioLanguagesRow
                   value={audioLanguagesOf(settings)}
                   onChange={(audioLanguages) => setProfile({ audioLanguages })}

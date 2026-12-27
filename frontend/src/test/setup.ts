@@ -117,6 +117,9 @@ vi.mock("@bindings/party", () => ({
     // The account's live parties (ADR-0067): none, unless a test says so.
     AccountParties: vi.fn<() => Promise<unknown[] | null>>(() => Promise.resolve([])),
     CatchUp: vi.fn<() => Promise<void>>(() => Promise.resolve()),
+    // Nothing to go back to (ADR-0070).
+    LastParty: vi.fn<() => Promise<unknown>>(() => Promise.resolve(null)),
+    ForgetLastParty: vi.fn<() => Promise<void>>(() => Promise.resolve()),
     SetHostOnly: vi.fn<() => Promise<void>>(() => Promise.resolve()),
     SetSharing: vi.fn<() => Promise<void>>(() => Promise.resolve()),
     SwitchTo: vi.fn<() => Promise<void>>(() => Promise.resolve()),
@@ -176,9 +179,75 @@ vi.mock("@bindings/livetv", () => ({
         cancel: vi.fn<() => void>(),
       }),
     ),
+    CatchUp: vi.fn<() => Promise<unknown>>(() =>
+      Object.assign(Promise.reject(new Error("livetv: no_catch_up")), {
+        cancel: vi.fn<() => void>(),
+      }),
+    ),
     Favourites: vi.fn<() => Promise<string[]>>(() => cancels([])),
     SetFavourite: vi.fn<() => Promise<string[]>>(() => cancels([])),
     Recent: vi.fn<() => Promise<string[]>>(() => cancels([])),
+  },
+}));
+
+// Playing on a TV (ADR-0068): no devices, nothing playing.
+function nothing() {
+  return vi.fn<() => Promise<void>>(() => cancels(undefined));
+}
+vi.mock("@bindings/cast", () => {
+  return {
+    Service: {
+      Look: nothing(),
+      Devices: vi.fn<() => Promise<unknown>>(() => cancels({ looking: false, devices: [] })),
+      Supports: vi.fn<() => Promise<unknown>>(() => cancels({ ok: true, reason: "", sure: true })),
+      Play: nothing(),
+      State: vi.fn<() => Promise<unknown>>(() =>
+        cancels({
+          status: "idle",
+          device: null,
+          title: "",
+          subtitle: "",
+          poster: "",
+          position: 0,
+          duration: 0,
+          volume: 1,
+          muted: false,
+          error: "",
+          watching: null,
+        }),
+      ),
+      Resume: nothing(),
+      Pause: nothing(),
+      Seek: nothing(),
+      SetVolume: nothing(),
+      SetMuted: nothing(),
+      Stop: nothing(),
+    },
+  };
+});
+
+// peli:// links (ADR-0070): none waiting.
+vi.mock("@bindings/links", () => ({
+  Service: { TakePending: vi.fn<() => Promise<unknown>>(() => cancels(null)) },
+}));
+
+// New-episode notifications (ADR-0069): this build can't.
+vi.mock("@bindings/notify", () => ({
+  Service: {
+    Permission: vi.fn<() => Promise<string>>(() => cancels("unsupported")),
+    Request: vi.fn<() => Promise<string>>(() => cancels("unsupported")),
+    Schedule: vi.fn<() => Promise<void>>(() => cancels(undefined)),
+  },
+}));
+
+// Backups (ADR-0072): every dialog is cancelled.
+vi.mock("@bindings/backup", () => ({
+  Service: {
+    Save: vi.fn<() => Promise<boolean>>(() => cancels(false)),
+    Open: vi.fn<() => Promise<unknown>>(() => cancels(null)),
+    Restore: vi.fn<() => Promise<unknown>>(() =>
+      cancels({ library: 0, progress: 0, watched: 0, addons: 0 }),
+    ),
   },
 }));
 

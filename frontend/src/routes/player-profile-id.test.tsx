@@ -146,6 +146,7 @@ const device = {
   downloadsCapGB: 50,
   downloadsWiFiOnly: true,
   skipProfilePicker: false,
+  language: "",
   subtitles: { always: false, style: settings.subtitleStyle },
 };
 

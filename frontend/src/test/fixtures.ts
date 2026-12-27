@@ -42,6 +42,7 @@ export const profileSettings = (changes: Partial<ProfileSettings> = {}): Profile
   animeInMoviesAndShows: false,
   animePosterAddon: "",
   hideSpoilers: false,
+  episodeNotifications: false,
   picture: {
     preset: "standard",
     brightness: 0,
@@ -105,6 +106,7 @@ export const deviceSettings = (changes: Partial<DeviceSettings> = {}): DeviceSet
   downloadsWiFiOnly: true,
   // Who's watching is asked at launch until the picker's "Don't ask again".
   skipProfilePicker: false,
+  language: "",
   subtitles: {
     always: false,
     style: {

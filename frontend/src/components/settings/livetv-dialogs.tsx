@@ -65,7 +65,15 @@ function AddSourceForm({ profileId, onDone }: { profileId: number; onDone: () =>
     event.preventDefault();
     if (playlistUrl.trim() === "") return;
     add.mutate(
-      { name: name.trim(), playlistUrl: playlistUrl.trim(), guideUrl: guideUrl.trim() },
+      {
+        kind: "m3u",
+        name: name.trim(),
+        playlistUrl: playlistUrl.trim(),
+        guideUrl: guideUrl.trim(),
+        server: "",
+        username: "",
+        password: "",
+      },
       {
         onSuccess: () => {
           onDone();

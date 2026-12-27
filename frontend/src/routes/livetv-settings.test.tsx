@@ -69,6 +69,7 @@ const source = (changes: Partial<Source> = {}): Source => ({
   createdAt: now - 7 * 24 * 60 * 60_000,
   updatedAt: now - 5 * 60_000,
   hasGuide: true,
+  kind: "m3u",
   guideFromPlaylist: false,
   channels: 1234,
   guideChannels: 400,
@@ -184,9 +185,13 @@ describe("settings › live tv", () => {
     await waitFor(() =>
       expect(LiveTV.AddSource).toHaveBeenCalledExactlyOnceWith({
         profileId: 2,
+        kind: "m3u",
         name: "",
         playlistUrl: "https://example.com/list.m3u",
         guideUrl: "",
+        server: "",
+        username: "",
+        password: "",
       }),
     );
     await waitFor(() =>

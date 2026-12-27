@@ -464,6 +464,14 @@ func (s *Service) AccountParties() []AccountParty {
 	return parties
 }
 
+// LastParty returns the party to offer going back to, nil for none: only
+// after Peli quit in the middle of one, while it's fresh, and never for a
+// kids profile.
+func (s *Service) LastParty() *LastParty { return nil }
+
+// ForgetLastParty drops it: the user said no.
+func (s *Service) ForgetLastParty() {}
+
 // SetHostOnly lets only the host control playback, or everyone (the host
 // only).
 func (s *Service) SetHostOnly(on bool) error {

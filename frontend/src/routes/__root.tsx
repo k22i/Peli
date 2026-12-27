@@ -18,13 +18,16 @@ import {
   useSessionEndedRedirect,
   useUnlockedProfiles,
 } from "@/lib/account";
+import { useCastEvents } from "@/lib/cast";
 import { DownloadQueueRunner } from "@/lib/download-pick";
 import { useDownloadEvents } from "@/lib/downloads";
+import { useLinkHandler } from "@/lib/links";
 import { useLiveTVEvents } from "@/lib/livetv";
 import { usePartyEvents, usePartyToasts } from "@/lib/party";
 import { isIOS } from "@/lib/platform";
 import { accountQuery, beforeProfile, currentProfileQuery, useCurrentProfile } from "@/lib/profile";
 import { QuickActionSync, useQuickActionHandler } from "@/lib/quick-actions";
+import { ReminderSync } from "@/lib/reminders";
 import { deviceSettingsQuery } from "@/lib/settings";
 import { useConnectionEvents, useSyncEvents, useSyncProfile } from "@/lib/sync";
 import { TitlePrefetchProvider } from "@/lib/title-prefetch";
@@ -70,6 +73,8 @@ function RootLayout() {
   useDownloadEvents();
   // Live TV (ADR-0066), likewise.
   useLiveTVEvents();
+  // Playing on a TV (ADR-0068), likewise.
+  useCastEvents();
   useConnectionEvents();
   useTrackingEvents();
   usePartyEvents(useQueryClient());
@@ -93,11 +98,13 @@ function RootLayout() {
   const inUse = !beforeProfile.has(location.pathname);
   const { data: current } = useQuery({ ...currentProfileQuery, enabled: inUse });
   const unlocked = useUnlockedProfiles();
-  useQuickActionHandler(
+  const ready =
     inUse &&
-      current?.id !== undefined &&
-      (current.pinEnabled !== true || unlocked.includes(current.id)),
-  );
+    current?.id !== undefined &&
+    (current.pinEnabled !== true || unlocked.includes(current.id));
+  useQuickActionHandler(ready);
+  // peli:// links and notification taps wait for the same (ADR-0070).
+  useLinkHandler(ready);
   // Says when a release is found, and again when it's ready. Not over a
   // film: it waits until the player closes (#83).
   useUpdateToast(location.pathname === "/player");
@@ -140,6 +147,9 @@ function ProfileGate() {
     <AppShell>
       {isIOS() && current.id !== undefined && (
         <QuickActionSync profileId={current.id} locked={current.pinEnabled} />
+      )}
+      {current.id !== undefined && (
+        <ReminderSync profileId={current.id} locked={current.pinEnabled} />
       )}
       <TitlePrefetchProvider profileId={current.id}>
         <Outlet />

@@ -432,6 +432,13 @@ func (s *Service) Stream(profileID uint64, channelID string) (streams.Source, er
 	}, nil
 }
 
+// CatchUp returns the stream of a programme the channel has already shown, or
+// is showing, from its start (ADR-0071): start and stop are the programme's,
+// unix ms.
+func (s *Service) CatchUp(profileID uint64, channelID string, start, stop int64) (streams.Source, error) {
+	return streams.Source{}, fail(CodeNoCatchUp)
+}
+
 // Favourites returns the profile's favourite channel ids, oldest first.
 func (s *Service) Favourites(profileID uint64) ([]string, error) {
 	db, err := s.store()

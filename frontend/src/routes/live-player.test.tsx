@@ -123,6 +123,7 @@ const channels: Channel[] = [
     group: "",
     tvgId: "",
     tvgName: "",
+    catchUpDays: 0,
   },
   {
     id: "src:bbb",
@@ -133,6 +134,7 @@ const channels: Channel[] = [
     group: "",
     tvgId: "",
     tvgName: "",
+    catchUpDays: 0,
   },
   {
     id: "src:ccc",
@@ -143,6 +145,7 @@ const channels: Channel[] = [
     group: "",
     tvgId: "",
     tvgName: "",
+    catchUpDays: 0,
   },
 ];
 

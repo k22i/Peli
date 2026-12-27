@@ -342,6 +342,7 @@ beforeEach(() => {
     downloadsCapGB: 50,
     downloadsWiFiOnly: true,
     skipProfilePicker: false,
+    language: "",
     subtitles: {
       always: false,
       style: {
@@ -1953,6 +1954,7 @@ describe("skip intro and credits", () => {
       downloadsCapGB: 50,
       downloadsWiFiOnly: true,
       skipProfilePicker: false,
+      language: "",
       quality: defaultQuality,
       audio: defaultAudio,
       subtitles: {

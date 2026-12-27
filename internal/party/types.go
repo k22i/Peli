@@ -154,6 +154,15 @@ type Preview struct {
 	MaxMembers int    `json:"maxMembers"`
 }
 
+// LastParty is the party this device was in when Peli last quit without
+// leaving it, for going back in (ADR-0070).
+type LastParty struct {
+	Code  string `json:"code"`
+	Title string `json:"title"`
+	// At is when this device was last in it, unix ms.
+	At int64 `json:"at"`
+}
+
 // Kinds of Notice.
 const (
 	// NoticeAction: Name paused, resumed, seeked to PositionMs or changed

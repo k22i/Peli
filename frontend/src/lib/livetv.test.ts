@@ -31,6 +31,7 @@ const channel = (fields: Partial<Channel> & Pick<Channel, "id" | "name">): Chann
   group: fields.group ?? "",
   tvgId: fields.tvgId ?? "",
   tvgName: fields.tvgName ?? "",
+  catchUpDays: 0,
 });
 
 const programme = (

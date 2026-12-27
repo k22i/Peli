@@ -74,6 +74,9 @@ type ProfileSettings struct {
 	// watched or started, each until it's revealed. Off unless the
 	// profile turns it on; a kids profile has its own switch too.
 	HideSpoilers bool `json:"hideSpoilers"`
+	// EpisodeNotifications tells this profile about new episodes of the
+	// shows in its library (ADR-0069). Off unless the profile turns it on.
+	EpisodeNotifications bool `json:"episodeNotifications"`
 	// Picture is the adjustment every title plays with, unless it has its
 	// own (TitleAdjustments); PicturePresets are the profile's own presets.
 	Picture        Picture        `json:"picture"`
@@ -215,6 +218,9 @@ type DeviceSettings struct {
 	// turned on; the picker stays a menu away. A PIN-locked profile still
 	// asks for its PIN.
 	SkipProfilePicker bool `json:"skipProfilePicker"`
+	// Language is the language of Peli's own text: one of the frontend's
+	// catalogues ("fr", "pt-BR"), or "" for the system's (ADR-0074).
+	Language string `json:"language"`
 }
 
 var (
@@ -237,6 +243,7 @@ var (
 	ErrInvalidSettings    = errors.New("store: invalid settings")
 
 	languageCode = regexp.MustCompile(`^[a-z]{2,3}$`)
+	appLanguage  = regexp.MustCompile(`^([a-z]{2,3}(-[A-Z]{2})?)?$`)
 )
 
 // DownloadCaps are the caps in GB that Settings › Downloads offers for the
@@ -435,6 +442,9 @@ func (s *Store) SaveDeviceSettings(settings DeviceSettings) error {
 		if !slices.Contains(DisplayModes, mode) {
 			return fmt.Errorf("%w: %s %q", ErrInvalidSettings, name, mode)
 		}
+	}
+	if !appLanguage.MatchString(settings.Language) {
+		return fmt.Errorf("%w: language %q", ErrInvalidSettings, settings.Language)
 	}
 	if !settings.Quality.Valid() {
 		return fmt.Errorf("%w: quality %+v", ErrInvalidSettings, settings.Quality)
