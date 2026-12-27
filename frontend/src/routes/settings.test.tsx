@@ -418,7 +418,7 @@ describe("settings", () => {
     expect(languages).toHaveAttribute("aria-current", "page");
     // Then Tab goes into the pane's rows.
     await user.tab();
-    expect(await screen.findByRole("combobox", { name: "Audio languages" })).toHaveFocus();
+    expect(await screen.findByRole("combobox", { name: "App language" })).toHaveFocus();
   });
 
   it("doesn't move focus when the pane is picked with the pointer", async () => {

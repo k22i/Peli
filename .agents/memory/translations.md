@@ -1,0 +1,24 @@
+---
+name: translations
+description: "ADR-0074 t/tn/tx in lib/i18n.ts (English is the key), main.tsx → app.tsx split so the catalogue loads first, pnpm i18n, LanguageRow, gotchas"
+metadata:
+  type: project
+---
+
+Built 2026-12-27 (ADR-0074).
+
+**Layout:**
+- `frontend/src/lib/i18n.ts`: `t`, `tn`, `tx`, `locale()`, `languageNames`, `matchLanguage`, `startLanguage`, `applyLanguage` (localStorage `peli.language` + reload). Imports only React.
+- `frontend/src/main.tsx`: wails runtime, index.css, `startLanguage()`, then `import("./app")`. `app.tsx` is the old main.tsx plus the Go-wins check of `DeviceSettings.language`.
+- `frontend/src/locales/<lang>.json`: lazy chunks. `en.json` is generated, never loaded.
+- `frontend/scripts/i18n.ts` (`pnpm i18n`, `--check`): oxc via `parseSync` from vite-plus. Only calls imported from `lib/i18n` count.
+
+**Why:** plain functions so module constants translate; that only works if nothing but i18n.ts is imported statically in main.tsx.
+
+**Gotchas:**
+- A static app import in main.tsx (or in i18n.ts) leaves module constants in English for every language.
+- Arguments must be literals; translate label maps where they're defined, not where they're read.
+- `t()` doesn't format numbers (years); `tn`'s `{count}` is formatted with `locale()`.
+- Tests can set a catalogue with `setCatalogue`; reset to `("en", {})`.
+
+**Not verified:** system language inside the iOS/macOS app (may need `CFBundleLocalizations`), switching in the built app.

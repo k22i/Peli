@@ -31,6 +31,17 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Peli scans the code on your other device to copy your SIMKL and AniList connections.</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>es</string>
+		<string>fr</string>
+		<string>de</string>
+		<string>pt-BR</string>
+		<string>ja</string>
+	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
