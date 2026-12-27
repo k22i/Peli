@@ -14,6 +14,7 @@ package main
 
 import (
 	"archive/zip"
+	"debug/pe"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -90,6 +91,9 @@ func version(infoJSON []byte) (string, error) {
 
 // stage fills out with the installed tree: Peli, our libmpv and the licences.
 func stage(exe, libmpv, out, nsh string) error {
+	if err := checkImports(exe); err != nil {
+		return err
+	}
 	if err := os.RemoveAll(out); err != nil {
 		return err
 	}
@@ -125,6 +129,28 @@ func stage(exe, libmpv, out, nsh string) error {
 		return err
 	}
 	return os.WriteFile(nsh, []byte(macros(abs, names)), 0o644)
+}
+
+// checkImports fails when exe needs a toolchain's DLL, which the installer
+// doesn't ship and no PC has: it would not start.
+func checkImports(exe string) error {
+	f, err := pe.Open(exe)
+	if err != nil {
+		return fmt.Errorf("reading %s: %w", exe, err)
+	}
+	defer f.Close()
+	// "symbol:library"; debug/pe's ImportedLibraries returns nothing.
+	symbols, err := f.ImportedSymbols()
+	if err != nil {
+		return fmt.Errorf("reading %s's imports: %w", exe, err)
+	}
+	for _, symbol := range symbols {
+		_, dll, _ := strings.Cut(symbol, ":")
+		if name := strings.ToLower(dll); strings.HasPrefix(name, "lib") && name != "libmpv-2.dll" {
+			return fmt.Errorf("%s imports %s: link it statically", exe, dll)
+		}
+	}
+	return nil
 }
 
 // macros writes the installer's file list. The uninstaller removes these

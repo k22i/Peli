@@ -13,3 +13,19 @@ freetype      2.14.3     https://download.savannah.gnu.org/releases/freetype/fre
 harfbuzz      14.6.0     https://github.com/harfbuzz/harfbuzz/releases/download/14.6.0/harfbuzz-14.6.0.tar.xz          d07a007327277708a2a73ae437887cdbaf282937f6d03ca5467723e9099af586
 fribidi       1.0.18     https://github.com/fribidi/fribidi/releases/download/v1.0.18/fribidi-1.0.18.tar.xz            1de5e8073d035388b71d0b2d452b1da1f8caeea8a7702997b401fe1b6250727f
 dav1d         1.5.4      https://code.videolan.org/videolan/dav1d/-/archive/1.5.4/dav1d-1.5.4.tar.bz2                  2abfb0c89212e6e4733a54e0ae509ec00a5b845a6360946f918806e14aedb011
+#
+# Windows only (the fifth column): what build-windows.sh needs on top. Its
+# BUILD-INFO.txt lists every line; the other targets' leave these out.
+zlib          1.4          https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.xz                  4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c windows
+win-iconv     0.0.11       https://github.com/win-iconv/win-iconv/archive/refs/tags/v0.0.11.tar.gz                d42528544c8eb29d5711288efd8bd8838ac512f8942e37871203237597b5cb6d windows
+shaderc       2026.4       https://github.com/google/shaderc/archive/refs/tags/v2026.4.tar.gz                     f06ce5bcca94e5df7f34e115743597d0ad2e13c5fe9213c67dc8c76031241947 windows
+# glslang, SPIRV-Tools and SPIRV-Headers at the commits shaderc's DEPS names.
+glslang       e1b562a8     https://github.com/KhronosGroup/glslang/archive/e1b562a8bed273a02f30b59b66a5d499793cede5.tar.gz 907174a24713c6202c146f164bf81783f1fbc79c8cb821a30f18f159eb980312 windows
+spirv-tools   ef96ed76     https://github.com/KhronosGroup/SPIRV-Tools/archive/ef96ed763b43b59b33b31b362f09a02b729fa1c9.tar.gz 82c62146083fd558735a3171cf97cfc47903ca7d368482e87f94bd44883c0f00 windows
+spirv-headers 04fd3caa     https://github.com/KhronosGroup/SPIRV-Headers/archive/04fd3caa1e8267e4d95c806cad901181728e1006.tar.gz 392f4801409aad9c4f1b77745f179952fd6264e4c8bd0fc1bc45dfa6807bf6d0 windows
+spirv-cross   1.4.363.0    https://github.com/KhronosGroup/SPIRV-Cross/archive/refs/tags/vulkan-sdk-1.4.363.0.tar.gz f708982e88b763ef5b0394ed468fc2c3628f68cdab89f2e7a946cd628c04e721 windows
+# C++/WinRT headers, for the System Media Transport Controls (#67).
+cppwinrt      3.1.261204.4 https://repo.msys2.org/mingw/clang64/mingw-w64-clang-x86_64-cppwinrt-3.1.261204.4-1-any.pkg.tar.zst e9ad300fbb65e7d8c307562df67b46430440b515bf2d1c578bb9e4af2102fd5c windows
+# The cross toolchain (UCRT), one per build host.
+llvm-mingw-macos 20261215     https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-macos-universal.tar.xz b4351e7d29b9b0a706802a29e9006b0c617e06608d8d781d521d463c783bf46c windows
+llvm-mingw-linux 20261215     https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64.tar.xz 7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0af7058be windows

@@ -9,8 +9,17 @@ name: libmpv
 
 on:
   workflow_call:
+    inputs:
+      windows:
+        description: Also build windows-x86_64
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
+      windows:
+        description: Also build windows-x86_64 (never yet run on CI)
+        type: boolean
+        default: false
       publish:
         description: Publish the builds and their sources as a release
         type: boolean
@@ -77,9 +86,53 @@ jobs:
             build/libmpv/.work/libmpv-${{ matrix.target }}.tar.xz.sha256
             build/libmpv/.work/sources-${{ matrix.target }}.tar
 
+  # UNTESTED: this job has never run, and the script has only cross-built on
+  # macOS. Off unless asked for, so ci.yml's runs don't include it.
+  windows:
+    if: inputs.windows
+    name: libmpv (windows-x86_64)
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/libmpv/.work/libmpv-windows-x86_64.tar.xz
+            build/libmpv/.work/libmpv-windows-x86_64.tar.xz.sha256
+            build/libmpv/.work/sources-windows-x86_64.tar
+          key: libmpv-windows-x86_64-${{ hashFiles('build/libmpv/**') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nasm pkg-config python3-venv zstd
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          build/libmpv/build.sh windows-x86_64
+          # The exact sources, for the LGPL's source offer; not the toolchain.
+          cd build/libmpv/.work
+          tar --exclude .git --exclude '*.tmp' --exclude 'llvm-mingw-*' -cf sources-windows-x86_64.tar downloads src/libplacebo-*
+      - if: steps.cache.outputs.cache-hit == 'true'
+        run: tar -C build/libmpv/.work -xJf build/libmpv/.work/libmpv-windows-x86_64.tar.xz
+      - run: cat build/libmpv/.work/libmpv-windows-x86_64/BUILD-INFO.txt
+      - run: build/libmpv/smoke.sh build/libmpv/.work/libmpv-windows-x86_64 | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libmpv-windows-x86_64
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            build/libmpv/.work/libmpv-windows-x86_64.tar.xz
+            build/libmpv/.work/libmpv-windows-x86_64.tar.xz.sha256
+            build/libmpv/.work/sources-windows-x86_64.tar
+
   publish:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish
-    needs: build
+    # windows may be skipped; a failed job still stops the release.
+    if: ${{ !cancelled() && !failure() && github.event_name == 'workflow_dispatch' && inputs.publish }}
+    needs: [build, windows]
     runs-on: ubuntu-26.04
     permissions:
       contents: write
@@ -95,10 +148,15 @@ jobs:
         run: |
           test -n "$TAG" || { echo "publish needs a tag"; exit 1; }
           cd dist
-          # The sources are the same for every target: publish one copy.
-          mv sources-macos-arm64.tar "sources-$TAG.tar" && rm -f sources-*-*.tar
-          xz -9 "sources-$TAG.tar"
-          sha256sum "sources-$TAG.tar.xz" > "sources-$TAG.tar.xz.sha256"
+          # The macOS targets share their sources: publish one copy. Windows
+          # has libraries of its own.
+          mv sources-macos-arm64.tar "sources-$TAG.tar"
+          rm -f sources-macos-*.tar
+          if [ -f sources-windows-x86_64.tar ]; then mv sources-windows-x86_64.tar "sources-windows-$TAG.tar"; fi
+          for f in sources-*.tar; do
+            xz -9 "$f"
+            sha256sum "$f.xz" > "$f.xz.sha256"
+          done
           cat ./*.sha256 > SHA256SUMS
           gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" \
             --notes "Peli's LGPL libmpv (#92), built from build/libmpv at $GITHUB_SHA. Checksums in SHA256SUMS." \

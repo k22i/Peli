@@ -36,3 +36,14 @@ The alternative was publishing once and having CI fetch a pinned release. That n
 - `osc`, `ytdl` and `load-scripts` don't exist in this build. The player sets them to `no` and skips options a build lacks, so it only logs a warning.
 - Go's build cache doesn't notice a different `PKG_CONFIG_PATH`: switching a checkout between Homebrew's mpv and this build needs `go clean -cache`.
 - The x86_64 build is cross-compiled and smoke-tested only in CI: the dev Mac has no Rosetta.
+
+## Windows: cross-built with llvm-mingw, added 2026-12-27
+
+`build.sh windows-x86_64` cross-compiles one `libmpv-2.dll` on macOS or Linux with a pinned llvm-mingw (UCRT), so it needs no Windows machine, MSYS2 or container. Everything is inside it, C++ runtime included, and `smoke.sh` reads the PE headers to check it imports only Windows' own DLLs. It's 35.8 MB (11 MB as `.tar.xz`), most of the difference from macOS being the shader compilers D3D11 needs.
+
+- **D3D11 only.** `wid` embedding (ADR-0002) with `gpu`/`gpu-next`. No OpenGL (nothing uses the render API on Windows) and no Vulkan, which keeps `vulkan-1.dll` out (ADR-0003).
+- **Schannel** for HTTPS instead of shipping a TLS library.
+- **Media controls stay.** mpv's SMTC (#67) needs C++/WinRT headers, taken from MSYS2's pinned package.
+- **Licence.** shaderc is Apache 2.0, compatible with LGPL 3 but not 2.1, so the DLL as a whole is under LGPL 3's terms. mpv and FFmpeg are still configured "LGPL 2.1 or later", with no GPL or version 3 options.
+
+Not checked: the DLL has never been loaded on Windows, so playback, hardware decoding, HDR, audio output and the media controls are untested.

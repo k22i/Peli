@@ -55,7 +55,11 @@ tasks:
       # never updates.
       VERSION:
         sh: '{{.DIST}} version'
-      BUILD_FLAGS: '{{if eq .DEV "true"}}{{if or .EXTRA_TAGS (eq .OBFUSCATED "true")}}-tags {{if eq .OBFUSCATED "true"}}wails_obfuscated{{if .EXTRA_TAGS}},{{end}}{{end}}{{.EXTRA_TAGS}} {{end}}-buildvcs=false -gcflags=all="-l"{{else}}-tags production,nosqlite{{if eq .OBFUSCATED "true"}},wails_obfuscated{{end}}{{if .EXTRA_TAGS}},{{.EXTRA_TAGS}}{{end}} -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui -X github.com/k22i/Peli/internal/appinfo.Version={{.VERSION}}"{{end}}'
+      # go-libutp is C++: its runtime goes inside peli.exe, which ships beside
+      # no DLL but libmpv-2.dll (`dist stage` checks). CC is mingw-w64's gcc,
+      # or llvm-mingw's clang when cross-building (set CXX to its clang++ too).
+      EXTLDFLAGS: '{{if contains "clang" (.CC | default "")}}-Wl,-Bstatic,-lc++,-lunwind,-Bdynamic{{else}}-static-libgcc -Wl,-Bstatic,-lstdc++,-lwinpthread,-Bdynamic{{end}}'
+      BUILD_FLAGS: '{{if eq .DEV "true"}}{{if or .EXTRA_TAGS (eq .OBFUSCATED "true")}}-tags {{if eq .OBFUSCATED "true"}}wails_obfuscated{{if .EXTRA_TAGS}},{{end}}{{end}}{{.EXTRA_TAGS}} {{end}}-buildvcs=false -gcflags=all="-l"{{else}}-tags production,nosqlite{{if eq .OBFUSCATED "true"}},wails_obfuscated{{end}}{{if .EXTRA_TAGS}},{{.EXTRA_TAGS}}{{end}} -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui -X github.com/k22i/Peli/internal/appinfo.Version={{.VERSION}} ''-extldflags={{.EXTLDFLAGS}}''"{{end}}'
     env:
       GOOS: windows
       # libmpv needs cgo (#60): gcc (mingw-w64).

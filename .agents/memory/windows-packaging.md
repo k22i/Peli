@@ -12,6 +12,7 @@ metadata:
 **Gotchas:**
 - Never call the Wails `Restart` on Windows: it renames the downloaded installer over peli.exe.
 - `/D=` must be last and unquoted (`SysProcAttr.CmdLine`).
+- go-libutp is C++: `EXTLDFLAGS` links its runtime statically (libc++ with llvm-mingw, libstdc++ with gcc — the gcc set is untested); `dist stage` fails on any lib*.dll import but libmpv-2.dll.
 - Never `RMDir /r $INSTDIR`; add installed files to `dist.go`'s list so the uninstaller knows them.
 - Included-Taskfile global vars don't see CLI vars inside their templates: `SIGN`/`SIGN_ARGS` are task-level.
 - `setup.exe` as an installer name makes makensis warn (compat shims); ours is hyphenated.

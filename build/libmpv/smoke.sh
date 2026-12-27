@@ -3,12 +3,20 @@
 #
 #   build/libmpv/smoke.sh <libmpv-dir>
 #
-# It plays the player's own fixtures (internal/player/testdata): H.264 in MP4
+# A Windows build can't run here, so for one it checks on any host that
+# bin/libmpv-2.dll imports only Windows' own DLLs and exports mpv_create, and
+# reports its size.
+#
+# For macOS it plays the player's own fixtures (internal/player/testdata): H.264 in MP4
 # with AAC, HEVC 10-bit HDR10, Matroska with SubRip subtitles, and HLS.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 dir=$(cd "${1:?usage: smoke.sh <libmpv-dir>}" && pwd)
+if [ -f "$dir/bin/libmpv-2.dll" ]; then
+	exec python3 "$here/smoke/pe_check.py" "$dir/bin/libmpv-2.dll"
+fi
+
 testdata=$here/../../internal/player/testdata
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT

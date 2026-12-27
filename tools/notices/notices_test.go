@@ -114,10 +114,11 @@ func TestBuildLibmpv(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Then the player's upscaling and sharpening shaders, which ship beside it.
-	if len(n.Components) != 1+len(libmpvParts)+len(shaderParts) {
-		t.Fatalf("%d components, want libmpv, %d parts and %d shaders",
-			len(n.Components), len(libmpvParts), len(shaderParts))
+	// Then the Windows DLL's own, and the player's upscaling and sharpening
+	// shaders, which ship beside it.
+	if len(n.Components) != 2+len(libmpvParts)+len(windowsParts)+len(shaderParts) {
+		t.Fatalf("%d components, want libmpv, %d parts, the Windows DLL, its %d parts and %d shaders",
+			len(n.Components), len(libmpvParts), len(windowsParts), len(shaderParts))
 	}
 	for _, c := range n.Components {
 		if c.Kind != "native" || c.Version == "" || c.Licence == "" || c.Text == "" {

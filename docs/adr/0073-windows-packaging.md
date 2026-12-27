@@ -16,7 +16,8 @@ date: 2026-12-27
 5. **What is checked before running it** (on top of the signed feed, ADR-0054): the installer's `ProductVersion` equals the feed's version, its `ProductName` equals the running copy's, and any Authenticode signature it has is valid. A signed copy also requires the same publisher (common name and organisation). An unsigned copy accepts an unsigned update, as an ad-hoc copy does on macOS. The decisions are in `winrules.go`, free of Windows APIs, and tested on every OS.
 6. **Updates only for an installed copy.** `uninstall.exe` must sit beside `peli.exe` (otherwise `not-installed`) and the folder must be writable (otherwise `read-only`, as for a copy in Program Files).
 7. **Signing is configured, not faked.** `SIGN_CERTIFICATE` or `SIGN_THUMBPRINT`, and `TIMESTAMP_SERVER`, on the Taskfile sign `peli.exe`, `libmpv-2.dll`, the uninstaller and the installer with `wails3 tool sign`. Without them nothing is signed.
-8. **The version is `build/windows/info.json`'s**, stamped into `appinfo.Version` with `-X`.
+8. **No toolchain DLLs.** go-libutp is C++, so `peli.exe` links its C++ runtime statically (`-extldflags`), and `dist stage` fails if it imports any `lib*.dll` but `libmpv-2.dll`.
+9. **The version is `build/windows/info.json`'s**, stamped into `appinfo.Version` with `-X`.
 
 ## What release.yml needs for a Windows feed artifact
 
