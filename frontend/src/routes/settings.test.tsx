@@ -301,7 +301,7 @@ describe("settings", () => {
       expect(await screen.findByRole("heading", { level: 2, name: pane })).toBeInTheDocument();
     };
 
-    expect(groups()).toEqual(["Nuvio", "Profiles"]);
+    expect(groups()).toEqual(["Nuvio", "Profiles", "Backup"]);
     expect(screen.getByText("Nuvio account")).toBeInTheDocument();
     expect(screen.getByText("Server")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Manage" })).toBeInTheDocument();
