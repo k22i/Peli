@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type React from "react";
 import { haptic } from "@/lib/haptics";
+import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 
@@ -78,6 +79,7 @@ function Toasts({
   return (
     <Toast.Portal data-slot="toast-portal" {...portalProps}>
       <Toast.Viewport
+        aria-label={t("Notifications")}
         className={cn(
           "fixed z-60 mx-auto flex w-[calc(100%-var(--toast-inset)*2)] max-w-90 [--toast-inset:--spacing(4)] sm:[--toast-inset:--spacing(8)]",
           // Vertical positioning
@@ -190,7 +192,11 @@ function AnchoredToasts({
 
   return (
     <Toast.Portal data-slot="toast-portal-anchored" {...portalProps}>
-      <Toast.Viewport className="outline-none" data-slot="toast-viewport-anchored">
+      <Toast.Viewport
+        aria-label={t("Notifications")}
+        className="outline-none"
+        data-slot="toast-viewport-anchored"
+      >
         {toasts.map((toast) => {
           const Icon = toast.type ? TOAST_ICONS[toast.type] : null;
           const toastData: ToastData | undefined = toast.data;

@@ -592,7 +592,7 @@
     "one": "1 Sekunde vor",
     "other": "{count} Sekunden vor"
   },
-  "Framing": "Bildausschnitt",
+  "Framing": "Ausschnitt",
   "Frees {size}. You’ll need a connection to download it again.": "Gibt {size} frei. Zum erneuten Laden brauchst du eine Verbindung.",
   "Frees {size}. You’ll need a connection to download them again.": "Gibt {size} frei. Zum erneuten Laden brauchst du eine Verbindung.",
   "Friends can play your link instead of picking their own. It can carry your debrid key.": "Freunde können deinen Link abspielen, statt selbst zu wählen. Er kann deinen Debrid-Schlüssel enthalten.",
@@ -650,7 +650,7 @@
   "How every title looks, unless you adjust it in the player (P).": "So sieht jeder Titel aus, außer du passt ihn im Player an (P).",
   "How far a double tap or the skip buttons go.": "Wie weit Doppeltippen oder die Sprungtasten gehen.",
   "How the picture fills the screen. Pinch to fill.": "Wie das Bild den Bildschirm füllt. Zum Füllen aufziehen.",
-  "How the picture fills the window. A title can have its own (P › Framing, or Shift+F).": "Wie das Bild das Fenster füllt. Ein Titel kann eine eigene Einstellung haben (P › Bildausschnitt oder Shift+F).",
+  "How the picture fills the window. A title can have its own (P › Framing, or Shift+F).": "Wie das Bild das Fenster füllt. Ein Titel kann eine eigene Einstellung haben (P › Ausschnitt oder Shift+F).",
   "Hue": "Farbton",
   "I understand, turn on": "Verstanden, aktivieren",
   "If that wasn’t you, disconnect SIMKL here and choose Everywhere.": "Warst du das nicht, trenne SIMKL hier und wähle „Überall“.",

@@ -383,7 +383,8 @@ function FooterButton({
       disabled={disabled}
       title={title}
       onClick={onClick}
-      className="h-9 flex-1 rounded-full bg-white/10 px-3 text-[0.875rem] font-[580] text-white outline-none transition-[background-color,scale] hover:bg-white/16 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 motion-safe:active:scale-[0.98]"
+      // Some languages need two lines here.
+      className="min-h-9 flex-1 rounded-3xl bg-white/10 px-3 py-1.5 text-[0.875rem]/[1.2] font-[580] text-balance text-white outline-none transition-[background-color,scale] hover:bg-white/16 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 motion-safe:active:scale-[0.98]"
     >
       {children}
     </button>
