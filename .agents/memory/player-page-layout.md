@@ -1,6 +1,6 @@
 ---
 name: player-page-layout
-description: "Which file in components/player owns what since player-page.tsx was split (2026-12-27): hooks by concern, presentational pieces, call order, lint traps; read before editing the player, especially memory files that still say player-page.tsx"
+description: "Which file in components/player owns what since player-page.tsx was split (2026-12-27, played through in the built macOS app): hooks by concern, presentational pieces, call order, lint traps; read before editing the player, especially memory files that still say player-page.tsx"
 metadata:
   type: project
 ---

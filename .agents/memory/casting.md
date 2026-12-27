@@ -26,4 +26,4 @@ Casting (ADR-0068, built 2026-12-27).
 - `components/cast/cast-bar.tsx`: its own `<style>` lifts toasts above it and pads `#content` (`data-cast-bar`, `--cast-bar-h`), so index.css has nothing for it.
 - Tests: `lib/cast.test.ts`, `components/cast/*.test.tsx`.
 
-**Not verified:** any real Chromecast or AirPlay TV; discovery on a real network, iOS device, Windows/Linux; bar and popover layout (never screenshotted).
+**Not verified:** any real Chromecast or AirPlay TV; discovery on a real network, iOS device, Windows/Linux; the bar's layout. The popover was seen in the built macOS app (2026-12-27).

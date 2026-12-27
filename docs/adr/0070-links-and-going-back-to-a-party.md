@@ -24,5 +24,5 @@ ADR-0051 left two gaps: an invite could not open Peli, and a party lived in memo
 
 ## Not checked
 
-- A link opened on a real Mac, Windows PC or iPhone, cold and running, and whether Windows lets the running window take the focus or only flashes it in the taskbar.
+- A link clicked on a Mac, Windows PC or iPhone, cold and running (the running macOS app was only sent the event by a script), and whether Windows lets the running window take the focus or only flashes it in the taskbar.
 - Whether Nuvio ends a party when its only member leaves (the reason for decision 6 keeping the seat).

@@ -18,6 +18,8 @@ Layout: `internal/links` (`parse.go`, `Open`, `Fire`/`TakePending`, `links_ios.g
 - Windows single instance takes its lock in `application.New`, after `plugins.ServeChild` and `updater.HandleHelperMode`; keep that order in `main`.
 - Wails 3.1.0 on Windows emits the URL event only when `os.Args` has exactly one argument containing `://`.
 
-**Not verified:** links on real macOS/Windows/iOS, focus stealing on Windows, whether Nuvio ends a party when its only member leaves. The Windows installer's protocol registration is in `build/windows/nsis` (check it lists `peli`).
+**Checked (2026-12-27):** a `kAEGetURL` event sent to the running built macOS app opened the party page (signed out).
+
+**Not verified:** a cold launch or a click in a browser on macOS, any link on Windows or iOS, focus stealing on Windows, whether Nuvio ends a party when its only member leaves. The Windows installer's protocol registration is in `build/windows/nsis` (check it lists `peli`).
 
 Related: [[watch-party]], [[quick-actions]].

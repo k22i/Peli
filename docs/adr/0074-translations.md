@@ -32,5 +32,6 @@ Peli's text was English only. It is offered in English, Spanish, French, German,
 
 ## Not checked
 
-- What `navigator.languages` answers inside the iOS and macOS app without `CFBundleLocalizations`.
-- A language switch in the built app on any platform, and first-paint timing.
+- The system's language on iOS and Windows. On macOS the built app followed it (Spanish and German, 2026-12-27).
+- Switching with the picker in the built app, and first-paint timing.
+- The translations themselves, by anyone who speaks the language.

@@ -21,4 +21,6 @@ Built 2026-12-27 (ADR-0074).
 - `t()` doesn't format numbers (years); `tn`'s `{count}` is formatted with `locale()`.
 - Tests can set a catalogue with `setCatalogue`; reset to `("en", {})`.
 
-**Not verified:** system language inside the iOS/macOS app (may need `CFBundleLocalizations`), switching in the built app.
+**Checked in the built macOS app (2026-12-27):** the system language is followed (`-AppleLanguages '(es-MX)'` / `'(de-DE)'` as launch arguments).
+
+**Not verified:** iOS and Windows, switching with the picker in the built app, and the machine-made translations by a native speaker. The pairing texts say "Settings › Integrations", a pane that is called Tracking now (English bug, translated as it stands).

@@ -19,5 +19,5 @@ metadata:
 - AniSkip (`api.aniskip.com/v2/skip-times/{malId}/{episode}?types[]=…&episodeLength=0`, no key, 404 = none) covers anime: `Title.KitsuID`/`AniListID` (video ids `kitsu:N[:ep]`, `anilist:N[:ep]`) go straight to it; an IMDb title asks IntroDB first and, only if it has nothing, AniSkip for the list's entry and its own episode number (`pickCour`; season 0 specials are skipped). An IntroDB error is returned, not papered over.
 - `markers.UseAnime(s, p.animeList)` (main.go). `animelist.List.MAL` loads with `fill(ctx, false)`, so iOS never downloads the list on mobile data for a skip button, and detaches the context: a cancelled download would count as a failed try for an hour.
 - Downloads build their `Title` from the video id with `markers.AnimeTitle` for anime.
-- Not verified: AniSkip's times against a real anime file in the app.
+- Checked in the built app (2026-12-27): an anime episode showed Skip intro and it jumped, over a test clip. Not verified: that the times fit a real anime file.
 - Related: [[next-episode]], [[player-service]], [[player-keys-media]].

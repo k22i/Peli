@@ -18,4 +18,7 @@ The user asked for a big parallel run with Sonnet 5.6 (medium) workers, no workt
 - Workers sometimes sit in `wait` on a job that has finished: check the artifact yourself and tell them so.
 - Agent shells here have `LANG=C`, which fails Intl-based tests that pass for the user: use `LANG=en_US.UTF-8`.
 
+- A 429 fails a worker without losing its files; check what it saved, and message the same worker once the window is over.
+- Drive the built app safely for a last look: `HOME` and `CFFIXED_USER_HOME` set to an empty folder (no login keychain there), `PELI_DATA_DIR` and `PELI_NUVIO_URL=http://127.0.0.1:9`, a small local addon for a stream, the accessibility API to press buttons, `screencapture -l` for pictures. Never `open` a `peli://` link: it can start a copy on the user's real data.
+
 Related: [[orca-worker-model]], [[test-suite-green]], [[local-only-git]].
