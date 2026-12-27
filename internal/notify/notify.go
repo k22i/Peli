@@ -8,6 +8,8 @@ package notify
 import (
 	"encoding/json"
 	"errors"
+	"sync"
+	"time"
 )
 
 // Permissions, as Permission and Request answer them.
@@ -67,19 +69,54 @@ type Reminder struct {
 }
 
 // Service is the bound API.
-type Service struct{}
+type Service struct {
+	p platform
+	// mu keeps one Schedule's read of the pending reminders and its writes
+	// together, or two profiles' could pass the cap between them.
+	mu  sync.Mutex
+	now func() time.Time
+}
 
 // NewService returns a Service on this platform's notifications.
-func NewService() *Service { return &Service{} }
+func NewService() *Service { return &Service{p: newPlatform(), now: time.Now} }
 
 // Permission says whether Peli may notify, without asking.
-func (s *Service) Permission() string { return PermissionUnsupported }
+func (s *Service) Permission() string { return s.p.permission() }
 
 // Request asks the user, if they haven't been, and returns the answer.
-func (s *Service) Request() (string, error) { return PermissionUnsupported, nil }
+func (s *Service) Request() (string, error) {
+	answer, err := s.p.request()
+	if err != nil {
+		return "", fail(CodeFailed)
+	}
+	return answer, nil
+}
 
 // Schedule replaces profileID's reminders with these; an empty list clears
 // them. Past ones are dropped.
 func (s *Service) Schedule(profileID uint64, reminders []Reminder) error {
-	return fail(CodeUnsupported)
+	permission := s.p.permission()
+	if permission == PermissionUnsupported {
+		return fail(CodeUnsupported)
+	}
+	for _, r := range reminders {
+		if r.ID == "" || r.Title == "" || r.ContentType == "" || r.ContentID == "" {
+			return fail(CodeInvalid)
+		}
+	}
+	// Clearing works without permission; scheduling would be silently lost.
+	if len(reminders) > 0 && permission != PermissionGranted {
+		return fail(CodeDenied)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	pending, err := s.p.pending()
+	if err != nil {
+		return fail(CodeFailed)
+	}
+	remove, add := plan(profileID, reminders, pending, s.now().UnixMilli())
+	if err := s.p.apply(remove, add); err != nil {
+		return fail(CodeFailed)
+	}
+	return nil
 }
