@@ -215,3 +215,21 @@ func TestDesktopBuildKeepsTheDesktopOnlyPieces(t *testing.T) {
 		t.Errorf("the desktop player should compile mpv.go, got %s", out)
 	}
 }
+
+// internal/backup has one cgo file on iOS (ADR-0072): the document picker a
+// backup is exported and opened with.
+func TestIOSBackupFiles(t *testing.T) {
+	out := strings.TrimSpace(listPackage(t, iosEnv, "github.com/k22i/Peli/internal/backup", "ios"))
+	if want := "[backup.go service.go strip.go]|[files_ios.go]|[]|[picker_ios.m]|[picker_ios.h]"; out != want {
+		t.Errorf("internal/backup files changed: %s, want %s; update the boundary test on purpose", out, want)
+	}
+}
+
+// internal/notify is episode notifications (ADR-0069): one cgo file and its
+// Objective-C, for UNUserNotificationCenter.
+func TestIOSNotifyFiles(t *testing.T) {
+	out := strings.TrimSpace(listPackage(t, iosEnv, "github.com/k22i/Peli/internal/notify", "ios"))
+	if want := "[notify.go schedule.go]|[notify_apple.go]|[]|[notify_apple.m]|[notify_apple.h]"; out != want {
+		t.Errorf("internal/notify files changed: %s, want %s; update the boundary test on purpose", out, want)
+	}
+}

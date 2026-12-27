@@ -72,26 +72,3 @@ type Config struct {
 	Open    func() *store.Store
 	Version string
 }
-
-// Service is the bound API.
-type Service struct{ cfg Config }
-
-// NewService returns a Service over cfg's store.
-func NewService(cfg Config) *Service { return &Service{cfg: cfg} }
-
-// Save asks where, and writes profileID's backup there. It returns false when
-// the user cancelled.
-func (s *Service) Save(profileID uint64, options SaveOptions) (bool, error) {
-	return false, fail(CodeFailed)
-}
-
-// Open asks for a file and reads it; nil when the user cancelled. Nothing
-// changes until Restore.
-func (s *Service) Open() (*Summary, error) { return nil, fail(CodeFailed) }
-
-// Restore merges the opened file into profileID, a local profile: the newer
-// progress wins, library and watched marks are joined, settings are replaced
-// and addons it doesn't have are added at the end.
-func (s *Service) Restore(profileID uint64, token string) (Restored, error) {
-	return Restored{}, fail(CodeFailed)
-}
