@@ -20,28 +20,40 @@ func ChannelsOf(sourceID string, p Playlist) []Channel {
 		group := strings.TrimSpace(e.Group)
 		tvgID := strings.TrimSpace(e.TvgID)
 
-		base := channelID(sourceID, tvgID, name, group)
-		id := base
-		for n := 2; ; n++ {
-			if _, dup := taken[id]; !dup {
-				break
-			}
-			id = base + "~" + strconv.Itoa(n)
-		}
-		taken[id] = struct{}{}
-
-		channels = append(channels, Channel{
-			ID:       id,
-			SourceID: sourceID,
-			Number:   i + 1,
-			Name:     name,
-			Logo:     e.Logo,
-			Group:    group,
-			TvgID:    tvgID,
-			TvgName:  e.TvgName,
-		})
+		id := uniqueID(taken, channelID(sourceID, tvgID, name, group))
+		channels = append(channels, channelFor(id, sourceID, i+1, e))
 	}
 	return channels
+}
+
+// uniqueID is base, or base with "~2" and so on when the playlist has used it
+// already, and marks it used.
+func uniqueID(taken map[string]struct{}, base string) string {
+	id := base
+	for n := 2; ; n++ {
+		if _, dup := taken[id]; !dup {
+			break
+		}
+		id = base + "~" + strconv.Itoa(n)
+	}
+	taken[id] = struct{}{}
+	return id
+}
+
+// channelFor is what the frontend is told of an entry: everything but how to
+// play it.
+func channelFor(id, sourceID string, number int, e Entry) Channel {
+	return Channel{
+		ID:          id,
+		SourceID:    sourceID,
+		Number:      number,
+		Name:        strings.TrimSpace(e.Name),
+		Logo:        e.Logo,
+		Group:       strings.TrimSpace(e.Group),
+		TvgID:       strings.TrimSpace(e.TvgID),
+		TvgName:     e.TvgName,
+		CatchUpDays: e.CatchUpDays,
+	}
 }
 
 // channelID hashes what makes a channel the same channel across refreshes: its

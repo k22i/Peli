@@ -14,7 +14,8 @@ import (
 
 // A source keeps 38 h of guide data: two hours back, so what is on now is
 // known, and 36 h ahead, which fills a day and a half of guide without reading
-// a week of it into memory.
+// a week of it into memory. Channels with catch-up also keep their past, up
+// to maxGuidePastDays (ADR-0071).
 const (
 	guideFrom = 2 * time.Hour
 	guideTo   = 36 * time.Hour
@@ -71,7 +72,7 @@ func (s *Service) refresh(id string, force bool) {
 	st := s.ensureLocked(id).status
 	s.mu.Unlock()
 	if force || st.PlaylistAt == 0 || now.Sub(time.UnixMilli(st.PlaylistAt)) >= s.playlistTTL {
-		parsed, code := s.readPlaylist(id)
+		parsed, code := s.readPlaylist(rec)
 		s.mu.Lock()
 		l := s.ensureLocked(id)
 		if code != "" {
@@ -106,15 +107,28 @@ func (s *Service) refresh(id string, force bool) {
 		if !playlistFresh {
 			fallback = s.cachedGuideURLs(id)
 		}
-		guideFresh = s.refreshGuide(id, channels, fallback, now)
+		guideFresh = s.refreshGuide(rec, channels, fallback, now)
 	}
 
 	s.writeCache(db, id, playlist, playlistFresh, guideFresh)
 }
 
-// readPlaylist fetches and parses id's playlist. The code is "" when it
-// worked; the body is never returned, since it holds a URL.
-func (s *Service) readPlaylist(id string) (playlistFile, string) {
+// readPlaylist fetches and parses a source's playlist, or lists an Xtream
+// account's channels. The code is "" when it worked; the body is never
+// returned, since it holds a URL.
+func (s *Service) readPlaylist(rec store.LiveSource) (playlistFile, string) {
+	id := rec.ID
+	if rec.Kind == KindXtream {
+		login, err := s.login(id)
+		if err != nil {
+			return playlistFile{}, fetchCode(err)
+		}
+		playlist, err := s.xtreamPlaylist(id, login)
+		if err != nil {
+			return playlistFile{}, fetchCode(err)
+		}
+		return playlist, ""
+	}
 	raw, err := s.stored(playlistKey(id))
 	if err != nil {
 		return playlistFile{}, fetchCode(err)
@@ -139,8 +153,9 @@ func (s *Service) readPlaylist(id string) (playlistFile, string) {
 
 // refreshGuide fetches the guide from the first URL that works and replaces
 // what was kept. It says whether the guide file changed.
-func (s *Service) refreshGuide(id string, channels []Channel, fallback []string, now time.Time) bool {
-	urls, fromPlaylist, err := s.guideURLs(id, fallback)
+func (s *Service) refreshGuide(rec store.LiveSource, channels []Channel, fallback []string, now time.Time) bool {
+	id := rec.ID
+	urls, fromPlaylist, err := s.guideURLs(rec, fallback)
 	if err != nil {
 		code := fetchCode(err)
 		s.guideFailed(id, code)
@@ -167,16 +182,25 @@ func (s *Service) refreshGuide(id string, channels []Channel, fallback []string,
 }
 
 // guideURLs is where a source's guide comes from: its own URL, or the
-// playlist's. fromPlaylist says which, for the frontend to explain.
-func (s *Service) guideURLs(id string, fallback []string) ([]string, bool, error) {
+// playlist's (an Xtream account's xmltv.php). fromPlaylist says which, for
+// the frontend to explain.
+func (s *Service) guideURLs(rec store.LiveSource, fallback []string) ([]string, bool, error) {
 	if k := s.cfg.Keychain; k != nil {
-		raw, err := k.Get(guideKey(id))
+		raw, err := k.Get(guideKey(rec.ID))
 		switch {
 		case err == nil && raw != "":
 			return []string{raw}, false, nil
 		case err != nil && !errors.Is(err, secrets.ErrNotFound):
 			return nil, false, err
 		}
+	}
+	if rec.Kind == KindXtream {
+		// Built from the keychain each time, so it is never written down.
+		login, err := s.login(rec.ID)
+		if err != nil {
+			return nil, false, err
+		}
+		return []string{login.endpoint("xmltv.php", "")}, true, nil
 	}
 	return fallback, len(fallback) > 0, nil
 }
@@ -202,13 +226,28 @@ func (s *Service) readGuide(raw string, channels []Channel, now time.Time) (Guid
 		reader: &limitReader{r: unzipped, left: guideUnzippedLimit},
 		closer: io.NopCloser(unzipped),
 	}
-	guide, err := ParseGuide(capped, NewMatcher(channels), now.Add(-guideFrom), now.Add(guideTo))
+	guide, err := parseGuide(capped, NewMatcher(channels), now.Add(-guideFrom), now.Add(guideTo), pastOf(channels, now))
 	if err != nil {
 		// Any failure inside ParseGuide is the guide's fault, not the
 		// network's. Its text is dropped: only the code is ever shown.
 		return Guide{}, ErrNotGuide
 	}
 	return guide, nil
+}
+
+// pastOf is how much further back the guide keeps the channels that have
+// catch-up: as far as the longest of them reaches, within maxGuidePastDays.
+func pastOf(channels []Channel, now time.Time) pastWindow {
+	past := pastWindow{channels: map[string]bool{}}
+	longest := 0
+	for _, c := range channels {
+		if c.CatchUpDays > 0 {
+			past.channels[c.ID] = true
+			longest = max(longest, c.CatchUpDays)
+		}
+	}
+	past.from = now.Add(-time.Duration(min(longest, maxGuidePastDays)) * 24 * time.Hour)
+	return past
 }
 
 // guideLoaded keeps what a guide parse found for the channels we have.

@@ -34,6 +34,10 @@ type Entry struct {
 	// ("Referer", "Origin", "Cookie"); never "User-Agent", which is UserAgent.
 	Headers   map[string]string
 	UserAgent string
+	// CatchUp is the URL template that plays a past programme, and
+	// CatchUpDays how far back it goes (catchup.go); "" and 0 for none.
+	CatchUp     string
+	CatchUpDays int
 }
 
 // ParsePlaylist reads an M3U/M3U8 playlist: the header's guide URLs, then each
@@ -51,6 +55,9 @@ func ParsePlaylist(r io.Reader) (Playlist, error) {
 	// carriedGroup is a group named before any entry (#EXTGRP above an
 	// #EXTINF): it belongs to the next entry that doesn't name one itself.
 	var carriedGroup string
+	// defaults are the header's attributes: catch-up set there is every
+	// entry's that doesn't say otherwise.
+	var defaults map[string]string
 	// pending is the entry whose #EXTINF we've read and whose URL line we're
 	// waiting for.
 	var pending *pendingEntry
@@ -72,6 +79,7 @@ func ParsePlaylist(r io.Reader) (Playlist, error) {
 		case strings.HasPrefix(line, "#EXTM3U"):
 			// The header may name the guide the channels are matched against.
 			attrs := parseAttributes(strings.TrimPrefix(line, "#EXTM3U"))
+			defaults = attrs
 			for _, key := range []string{"url-tvg", "x-tvg-url"} {
 				for _, part := range strings.Split(attrs[key], ",") {
 					part = strings.TrimSpace(part)
@@ -117,10 +125,13 @@ func ParsePlaylist(r io.Reader) (Playlist, error) {
 			// A URL line completes the pending entry, or stands alone in a
 			// playlist that is nothing but a list of streams.
 			if pending == nil {
-				p.Entries = append(p.Entries, finishEntry(Entry{Name: line, URL: line}))
+				e := Entry{Name: line, URL: line}
+				e.CatchUp, e.CatchUpDays = catchUpFrom(nil, defaults, line)
+				p.Entries = append(p.Entries, finishEntry(e))
 				continue
 			}
 			pending.entry.URL = line
+			pending.entry.CatchUp, pending.entry.CatchUpDays = catchUpFrom(pending.attrs, defaults, line)
 			p.Entries = append(p.Entries, finishEntry(pending.entry))
 			pending = nil
 		}
@@ -140,6 +151,25 @@ type pendingEntry struct {
 	// attrGroup is true when the #EXTINF carried a group-title, which wins
 	// over any #EXTGRP.
 	attrGroup bool
+	// attrs are the #EXTINF's, for what needs the URL too.
+	attrs map[string]string
+}
+
+// catchUpFrom reads an entry's catch-up from its own attributes, then the
+// header's.
+func catchUpFrom(attrs, defaults map[string]string, streamURL string) (string, int) {
+	pick := func(keys ...string) string {
+		if v := firstOf(attrs, keys...); v != "" {
+			return v
+		}
+		return firstOf(defaults, keys...)
+	}
+	return catchUpOf(
+		pick("catchup", "catchup-type"),
+		pick("catchup-source"),
+		pick("catchup-days", "tvg-rec"),
+		streamURL,
+	)
 }
 
 // parseExtinf reads the text after "#EXTINF:".
@@ -168,7 +198,7 @@ func parseExtinf(rest string) *pendingEntry {
 		entry.Headers["Referer"] = referrer
 	}
 
-	p := &pendingEntry{entry: entry}
+	p := &pendingEntry{entry: entry, attrs: attrs}
 	if group := strings.TrimSpace(attrs["group-title"]); group != "" {
 		p.entry.Group = group
 		p.attrGroup = true

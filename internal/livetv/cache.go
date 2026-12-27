@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // What a source's cache folder holds: the parsed playlist with its stream
@@ -27,6 +28,23 @@ type playlistFile struct {
 	GuideURLs []string  `json:"guideUrls"`
 	Entries   []Entry   `json:"entries"`
 	Channels  []Channel `json:"channels"`
+	// An Xtream server's time zone, which its catch-up links are written in.
+	TimeZone  string `json:"timeZone,omitempty"`
+	UTCOffset int    `json:"utcOffset,omitempty"`
+}
+
+// zone is the zone catch-up links' dates are written in: the server's where
+// it said, else this device's.
+func (p playlistFile) zone() *time.Location {
+	if p.TimeZone != "" {
+		if loc, err := time.LoadLocation(p.TimeZone); err == nil {
+			return loc
+		}
+	}
+	if p.TimeZone != "" || p.UTCOffset != 0 {
+		return time.FixedZone("server", p.UTCOffset)
+	}
+	return time.Local
 }
 
 // guideFile is guide.json: the programmes kept, by our channel id.
@@ -57,6 +75,7 @@ type entryStream struct {
 	URL       string
 	Headers   map[string]string
 	UserAgent string
+	CatchUp   string
 }
 
 // loaded is a source kept in memory: its status and, when full is true, its
@@ -69,6 +88,7 @@ type loaded struct {
 	streams  []entryStream
 	index    map[string]int // channel id → index
 	guide    map[string][]Programme
+	zone     *time.Location // for catch-up links
 }
 
 // put replaces what was parsed of the playlist. index is how a channel id
@@ -86,8 +106,10 @@ func (l *loaded) put(p playlistFile) {
 			URL:       e.URL,
 			Headers:   hdrs,
 			UserAgent: e.UserAgent,
+			CatchUp:   e.CatchUp,
 		}
 	}
+	l.zone = p.zone()
 	l.index = make(map[string]int, len(p.Channels))
 	for i, channel := range p.Channels {
 		l.index[channel.ID] = i

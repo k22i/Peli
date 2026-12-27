@@ -10,9 +10,10 @@ import (
 	bolt "go.etcd.io/bbolt"
 )
 
-// LiveSource is one Live TV source (ADR-0066): an M3U playlist and, perhaps,
-// an XMLTV guide. Only what is safe to keep in a file is here: the URLs are
-// in the keychain (internal/livetv), the parsed channels in the cache. A
+// LiveSource is one Live TV source (ADR-0066): an M3U playlist or an Xtream
+// account (ADR-0071) and, perhaps, an XMLTV guide. Only what is safe to keep
+// in a file is here: the URLs and logins are in the keychain
+// (internal/livetv), the parsed channels in the cache. A
 // source belongs to one profile and stays on this device, never synced to
 // Nuvio.
 //
@@ -21,7 +22,9 @@ type LiveSource struct {
 	// ID is 16 hex characters, made at random.
 	ID        string `json:"id"`
 	ProfileID uint64 `json:"profileId"`
-	Name      string `json:"name"`
+	// Kind is livetv.KindM3U or KindXtream; "" in older records means M3U.
+	Kind string `json:"kind,omitempty"`
+	Name string `json:"name"`
 	// Unix ms.
 	CreatedAt int64 `json:"createdAt"`
 	UpdatedAt int64 `json:"updatedAt"`

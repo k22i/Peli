@@ -99,16 +99,9 @@ func (s *Service) open(ctx context.Context, raw string, limit int64) (io.ReadClo
 		}
 		return &limitBody{reader: &limitReader{r: f, left: limit}, closer: f}, nil
 	}
-	// The URL holds whatever credentials the provider put in it, and
-	// http.NewRequest keeps it in the error it returns: only codes go on.
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, checked, nil)
+	resp, err := s.request(ctx, checked)
 	if err != nil {
-		return nil, fail(CodeUnreachable)
-	}
-	req.Header.Set("User-Agent", userAgent(s.cfg.Version))
-	resp, err := s.httpc.Do(req)
-	if err != nil {
-		return nil, fail(fetchCode(err))
+		return nil, err
 	}
 	if resp.StatusCode >= http.StatusBadRequest {
 		resp.Body.Close()
@@ -119,6 +112,22 @@ func (s *Service) open(ctx context.Context, raw string, limit int64) (io.ReadClo
 		return nil, fail(CodeTooLarge)
 	}
 	return &limitBody{reader: &limitReader{r: resp.Body, left: limit}, closer: resp.Body}, nil
+}
+
+// request GETs an http(s) URL, whatever status it answers with. The URL holds
+// whatever credentials the provider put in it, and net/http keeps it in the
+// errors it returns: only codes go on.
+func (s *Service) request(ctx context.Context, target string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, fail(CodeUnreachable)
+	}
+	req.Header.Set("User-Agent", userAgent(s.cfg.Version))
+	resp, err := s.httpc.Do(req)
+	if err != nil {
+		return nil, fail(fetchCode(err))
+	}
+	return resp, nil
 }
 
 // userAgent is what Peli calls itself to a playlist's host.

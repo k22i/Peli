@@ -75,6 +75,25 @@ type xmlIcon struct {
 // element at a time: guides run to hundreds of megabytes, so nothing but the
 // kept programmes is ever held.
 func ParseGuide(r io.Reader, m *Matcher, from, to time.Time) (Guide, error) {
+	return parseGuide(r, m, from, to, pastWindow{})
+}
+
+// pastWindow reaches further back than the rest of the guide for some of our
+// channels: the ones whose past programmes can still be played.
+type pastWindow struct {
+	from     time.Time
+	channels map[string]bool
+}
+
+// start is where channel id's window starts, given everyone else's.
+func (p pastWindow) start(id string, from time.Time) time.Time {
+	if p.channels[id] && p.from.Before(from) {
+		return p.from
+	}
+	return from
+}
+
+func parseGuide(r io.Reader, m *Matcher, from, to time.Time, past pastWindow) (Guide, error) {
 	d := xml.NewDecoder(r)
 	// Guides in the wild are hand-assembled often enough that a stray
 	// character shouldn't lose the whole file.
@@ -82,7 +101,7 @@ func ParseGuide(r io.Reader, m *Matcher, from, to time.Time) (Guide, error) {
 	d.CharsetReader = charsetReader
 
 	guide := Guide{Programmes: map[string][]Programme{}}
-	fromMS, toMS := from.UnixMilli(), to.UnixMilli()
+	toMS := to.UnixMilli()
 
 	var (
 		channels   []GuideChannel
@@ -129,7 +148,7 @@ walk:
 				if resolved == nil {
 					resolved = m.Resolve(channels)
 				}
-				if err := readProgramme(d, tok, m, resolved, perChannel, from, to); err != nil {
+				if err := readProgramme(d, tok, m, resolved, perChannel, from, to, past); err != nil {
 					return Guide{}, err
 				}
 			}
@@ -157,7 +176,7 @@ walk:
 	}
 	guide.Matched = len(matched)
 	for id, programmes := range perChannel {
-		if keep := trimGuideProgrammes(programmes, fromMS, toMS); len(keep) > 0 {
+		if keep := trimGuideProgrammes(programmes, past.start(id, from).UnixMilli(), toMS); len(keep) > 0 {
 			guide.Programmes[id] = keep
 		}
 	}
@@ -186,7 +205,7 @@ func readGuideRoot(d *xml.Decoder) error {
 // readProgramme decodes one <programme> element that starts at se, and adds a
 // copy of it to perChannel for each of our channels it belongs to. Anything
 // it can't place, or that falls outside the window, is skipped undecoded.
-func readProgramme(d *xml.Decoder, se xml.StartElement, m *Matcher, resolved map[string][]string, perChannel map[string][]Programme, from, to time.Time) error {
+func readProgramme(d *xml.Decoder, se xml.StartElement, m *Matcher, resolved map[string][]string, perChannel map[string][]Programme, from, to time.Time, past pastWindow) error {
 	// skip drops the element's body, which is most of a guide.
 	skip := func() error {
 		if err := d.Skip(); err != nil {
@@ -219,7 +238,13 @@ func readProgramme(d *xml.Decoder, se xml.StartElement, m *Matcher, resolved map
 	}
 	// A programme outside the window is dropped before it's decoded; one
 	// with no usable stop is kept, since its end is still unknown.
-	if stopKnown && !(stop.After(from) && start.Before(to)) {
+	earliest := from
+	for _, id := range ids {
+		if at := past.start(id, from); at.Before(earliest) {
+			earliest = at
+		}
+	}
+	if stopKnown && !(stop.After(earliest) && start.Before(to)) {
 		return skip()
 	}
 
@@ -241,6 +266,10 @@ func readProgramme(d *xml.Decoder, se xml.StartElement, m *Matcher, resolved map
 		p.Stop = stop.UnixMilli()
 	}
 	for _, id := range ids {
+		// Two of ours can share a guide channel and not the same window.
+		if stopKnown && !stop.After(past.start(id, from)) {
+			continue
+		}
 		p.ChannelID = id
 		perChannel[id] = append(perChannel[id], p)
 	}

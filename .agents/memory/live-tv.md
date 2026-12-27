@@ -5,12 +5,21 @@ metadata:
   type: project
 ---
 
-Live TV (ADR-0066) is IPTV from M3U playlists, with XMLTV guides, kept per profile on this device. It was built on 2026-11-25 by nine Rex vibe workers against a contract commit.
+Live TV (ADR-0066) is IPTV from M3U playlists, with XMLTV guides, kept per profile on this device. It was built on 2026-11-25 by nine Rex vibe workers against a contract commit. ADR-0071 (2026-12-27) added Xtream logins and catch-up.
+
+**Xtream and catch-up (ADR-0071)**
+- `xtream.go`: the keychain item `livetv.<id>.xtream` (JSON), the `player_api.php` check before saving and at each refresh, channel ids from `stream_id`. `xmltv.php` is built from the keychain each fetch.
+- `catchup.go`: every M3U kind and Xtream's timeshift become one URL template at parse time (`Entry.CatchUp`, kept in the 0600 playlist cache). No template means `CatchUpDays` 0.
+- `CatchUp` refuses kids and unowned channels with `no_catch_up`, not `kids_profile`/`not_found` like the other methods. It takes a programme that started within `CatchUpDays`.
+- The guide keeps up to 7 days of past only for catch-up channels (`parseGuide`'s `pastWindow`); `ParseGuide` is the no-past wrapper.
+- A source's default name is its host, so an IP address can end up in the store; logins and URLs don't.
+- A cache written before ADR-0071 has no templates until the playlist's next refresh.
+- NOT verified: any real Xtream panel or provider catch-up link, and catch-up playback in mpv.
 
 **Layout**
 - **Go, `internal/livetv`:**
   - `livetv.go`: types, codes, `livetv:updated`, the `Keychain` interface.
-  - `m3u.go` and `channels.go`: `ParsePlaylist`, and `ChannelsOf`, which gives stable ids `<source>:<sha256(tvg-id, name, group)[:12]>` with a `~2` suffix for duplicates.
+  - `m3u.go` and `channels.go`: `ParsePlaylist`, and `ChannelsOf`, which gives stable ids `<source>:<sha256(tvg-id, name, group)[:12]>` with a `~2` suffix for duplicates (Xtream hashes `stream_id` instead).
   - `xmltv.go` and `match.go`: a streaming `ParseGuide` (window from 2 h back to 36 h ahead), and `Matcher` (tvg-id first, then `NormaliseName`).
   - `fetch.go`, `cache.go`, `refresh.go` and `service.go`.
 - **Store:** the `livetv` device bucket (migration 6, `testdata/schema-6.db`) holds only id, profile, name and times. Favourites and recent channels are `livetv-favourites`/`livetv-recent` keys in the profile's bucket.

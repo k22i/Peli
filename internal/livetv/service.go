@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -184,9 +185,21 @@ func (s *Service) AddSource(in SourceInput) (Source, error) {
 	if _, err := s.guardKids(db, in.ProfileID); err != nil {
 		return Source{}, err
 	}
-	playlist, err := checkURL(in.PlaylistURL)
-	if err != nil {
-		return Source{}, err
+	var playlist string
+	var login xtreamLogin
+	kind := in.Kind
+	switch kind {
+	case "", KindM3U:
+		kind = KindM3U
+		if playlist, err = checkURL(in.PlaylistURL); err != nil {
+			return Source{}, err
+		}
+	case KindXtream:
+		if login, err = checkLogin(in.Server, in.Username, in.Password); err != nil {
+			return Source{}, err
+		}
+	default:
+		return Source{}, fail(CodeInvalid)
 	}
 	guide := ""
 	if strings.TrimSpace(in.GuideURL) != "" {
@@ -203,10 +216,24 @@ func (s *Service) AddSource(in SourceInput) (Source, error) {
 		return Source{}, fail(CodeFailed)
 	}
 	name := cleanName(in.Name)
-	if name == "" {
+	key, secret := playlistKey(id), playlist
+	if kind == KindXtream {
+		// Nothing is saved for an account that doesn't work.
+		if _, err := s.xtreamAccount(login); err != nil {
+			return Source{}, fail(fetchCode(err))
+		}
+		data, err := json.Marshal(login)
+		if err != nil {
+			return Source{}, fail(CodeFailed)
+		}
+		key, secret = xtreamKey(id), string(data)
+		if name == "" {
+			name = defaultName(login.Server)
+		}
+	} else if name == "" {
 		name = defaultName(playlist)
 	}
-	if err := keychain.Set(playlistKey(id), playlist); err != nil {
+	if err := keychain.Set(key, secret); err != nil {
 		return Source{}, fail(CodeKeychain)
 	}
 	if guide != "" {
@@ -220,6 +247,7 @@ func (s *Service) AddSource(in SourceInput) (Source, error) {
 	rec := store.LiveSource{
 		ID:        id,
 		ProfileID: in.ProfileID,
+		Kind:      kind,
 		Name:      name,
 		CreatedAt: now,
 		UpdatedAt: now,
@@ -424,19 +452,61 @@ func (s *Service) Stream(profileID uint64, channelID string) (streams.Source, er
 		return streams.Source{}, fail(CodeNotFound)
 	}
 	s.remember(db, profileID, channelID)
+	return liveStream(channelID, entry.URL, entry), nil
+}
+
+// liveStream is what Player.Load is handed for a channel: its own link, or a
+// past programme's.
+func liveStream(channelID, link string, entry entryStream) streams.Source {
 	return streams.Source{
-		URL:       entry.URL,
+		URL:       link,
 		Origin:    "livetv:" + channelID,
 		Headers:   copyHeaders(entry.Headers),
 		UserAgent: entry.UserAgent,
-	}, nil
+	}
 }
 
 // CatchUp returns the stream of a programme the channel has already shown, or
 // is showing, from its start (ADR-0071): start and stop are the programme's,
 // unix ms.
 func (s *Service) CatchUp(profileID uint64, channelID string, start, stop int64) (streams.Source, error) {
-	return streams.Source{}, fail(CodeNoCatchUp)
+	db, err := s.store()
+	if err != nil {
+		return streams.Source{}, err
+	}
+	source := sourceOfChannel(channelID)
+	_, err = s.guardKids(db, profileID)
+	if err == nil {
+		_, err = s.owned(db, profileID, source)
+	}
+	if err != nil {
+		switch codeOf(err) {
+		case CodeKids, CodeNotFound:
+			return streams.Source{}, fail(CodeNoCatchUp)
+		}
+		return streams.Source{}, err
+	}
+
+	s.mu.Lock()
+	l := s.ensureLocked(source)
+	i, ok := l.index[channelID]
+	if !ok || i >= len(l.streams) {
+		s.mu.Unlock()
+		return streams.Source{}, fail(CodeNoCatchUp)
+	}
+	entry, days, zone := l.streams[i], l.channels[i].CatchUpDays, l.zone
+	s.mu.Unlock()
+
+	from, to, now := time.UnixMilli(start), time.UnixMilli(stop), s.now()
+	if entry.CatchUp == "" || !catchUpAllowed(days, from, to, now) {
+		return streams.Source{}, fail(CodeNoCatchUp)
+	}
+	link, ok := fillCatchUp(entry.CatchUp, from, to, now, zone)
+	if !ok {
+		return streams.Source{}, fail(CodeNoCatchUp)
+	}
+	s.remember(db, profileID, channelID)
+	return liveStream(channelID, link, entry), nil
 }
 
 // Favourites returns the profile's favourite channel ids, oldest first.
@@ -551,6 +621,7 @@ func (s *Service) deleteKeys(id string) {
 	if k := s.cfg.Keychain; k != nil {
 		_ = k.Delete(playlistKey(id))
 		_ = k.Delete(guideKey(id))
+		_ = k.Delete(xtreamKey(id))
 	}
 }
 
@@ -698,9 +769,14 @@ func (s *Service) view(rec store.LiveSource) Source {
 	st := s.statusLocked(rec.ID)
 	refreshing := s.refreshing[rec.ID]
 	s.mu.Unlock()
+	kind := rec.Kind
+	if kind == "" {
+		kind = KindM3U // a record from before kinds
+	}
 	return Source{
 		ID:                rec.ID,
 		ProfileID:         rec.ProfileID,
+		Kind:              kind,
 		Name:              rec.Name,
 		CreatedAt:         rec.CreatedAt,
 		UpdatedAt:         rec.UpdatedAt,
