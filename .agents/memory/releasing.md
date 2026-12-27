@@ -19,4 +19,12 @@ A release is four steps (0.1.1 and 0.1.2, 2026-11-26):
 - In both releases the `ci` and `ios` runs on `main` were cancelled seconds after the tag push, so the branch checks never ran on the runner: run the frontend's fmt/lint/typecheck/test and the Go tests locally before pushing a release (see [[ci-minutes]]).
 - `ios:sideload` overwrites the ipa the user installs from iCloud, so run it only for a version they should install (see [[ios-sidestore]]).
 
-Related: [[auto-update]], [[macos-packaging]], [[ci-minutes]].
+**With no Actions minutes (0.3.0, 2026-12-27), all from the Mac:**
+- Bump the seven files, then build in this order: `wails3 task darwin:package ARCH=arm64` with `PKG_CONFIG_PATH` on our libmpv and `build/darwin/dist.sh check|zip|dmg bin/Peli.app arm64`; `wails3 task windows:package CC=<llvm-mingw>/x86_64-w64-mingw32-clang` with `CC`/`CXX` exported too (toolchain in `build/libmpv/.work/src/llvm-mingw-*/bin`, `brew install makensis`); `wails3 task ios:sideload`.
+- The Windows package regenerates `build/darwin/icons.icns` (low resolution), `build/windows/icon.ico` and `build/darwin/Assets.car`: put the first two back from git and delete the third, or the next Mac package ships them.
+- Feed: `tools/updates feed` then `verify`, with `darwin/arm64=` and `windows/amd64=` zips and the key from the keychain (CONTRIBUTING.md). Attach the libmpv sources tar as well (LGPL).
+- Push `main` (starts no workflow), then `gh release create vX.Y.Z --draft --target main`. Don't push the tag: publishing makes it. The new tag may still start `release.yml`, so cancel that run.
+- `tools/notices` fails on `pnpm licenses` when the local store lost its index: `pnpm fetch` into a temporary `--store-dir` and set `npm_config_store_dir` to it.
+- The repository is public since then or earlier, so publishing really does offer the update to installed copies.
+
+Related: [[auto-update]], [[macos-packaging]], [[ci-minutes]], [[windows-packaging]].

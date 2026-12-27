@@ -121,7 +121,7 @@
 - [Toasts](toasts.md) — base-ui: a child's mount-effect add is lost (provider subscribes in a parent effect) so defer a microtask; update toast's one id, states, close rules
 - [Layout overflow check](layout-overflow-check.md) — jsdom DOM dump → real WebKit at 393 pt: find what scrolls sideways when there is no browser tool; input intrinsic width vs `auto` grid tracks
 - [UI snapshot rig](ui-snapshot-rig.md) — see a component with no browser tool: .shot scene + vp dev + swiftc WKWebView PNG; stacked translucent surfaces and popup-under-trigger ghosts
-- [Releasing](releasing.md) — bump the 7 build files, chore(release) + annotated tag, push main then tag; release.yml drafts get published ~8 min later, tag push leaves ci/ios cancelled, re-run ios:sideload
+- [Releasing](releasing.md) — bump the 7 build files, chore(release) + annotated tag, push main then tag; release.yml drafts get published ~8 min later, tag push leaves ci/ios cancelled, re-run ios:sideload; the all-local recipe (Mac, Windows, iOS, feed, draft) for when Actions minutes are out
 - [iPad black screen](ipad-black-screen.md) — WebKit present-path wedge (live-run diagnosis 2026-11-27): JS/rAF/offscreen all alive, only the panel goes dark; watchdog blind; ranked causes + discriminating experiments
 - [Player page layout](player-page-layout.md) — player-page.tsx split 2026-12-27 (4,184 → ~700 lines): which hook or component owns what; older player memories still say player-page.tsx
 - [Casting](casting.md) — ADR-0068 internal/cast: Cast v2 by hand, dns_sd discovery, tokenised LAN server, AirPlay through AVPlayer, CastButton/CastBar; never run against a real TV
