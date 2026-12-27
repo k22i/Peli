@@ -208,9 +208,11 @@ tasks:
       - |
         # Wails generates the app icon into xcode/; Peli's own images (the native
         # tab bar's icons, #129) are in build/ios/Assets.xcassets.
-        # Compile asset catalog and embed icons in the app bundle
-        APP_BUNDLE="{{.IOS_BIN_DIR}}/{{.APP_NAME}}.app"
-        AC_IN="build/ios/xcode/main/Assets.xcassets"
+        # Compile asset catalog and embed icons in the app bundle. Absolute
+        # paths: actool's background process keeps the folder it was first run
+        # in, which is build/ after a Windows package made its icons.
+        APP_BUNDLE="{{.ROOT_DIR}}/{{.IOS_BIN_DIR}}/{{.APP_NAME}}.app"
+        AC_IN="{{.ROOT_DIR}}/build/ios/xcode/main/Assets.xcassets"
         # Peli's own icon set and launch colour (build/ios/assets): the icon is
         # full bleed, with the dark and tinted variants of iOS 18 (Wails'
         # generated one is the macOS tile).
@@ -233,7 +235,7 @@ tasks:
             --target-device iphone \
             --target-device ipad \
             --output-partial-info-plist "$APP_BUNDLE/assetcatalog_generated_info.plist" \
-            "$AC_IN" build/ios/Assets.xcassets
+            "$AC_IN" "{{.ROOT_DIR}}/build/ios/Assets.xcassets"
           if [ -f "$TMP_AC/Assets.car" ]; then
             cp -f "$TMP_AC/Assets.car" "$APP_BUNDLE/Assets.car"
           fi
@@ -400,9 +402,10 @@ tasks:
       - |
         # Wails generates the app icon into xcode/; Peli's own images (the native
         # tab bar's icons, #129) are in build/ios/Assets.xcassets.
-        # Compile asset catalog and embed icons for dev bundle
-        APP_BUNDLE="{{.IOS_BIN_DIR}}/{{.APP_NAME}}.dev.app"
-        AC_IN="build/ios/xcode/main/Assets.xcassets"
+        # Compile asset catalog and embed icons for dev bundle (absolute paths,
+        # as in create:app:bundle)
+        APP_BUNDLE="{{.ROOT_DIR}}/{{.IOS_BIN_DIR}}/{{.APP_NAME}}.dev.app"
+        AC_IN="{{.ROOT_DIR}}/build/ios/xcode/main/Assets.xcassets"
         # Peli's own icon set and launch colour (build/ios/assets): the icon is
         # full bleed, with the dark and tinted variants of iOS 18 (Wails'
         # generated one is the macOS tile).
@@ -425,7 +428,7 @@ tasks:
             --target-device iphone \
             --target-device ipad \
             --output-partial-info-plist "$APP_BUNDLE/assetcatalog_generated_info.plist" \
-            "$AC_IN" build/ios/Assets.xcassets
+            "$AC_IN" "{{.ROOT_DIR}}/build/ios/Assets.xcassets"
           if [ -f "$TMP_AC/Assets.car" ]; then
             cp -f "$TMP_AC/Assets.car" "$APP_BUNDLE/Assets.car"
           fi
