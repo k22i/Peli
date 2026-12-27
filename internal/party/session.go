@@ -25,7 +25,9 @@ type session struct {
 	deviceID                   string
 	identity                   backend.PartyIdentity
 	profileID                  uint64
-	members                    []backend.PartyMember
+	// owner is who to offer going back to it (last.go).
+	owner   string
+	members []backend.PartyMember
 	// Who is on the channel, by member id, with what they last said.
 	presence   map[string]presenceState
 	media      backend.PartyMedia
@@ -127,7 +129,7 @@ func (s *Service) begin(snap backend.PartySnapshot, me Me, sentAt time.Time, pla
 	sess := &session{
 		ctx: ctx, cancel: cancel, out: make(chan func(), 64), clock: newClock(s.now),
 		id: info.ID, code: info.Code, memberID: snap.MemberID, hostID: info.HostMemberID,
-		deviceID: me.Identity.DeviceID, identity: me.Identity, profileID: me.ProfileID,
+		deviceID: me.Identity.DeviceID, identity: me.Identity, profileID: me.ProfileID, owner: ownerOf(me),
 		members: snap.Members, presence: map[string]presenceState{}, media: info.Media,
 		maxMembers: info.MaxMembers, hostOnly: info.HostOnly, ignored: map[string]bool{},
 	}
@@ -153,6 +155,7 @@ func (s *Service) begin(snap backend.PartySnapshot, me Me, sentAt time.Time, pla
 			}
 		}
 	}()
+	s.remember(sess)
 	sess.startedAt = sess.clock.nowMs()
 	sess.channel = s.openChannel(sess)
 	go s.heartbeats(sess)
@@ -326,6 +329,7 @@ func (s *Service) onMessage(sess *session, event string, payload json.RawMessage
 		if fields.Reason == "disabled" {
 			s.enabled = false
 		}
+		s.forget(sess.code)
 		s.finish(sess, NoticeEnded)
 	case "media":
 		var media backend.PartyMedia
@@ -395,6 +399,7 @@ func (s *Service) onMemberLeft(sess *session, memberID, reason, hostID string) {
 	}
 	if memberID == sess.memberID {
 		if reason == "removed" {
+			s.forget(sess.code)
 			s.finish(sess, NoticeRemoved)
 		} else {
 			s.rejoinOrFinish(sess)
@@ -475,6 +480,7 @@ func (s *Service) applySnapshot(sess *session, snap backend.PartySnapshot) {
 		s.rejoinOrFinish(sess)
 		return
 	case backend.PartyEnded:
+		s.forget(sess.code)
 		s.finish(sess, NoticeEnded)
 		return
 	default:
@@ -524,6 +530,7 @@ func (s *Service) applyMedia(sess *session, media backend.PartyMedia, playback *
 	}
 	sess.ignored = map[string]bool{}
 	sess.waitStarted = time.Time{}
+	s.remember(sess)
 	view := mediaOf(media)
 	s.notify(Notice{Kind: NoticeMedia, Media: &view})
 	if key := media.Key(); key != "" {
@@ -671,6 +678,7 @@ func (s *Service) publishMedia(sess *session, media Media, positionMs int64) {
 	if !same {
 		// The listing keeps up with what the party watches.
 		s.announce(sess, media)
+		s.remember(sess)
 	}
 	go func() {
 		snap, err := s.call(sess, func(ctx context.Context) (backend.PartySnapshot, error) {
@@ -739,6 +747,10 @@ func (s *Service) heartbeats(sess *session) {
 					sess.clock.add(snap.ServerTimeMs, sentAt)
 				}
 				s.applySnapshot(sess, snap)
+				if snap.Error == "" {
+					// Every couple of minutes, so a crash leaves a fresh one.
+					s.remember(sess)
+				}
 			}
 		})
 	}
@@ -902,6 +914,10 @@ func (s *Service) rejoinOrFinish(sess *session) {
 			kind := NoticeEnded
 			if snap.Error == backend.PartyRemoved {
 				kind = NoticeRemoved
+			}
+			// Not on a network failure: that party may well still be there.
+			if gone(snap.Error) {
+				s.forget(sess.code)
 			}
 			s.finish(sess, kind)
 			return

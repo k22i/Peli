@@ -38,7 +38,10 @@ func Who(db *store.Service, signedIn func() (bool, error)) func() (Me, error) {
 			return Me{}, err
 		}
 		in, _ := signedIn()
-		return meOf(profile, id, in), nil
+		me := meOf(profile, id, in)
+		// Unknown, the party just isn't remembered (last.go).
+		me.Account, _ = s.NuvioAccount()
+		return me, nil
 	}
 }
 

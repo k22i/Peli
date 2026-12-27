@@ -35,6 +35,8 @@ func Away(s *Service) {
 	}
 	sess.away = true
 	sess.connected = false
+	// iOS may end a suspended app: keep when it was last here.
+	s.remember(sess)
 	for id := range sess.presence {
 		if id != sess.memberID {
 			delete(sess.presence, id)
@@ -83,6 +85,9 @@ func Back(s *Service) {
 		return
 	}
 	defer s.changed()
+	if gone(snap.Error) {
+		s.forget(sess.code)
+	}
 	switch {
 	case snap.Error == backend.PartyRemoved:
 		s.finish(sess, NoticeRemoved)

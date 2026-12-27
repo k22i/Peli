@@ -12,6 +12,17 @@ extern void peliCrashRecovery(void);
 // keeps it until the page is ready for it.
 extern BOOL peliHandleShortcutItem(UIApplicationShortcutItem *item);
 
+// internal/links (ADR-0070): a peli:// URL goes to Go, which keeps what it
+// understands until the page is ready for it.
+extern void peliOpenURL(char *url);
+
+static void peliOpenURLContexts(NSSet<UIOpenURLContext *> *contexts) {
+    for (UIOpenURLContext *context in contexts) {
+        const char *url = context.URL.absoluteString.UTF8String;
+        if (url) peliOpenURL((char *)url);
+    }
+}
+
 // Wails lays its webview out INSIDE the safe area (WailsViewController's
 // viewDidLayoutSubviews), so the bands under the status bar, the Dynamic
 // Island and the home indicator show the window colour: the player's scrim
@@ -76,6 +87,14 @@ static void peliFullScreenWebview(void) {
     // not told through the app delegate, and not again through
     // performAction below.)
     peliHandleShortcutItem(options.shortcutItem);
+    // And the URL it was launched with, which scene:openURLContexts: won't
+    // repeat.
+    peliOpenURLContexts(options.URLContexts);
+}
+
+// A URL opened while the app is running or suspended.
+- (void)scene:(UIScene *)scene openURLContexts:(NSSet<UIOpenURLContext *> *)URLContexts {
+    peliOpenURLContexts(URLContexts);
 }
 
 // A tap on an icon-menu item while the app is running or suspended.

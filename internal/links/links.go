@@ -7,6 +7,7 @@ package links
 
 import (
 	"context"
+	"log/slog"
 	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -42,6 +43,18 @@ type Link struct {
 
 func init() {
 	application.RegisterEvent[application.Void](EventPending)
+}
+
+// Open follows a URL the system handed to Peli. What Parse doesn't know is
+// ignored. Only the kind is logged: a party link carries its code.
+func Open(raw string) {
+	l, ok := Parse(raw)
+	if !ok {
+		slog.Info("ignored a link Peli doesn't know")
+		return
+	}
+	slog.Info("opening a link", "kind", l.Kind)
+	Fire(l)
 }
 
 // Service is the bound API. The zero value is ready.

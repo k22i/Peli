@@ -133,6 +133,7 @@ func newPeli(dbPath string) *peli {
 	p.parties = party.NewService(backend.Parties{Client: p.client, Sessions: account.SessionOf(p.accounts)},
 		party.Who(p.db, account.SessionOf(p.accounts).SignedIn))
 	party.UsePlayer(p.parties, player.DirectOf(p.players))
+	party.UseKeychain(p.parties, p.keychain)
 	player.GateWith(p.players, party.GateOf(p.parties))
 	p.skipTimes = markers.NewService(appinfo.Version)
 	markers.UseSettings(p.skipTimes, p.db)

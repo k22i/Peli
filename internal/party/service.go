@@ -79,6 +79,8 @@ type Me struct {
 	// account's Nuvio profiles; Kids when it's a kids profile.
 	Linked bool
 	Kids   bool
+	// Account is the Nuvio user id those profiles belong to.
+	Account string
 }
 
 // Timing, as Nuvio's apps keep it.
@@ -170,6 +172,8 @@ type Service struct {
 	listed map[string]AccountParty
 	// What was emitted last, so a tick that changes nothing sends nothing.
 	lastState []byte
+	// last is the party kept for going back to (last.go).
+	last lastStore
 }
 
 // watch is what the player shows.
@@ -210,18 +214,28 @@ func (s *Service) ServiceStartup(context.Context, application.ServiceOptions) er
 }
 
 // ServiceShutdown leaves the party, so the seat isn't held until it times
-// out, and waits a moment for that to go.
+// out, and waits a moment for that to go. Quitting isn't leaving for good:
+// the party stays remembered, to go back to (last.go). A member on their own
+// keeps the seat, as after a crash: nobody waits on it, and leaving could end
+// the party there'd be to go back to.
 func (s *Service) ServiceShutdown() error {
 	s.mu.Lock()
 	sess := s.cur
+	others := false
 	if sess != nil {
+		others = len(sess.members) > 1
+		s.remember(sess)
 		s.stop(sess)
 	}
 	s.mu.Unlock()
+	// Including a forget from a Leave just before quitting.
+	s.last.flush()
 	if sess != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		s.api.Leave(ctx, sess.id, sess.deviceID)
+		if others {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			s.api.Leave(ctx, sess.id, sess.deviceID)
+		}
 		go s.withdrawAnnouncement(sess)
 	}
 	return nil
@@ -270,6 +284,7 @@ func (s *Service) refreshEnabled() {
 		s.checkedAt = s.now()
 		s.enabled = enabled
 		if !enabled && s.cur != nil {
+			s.forget(s.cur.code)
 			s.finish(s.cur, NoticeEnded)
 		}
 		s.changed()
@@ -292,9 +307,13 @@ func (s *Service) Join(code string) error {
 	if len(code) != codeLength {
 		return &Error{Code: backend.PartyNotFound}
 	}
-	return s.start(func(ctx context.Context, id backend.PartyIdentity) (backend.PartySnapshot, error) {
+	err := s.start(func(ctx context.Context, id backend.PartyIdentity) (backend.PartySnapshot, error) {
 		return s.api.Join(ctx, code, id)
 	})
+	if refused := (*Error)(nil); errors.As(err, &refused) && gone(refused.Code) {
+		s.forget(code)
+	}
+	return err
 }
 
 // Preview says what joining code would join, without joining.
@@ -318,6 +337,17 @@ func (s *Service) Preview(code string) Preview {
 		out.Host = p.Host.DisplayName
 	}
 	return out
+}
+
+// ParseCode is a code from outside Peli, as in a link: unlike NormalizeCode,
+// which forgives whatever is typed, anything but the six characters with
+// spaces or dashes between them is refused.
+func ParseCode(raw string) (string, bool) {
+	code := strings.ToUpper(strings.NewReplacer(" ", "", "-", "").Replace(raw))
+	if len(code) != codeLength || NormalizeCode(code) != code {
+		return "", false
+	}
+	return code, true
 }
 
 // NormalizeCode keeps the letters and digits a code can have, upper case.
@@ -377,6 +407,7 @@ func (s *Service) start(request func(context.Context, backend.PartyIdentity) (ba
 		old := s.cur
 		s.stop(old)
 		s.withdraw(old)
+		s.forget(old.code)
 		go s.api.Leave(context.Background(), old.id, old.deviceID)
 	}
 	s.begin(snap, me, sentAt, nil)
@@ -394,6 +425,7 @@ func (s *Service) Leave() {
 	s.stop(sess)
 	s.changed()
 	s.withdraw(sess)
+	s.forget(sess.code)
 	s.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), callWithin)
 	defer cancel()
@@ -430,6 +462,7 @@ func (s *Service) End() error {
 	// The announcement goes whether or not this device still has the
 	// session: the channel may have heard the end before this call did.
 	s.withdraw(sess)
+	s.forget(sess.code)
 	if s.cur == sess {
 		s.stop(sess)
 		s.changed()
@@ -463,14 +496,6 @@ func (s *Service) AccountParties() []AccountParty {
 	}
 	return parties
 }
-
-// LastParty returns the party to offer going back to, nil for none: only
-// after Peli quit in the middle of one, while it's fresh, and never for a
-// kids profile.
-func (s *Service) LastParty() *LastParty { return nil }
-
-// ForgetLastParty drops it: the user said no.
-func (s *Service) ForgetLastParty() {}
 
 // SetHostOnly lets only the host control playback, or everyone (the host
 // only).

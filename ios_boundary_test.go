@@ -74,6 +74,8 @@ func TestIOSBuildLeavesOutTheDesktopOnlyPieces(t *testing.T) {
 		// Downloads for offline viewing (#85, ADR-0064): debrid and HTTP links
 		// only, so no torrent code comes with it.
 		"github.com/k22i/Peli/internal/downloads",
+		// peli:// links (ADR-0070).
+		"github.com/k22i/Peli/internal/links",
 		"github.com/k22i/Peli/internal/store",
 		"github.com/k22i/Peli/internal/secrets",
 		"github.com/wailsapp/wails/v3/pkg/application",

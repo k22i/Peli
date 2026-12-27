@@ -1041,11 +1041,11 @@ func TestGuestSlowSeekConverges(t *testing.T) {
 	// Wrap fakePlayer to simulate a slow 3.2 s seek (>= maxSeekLeadMs).
 	type slowSeek struct {
 		fakePlayer
-		now      func() time.Time
-		doneAt   time.Time
-		target   float64
-		seekCnt  int
-		latency  time.Duration
+		now     func() time.Time
+		doneAt  time.Time
+		target  float64
+		seekCnt int
+		latency time.Duration
 	}
 	sp := &slowSeek{
 		fakePlayer: fakePlayer{st: playback.State{Active: true, Speed: 1, Time: playback.Time{Position: 598, Duration: 3000}}},

@@ -16,6 +16,7 @@ import (
 	"github.com/k22i/Peli/internal/appinfo"
 	"github.com/k22i/Peli/internal/diagnostics"
 	"github.com/k22i/Peli/internal/firstmouse"
+	"github.com/k22i/Peli/internal/links"
 	"github.com/k22i/Peli/internal/player"
 	"github.com/k22i/Peli/internal/plugins"
 	"github.com/k22i/Peli/internal/store"
@@ -81,6 +82,7 @@ func main() {
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
+		SingleInstance: singleInstance(),
 	})
 
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
@@ -109,6 +111,13 @@ func main() {
 	player.UseWindow(players, window)
 	player.UseMediaControls(players)
 
+	// A peli:// link (ADR-0070). macOS hands it to the running app; Windows
+	// starts Peli with it, and singleInstance passes it on if Peli is up.
+	app.Event.OnApplicationEvent(events.Common.ApplicationLaunchedWithUrl, func(e *application.ApplicationEvent) {
+		links.Open(e.Context().URL())
+		bringForward()
+	})
+
 	// Pull from Nuvio once the window is up, so the cached UI never waits for
 	// it, and again each time the window gets focus (#29).
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
@@ -122,6 +131,41 @@ func main() {
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
+	}
+}
+
+// singleInstance has a second launch on Windows hand its arguments to the
+// running Peli and quit: that is how a link reaches it there (and two copies
+// couldn't share the database anyway). macOS needs none of it, and without it
+// a second copy run by hand, on another data folder, still opens. main has
+// already dealt with the plugin sandbox and the update helper, which are this
+// same program, before application.New gets here.
+func singleInstance() *application.SingleInstanceOptions {
+	if runtime.GOOS != "windows" {
+		return nil
+	}
+	return &application.SingleInstanceOptions{
+		UniqueID: "k22i.net.peli",
+		OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
+			// The first argument is the program.
+			for i := 1; i < len(data.Args); i++ {
+				links.Open(data.Args[i])
+			}
+			bringForward()
+		},
+	}
+}
+
+// bringForward shows Peli's window over whatever opened the link.
+func bringForward() {
+	app := application.Get()
+	if app == nil {
+		return
+	}
+	for _, window := range app.Window.GetAll() {
+		window.UnMinimise()
+		window.Show()
+		window.Focus()
 	}
 }
 
