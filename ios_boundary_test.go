@@ -122,6 +122,22 @@ func TestIOSBuildLeavesOutTheDesktopOnlyPieces(t *testing.T) {
 	}
 }
 
+// The native code the casting, link, reminder and backup packages bring to
+// iOS, file by file (ADR-0068, 0069, 0070, 0072).
+func TestIOSFeaturePackagesNativeFiles(t *testing.T) {
+	for pkg, want := range map[string]string{
+		"internal/cast":   "[airplay_apple.go chromecast_browse_darwin.go]|[chromecast_browse_darwin.c]|[airplay.m airplay_ios.m]|[airplay.h chromecast_browse_darwin.h]",
+		"internal/links":  "[links_ios.go]|[]|[]|[]",
+		"internal/notify": "[notify_apple.go]|[]|[notify_apple.m]|[notify_apple.h]",
+		"internal/backup": "[files_ios.go]|[]|[picker_ios.m]|[picker_ios.h]",
+	} {
+		out := strings.TrimSpace(listPackage(t, iosEnv, "github.com/k22i/Peli/"+pkg, "ios"))
+		if _, native, _ := strings.Cut(out, "|"); native != want {
+			t.Errorf("%s files changed: %s, want %s; update the boundary test on purpose", pkg, native, want)
+		}
+	}
+}
+
 // internal/iosauth is the in-app sign-in sheet (ADR-0059): one cgo file and
 // its Objective-C, for ASWebAuthenticationSession, and nothing more.
 func TestIOSAuthSheetFiles(t *testing.T) {
