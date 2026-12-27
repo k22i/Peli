@@ -5,9 +5,9 @@ import type { Chapter, Watching } from "@bindings/playback";
 import { deviceSettingsQuery } from "@/lib/settings";
 
 // Skip intro and credits (#69, F24): where a file's intro, recap and credits
-// are, from its own chapters when their names say so, or else from IntroDB
-// (internal/markers, Go), by the title's IMDb id. Chapters belong to the
-// file; IntroDB's times are the community's, for one release of the title,
+// are, from its own chapters when their names say so, or else from IntroDB by
+// the title's IMDb id, or AniSkip for anime (internal/markers, Go). Chapters
+// belong to the file; those databases' times are the community's, for one release of the title,
 // so they're kept inside the file's length. While playback is in one, the
 // player offers to skip it, and skips intros and recaps by itself when the
 // profile says so. Times are in seconds.
@@ -99,38 +99,63 @@ export const skipLabels: Record<string, string> = {
   credits: "Skip credits",
 };
 
-// What IntroDB knows a film or episode by: an IMDb id, and an episode's
-// season and number. Catalogs may name a title otherwise (TMDB addons say
+// What a film or episode is looked up by: an IMDb id, and an episode's season
+// and number; or an anime entry's Kitsu (or AniList) id, whose episodes have
+// no season. Catalogs may name a title otherwise (TMDB addons say
 // "tmdb:1396"), while its stream requests still use the IMDb id, so an
-// episode's video id ("tt0903747:2:3") goes first. None for ids that are no
-// IMDb ones anywhere (Kitsu's anime).
+// episode's video id ("tt0903747:2:3", "kitsu:7442:3") goes first. None for
+// ids neither database knows.
 export function skipTitle(watching: Watching | undefined): Title | undefined {
   if (!watching) return undefined;
   const imdb = /^tt\d+$/;
   if (watching.contentType === "movie") {
-    const id = [watching.contentId, watching.videoId].find((each) => imdb.test(each));
-    return id ? { imdbId: id, season: 0, episode: 0 } : undefined;
+    const ids = [watching.contentId, watching.videoId];
+    const id = ids.find((each) => imdb.test(each));
+    if (id) return { imdbId: id, season: 0, episode: 0 };
+    return ids.map((each) => animeTitle(each)).find((each) => each !== undefined);
   }
   const video = /^(tt\d+):(\d+):(\d+)$/.exec(watching.videoId);
   if (video) return { imdbId: video[1]!, season: Number(video[2]), episode: Number(video[3]) };
+  const anime = animeTitle(watching.videoId);
+  // A series' video id ends in the episode; "kitsu:7442" alone names none.
+  if (anime?.episode) return anime;
   const { season, episode } = watching;
   if (!imdb.test(watching.contentId) || typeof season !== "number" || typeof episode !== "number")
     return undefined;
   return { imdbId: watching.contentId, season, episode };
 }
 
+function animeTitle(id: string): Title | undefined {
+  const match = /^(kitsu|anilist):(\d+)(?::(\d+))?$/.exec(id);
+  if (!match) return undefined;
+  const entry = Number(match[2]);
+  return {
+    imdbId: "",
+    season: 0,
+    episode: Number(match[3] ?? 0),
+    ...(match[1] === "kitsu" ? { kitsuId: entry } : { anilistId: entry }),
+  };
+}
+
 export const skipTimesQuery = (title: Title) =>
   queryOptions({
-    queryKey: ["skip-times", title.imdbId, title.season, title.episode],
+    queryKey: [
+      "skip-times",
+      title.imdbId,
+      title.season,
+      title.episode,
+      title.kitsuId ?? 0,
+      title.anilistId ?? 0,
+    ],
     queryFn: async () => (await SkipTimes.Segments(title)) ?? [],
     staleTime: 24 * 60 * 60 * 1000,
     retry: false,
   });
 
-// IntroDB's segments for what's playing, while Settings allow asking it;
-// none while it answers, or if it can't. A downloaded file passes the
+// The databases' segments for what's playing, while Settings allow asking
+// them; none while they answer, or if they can't. A downloaded file passes the
 // segments saved with it (ADR-0064, possibly none): they stand in for
-// IntroDB's, which isn't asked, so skip buttons work offline.
+// theirs, which aren't asked, so skip buttons work offline.
 export function useOnlineSegments(
   watching: Watching | undefined,
   saved?: readonly Segment[],

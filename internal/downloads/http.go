@@ -640,12 +640,19 @@ func (r *runner) extras() {
 			}
 		})
 	}
-	if r.s.cfg.Markers == nil || len(r.d.Segments) > 0 || r.ctx.Err() != nil || !imdb.MatchString(r.d.ContentID) {
+	if r.s.cfg.Markers == nil || len(r.d.Segments) > 0 || r.ctx.Err() != nil {
 		return
+	}
+	title, anime := markers.AnimeTitle(r.d.VideoID)
+	if !anime {
+		if !imdb.MatchString(r.d.ContentID) {
+			return
+		}
+		title = markers.Title{IMDbID: r.d.ContentID, Season: r.d.Season, Episode: r.d.Episode}
 	}
 	ctx, cancel := context.WithTimeout(r.ctx, r.s.markerWait)
 	defer cancel()
-	segs, err := r.s.cfg.Markers(ctx, markers.Title{IMDbID: r.d.ContentID, Season: r.d.Season, Episode: r.d.Episode})
+	segs, err := r.s.cfg.Markers(ctx, title)
 	if err != nil || len(segs) == 0 {
 		return
 	}

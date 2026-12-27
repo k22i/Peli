@@ -788,25 +788,36 @@ func TestPlayable(t *testing.T) {
 	}
 }
 
-func TestMarkersOnlyForIMDbTitles(t *testing.T) {
-	srv := newFileServer(t, nil)
-	asked := false
-	r := newRig(t, func(r *rig) {
-		r.s.cfg.Markers = func(_ context.Context, _ markers.Title) ([]markers.Segment, error) {
-			asked = true
-			return nil, errors.New("not reached")
-		}
-	})
-	r.serve(srv)
-	q := r.request("kitsu:1:1")
-	q.ContentID = "kitsu:1"
-	d, err := r.s.Add(q)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.waitState(d.ID, "done")
-	if asked {
-		t.Error("asked IntroDB for a Kitsu title")
+func TestMarkersByTitleID(t *testing.T) {
+	for name, test := range map[string]struct {
+		content, video string
+		want           []markers.Title
+	}{
+		"an anime episode":   {"kitsu:1", "kitsu:1:3", []markers.Title{{KitsuID: 1, Episode: 3}}},
+		"an unmapped anime":  {"anilist:9", "anilist:9:2", []markers.Title{{AniListID: 9, Episode: 2}}},
+		"ids nobody can use": {"tmdb:1396", "tmdb:1396:1:1", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := newFileServer(t, nil)
+			var asked []markers.Title
+			r := newRig(t, func(r *rig) {
+				r.s.cfg.Markers = func(_ context.Context, title markers.Title) ([]markers.Segment, error) {
+					asked = append(asked, title)
+					return nil, nil
+				}
+			})
+			r.serve(srv)
+			q := r.request(test.video)
+			q.ContentID = test.content
+			d, err := r.s.Add(q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.waitState(d.ID, "done")
+			if !slices.Equal(asked, test.want) {
+				t.Errorf("markers asked for %+v, want %+v", asked, test.want)
+			}
+		})
 	}
 }
 

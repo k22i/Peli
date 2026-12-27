@@ -483,6 +483,20 @@ func pickCour(entries []*Entry, season, episode int) (Entry, int, bool) {
 	return *best, episode - best.Offset, true
 }
 
+// MAL returns the MyAnimeList id of the entry ref plays (see Find) and the
+// episode within it, without downloading the list where Warm wouldn't: skip
+// times (ADR-0039) aren't worth mobile data.
+func (l *List) MAL(ctx context.Context, ref Ref) (mal, episode int, ok bool) {
+	// A lookup that gives up must not look like a failed download, which
+	// isn't tried again for an hour.
+	ctx = context.WithoutCancel(ctx)
+	if l.fill(ctx, false) != nil {
+		return 0, 0, false
+	}
+	entry, episode, ok := l.Find(ctx, ref)
+	return entry.MAL, episode, ok && entry.MAL != 0
+}
+
 // IsAnime reports whether the list knows imdb as an anime.
 func (l *List) IsAnime(ctx context.Context, imdb string) bool {
 	if imdb == "" || l.ensure(ctx) != nil {

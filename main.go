@@ -161,6 +161,7 @@ func newPeli(dbPath string) *peli {
 	if animeListDownloads != nil {
 		p.animeList.OnlyWhen(animeListDownloads)
 	}
+	markers.UseAnime(p.skipTimes, p.animeList)
 	anilistClient := anilist.New(cmp.Or(os.Getenv("PELI_ANILIST_URL"), anilist.DefaultURL), appinfo.Version)
 	// SIMKL and AniList, per profile (#71): scrobbles from the same reports.
 	p.trackers = tracking.NewService(tracking.Config{

@@ -1,6 +1,6 @@
 ---
 name: skip-markers
-description: "#69 skip intro/recap/credits: State.chapters + lib/markers.ts (chapter names, skipSegments checks), internal/markers asks IntroDB from Go (CORS), skipIntros (profile) / skipTimesOnline (device), card waits for credits; read before #58, #70, AniSkip"
+description: "#69 skip intro/recap/credits: State.chapters + lib/markers.ts (chapter names, skipSegments checks), internal/markers asks IntroDB (CORS) and AniSkip (anime) from Go, skipIntros (profile) / skipTimesOnline (device), card waits for credits; read before #58, #70, or touching skip times"
 metadata:
   type: project
 ---
@@ -16,5 +16,8 @@ metadata:
 - `skipTitle` takes the IMDb id from the episode's video id first (`tt0903747:2:3`): the user's catalogs give series ids as `tmdb:1396`, and IntroDB takes IMDb ids only (`tmdb_id` is "Invalid query params"). The first version only read `contentId` and never asked anything for them.
 - Live check without picking a stream: a temporary `PELI_DEV_PLAY` hook (main.go ExecJS → a `window.__devPlay` in main.tsx that calls `Player.Load`, then `router.navigate` to /player with `watching`, and logs to Go through a `dev:log` event). `screencapture -l` failed here ("could not create image from window"), so the hook logs the button's rect and `elementFromPoint` instead. Use a copy of the store with `PELI_NUVIO_URL=http://127.0.0.1:9` so progress isn't pushed. Make long clips by remuxing (`-c copy`), not with lavfi + a second input (it ran forever). Never commit the hook.
 - The seek bar marks the segments (`SeekBar segments`, `data-testid="segment"` with `data-kind`) in `bg-warning` (#f59e0b), under the played part so only what's left stays amber; hovering one prefixes the time label with `segmentNames[kind]`.
-- Kitsu ids get nothing. AniSkip (MAL id + episode) is the follow-up for anime.
+- AniSkip (`api.aniskip.com/v2/skip-times/{malId}/{episode}?types[]=…&episodeLength=0`, no key, 404 = none) covers anime: `Title.KitsuID`/`AniListID` (video ids `kitsu:N[:ep]`, `anilist:N[:ep]`) go straight to it; an IMDb title asks IntroDB first and, only if it has nothing, AniSkip for the list's entry and its own episode number (`pickCour`; season 0 specials are skipped). An IntroDB error is returned, not papered over.
+- `markers.UseAnime(s, p.animeList)` (main.go). `animelist.List.MAL` loads with `fill(ctx, false)`, so iOS never downloads the list on mobile data for a skip button, and detaches the context: a cancelled download would count as a failed try for an hour.
+- Downloads build their `Title` from the video id with `markers.AnimeTitle` for anime.
+- Not verified: AniSkip's times against a real anime file in the app.
 - Related: [[next-episode]], [[player-service]], [[player-keys-media]].

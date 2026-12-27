@@ -118,9 +118,29 @@ describe("skipTitle", () => {
     ).toEqual({ imdbId: "tt1825683", season: 0, episode: 0 });
   });
 
-  it("names nothing IntroDB can't know", () => {
+  it("names anime by their entry and its own episode number", () => {
+    const anime = { ...watching, contentId: "kitsu:7442" };
+    expect(skipTitle({ ...anime, videoId: "kitsu:7442:3", season: 1, episode: 3 })).toEqual({
+      imdbId: "",
+      season: 0,
+      episode: 3,
+      kitsuId: 7442,
+    });
+    expect(skipTitle({ ...anime, contentType: "movie", videoId: "kitsu:7442" })).toEqual({
+      imdbId: "",
+      season: 0,
+      episode: 0,
+      kitsuId: 7442,
+    });
+    // The AniList addon's own ids, for titles with no Kitsu one.
     expect(
-      skipTitle({ ...watching, contentId: "kitsu:7442", videoId: "kitsu:7442:1", episode: 1 }),
+      skipTitle({ ...watching, contentId: "anilist:999001", videoId: "anilist:999001:2" }),
+    ).toEqual({ imdbId: "", season: 0, episode: 2, anilistId: 999001 });
+  });
+
+  it("names nothing neither database can know", () => {
+    expect(
+      skipTitle({ ...watching, contentId: "kitsu:7442", videoId: "kitsu:7442" }),
     ).toBeUndefined();
     expect(skipTitle({ ...watching, videoId: "tt0903747" })).toBeUndefined();
     expect(

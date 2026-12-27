@@ -640,7 +640,7 @@ function PlaybackPane({ title, profileId }: { title: string; profileId: number |
               <SettingRow
                 id="skip-times-online"
                 label="Look up intro and credits times"
-                description="Asks IntroDB (introdb.app) about videos that don’t mark them, sending what you play. This device."
+                description="Asks IntroDB (introdb.app) and AniSkip (aniskip.com) about videos that don’t mark them, sending what you play. This device."
               >
                 <Switch
                   aria-labelledby="skip-times-online-label"
