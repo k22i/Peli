@@ -1,7 +1,7 @@
 import { queryOptions, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Events } from "@wailsio/runtime";
-import { useCallback, useEffect, useEffectEvent } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef } from "react";
 
 import type { Watching } from "@bindings/playback";
 import {
@@ -22,10 +22,12 @@ import {
   type Stream as SharedStream,
 } from "@bindings/party";
 import type { Source } from "@bindings/streams";
+import { toastManager } from "@/components/ui/toast";
 import type { Meta, Stream } from "@/lib/addon-protocol";
 import { feature } from "@/lib/features";
 import { errorCode } from "@/lib/error-code";
 import type { PlayTarget } from "@/lib/playback";
+import { currentProfileQuery } from "@/lib/profile";
 import { streamsPath, streamsSearch } from "@/lib/streams-path";
 import { episodeNumbersFromId, findEpisode, isSeriesType, type Episode } from "@/lib/title";
 
@@ -115,6 +117,96 @@ export const accountPartiesQuery = queryOptions({
   refetchOnMount: "always",
   refetchOnWindowFocus: true,
 });
+
+// The party this device was in when Peli quit without leaving it (ADR-0070),
+// null for none. Kept per profile: a kids profile is never offered one.
+export const lastPartyKey = ["party", "last"] as const;
+
+export const lastPartyQuery = (profileId: number) =>
+  queryOptions({
+    queryKey: [...lastPartyKey, profileId],
+    queryFn: () => Party.LastParty(),
+    staleTime: Infinity,
+  });
+
+// Takes the offer down everywhere: joined, left or dismissed.
+const clearLastParty = (client: QueryClient) =>
+  client.setQueriesData({ queryKey: lastPartyKey }, null);
+
+export function useForgetLastParty() {
+  const client = useQueryClient();
+  return () => {
+    clearLastParty(client);
+    Party.ForgetLastParty().catch(() => {});
+  };
+}
+
+// Joins the party gone back to. One that has since ended isn't offered again.
+export function useGoBackToParty() {
+  const { join } = usePartyActions();
+  const forget = useForgetLastParty();
+  return (code: string) =>
+    join(code).then(
+      () => true,
+      (error: unknown) => {
+        const why = errorCode(error);
+        if (why === "party_ended" || why === "party_not_found") forget();
+        toastManager.add({
+          type: "error",
+          title: "Couldn’t join the watch party",
+          description: partyProblem(why),
+        });
+        return false;
+      },
+    );
+}
+
+const lastPartyToast = "peli-last-party";
+
+// Once a launch, says there's a party to go back to (ADR-0070): not over a
+// film, and not while already in one.
+export function useLastPartyToast(ready: boolean, onPlayer: boolean) {
+  const navigate = useNavigate();
+  const goBack = useGoBackToParty();
+  const state = useParty();
+  const { data: profile } = useQuery({ ...currentProfileQuery, enabled: ready });
+  const allowed = ready && feature("party") && profile?.id !== undefined && profile.kids !== true;
+  const { data: last } = useQuery({ ...lastPartyQuery(profile?.id ?? 0), enabled: allowed });
+  const said = useRef(false);
+  const available = state !== undefined && !state.unavailable;
+  const inParty = Boolean(state?.party);
+  const show = useEffectEvent((code: string) => {
+    toastManager.add({
+      id: lastPartyToast,
+      type: "info",
+      title: "You were in a watch party",
+      timeout: 15_000,
+      actionProps: {
+        children: "Go back",
+        onClick: () => {
+          toastManager.close(lastPartyToast);
+          void goBack(code).then((joined) => {
+            if (joined) void navigate({ to: "/party" });
+          });
+        },
+      },
+    });
+  });
+
+  const code = allowed && available ? last?.code : undefined;
+  useEffect(() => {
+    if (inParty || code === undefined) {
+      // Joined, dismissed or a kids profile now: a toast still up goes.
+      if (said.current) toastManager.close(lastPartyToast);
+      if (inParty) said.current = true;
+      return;
+    }
+    if (onPlayer || said.current) return;
+    said.current = true;
+    // The toast provider subscribes in a parent's effect, after this one.
+    queueMicrotask(() => show(code));
+  }, [code, inParty, onPlayer]);
+}
 
 // The party as it is now: undefined until Go first answers.
 export function useParty(): State | undefined {
@@ -209,10 +301,30 @@ export function normalizeCode(code: string): string {
 
 export const codeLength = 6;
 
-// What Copy invite puts on the clipboard. Nuvio's link opens its apps; a
-// Peli friend types the code.
+// What Copy invite puts on the clipboard. Peli's link fills the code in on a
+// friend's Join page (ADR-0070); Nuvio's opens its apps.
 export function inviteText(code: string): string {
-  return `Join my watch party with code ${formatCode(code)}\nhttps://nuvio.tv/party/${normalizeCode(code)}`;
+  const clean = normalizeCode(code);
+  return `Join my watch party with code ${formatCode(clean)}\npeli://party/${clean}\nhttps://nuvio.tv/party/${clean}`;
+}
+
+// The code in what someone pasted: an invite link, the code on its own, or a
+// message around either (ADR-0070). Inside a sentence a bare code has to be
+// in capitals, as invites write it, so an ordinary word isn't taken for one.
+export function partyCodeFrom(text: string): string | undefined {
+  const patterns = [
+    /(?:peli:\/\/|nuvio\.tv\/)party\/([a-z0-9-]+)/gi,
+    /^\s*([a-z0-9]{3}[\s-]*[a-z0-9]{3})\s*$/gi,
+    /\b([A-HJ-NP-Z2-9]{3}[ -]?[A-HJ-NP-Z2-9]{3})\b/g,
+    /\bcode(?:\s+is)?\s*:?\s*([a-z0-9]{3}[ -]?[a-z0-9]{3})\b/gi,
+  ];
+  for (const pattern of patterns) {
+    for (const match of text.matchAll(pattern)) {
+      const code = normalizeCode(match[1] ?? "");
+      if (code.length === codeLength) return code;
+    }
+  }
+  return undefined;
 }
 
 // What a refusal says, by Go's code.
@@ -760,11 +872,13 @@ export function useWatchWithParty() {
 export function usePartyActions() {
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries({ queryKey: partyQuery.queryKey });
+  // Once in a party, or out of one by choice, there's none to go back to.
+  const settled = () => void clearLastParty(queryClient);
   return {
-    create: (media: Media) => Party.Create(media).finally(refresh),
-    join: (code: string) => Party.Join(code).finally(refresh),
-    leave: () => Party.Leave().finally(refresh),
-    end: () => Party.End().finally(refresh),
+    create: (media: Media) => Party.Create(media).then(settled).finally(refresh),
+    join: (code: string) => Party.Join(code).then(settled).finally(refresh),
+    leave: () => Party.Leave().then(settled).finally(refresh),
+    end: () => Party.End().then(settled).finally(refresh),
   };
 }
 

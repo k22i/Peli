@@ -1,10 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Play, Users } from "lucide-react";
 import { useState } from "react";
 
 import { Artwork } from "@/components/media/artwork";
 import { AccountParties } from "@/components/party/account-parties";
+import { GoBackCard } from "@/components/party/go-back-card";
+import { LinkedInvite } from "@/components/party/linked-invite";
 import { PartyChat } from "@/components/party/party-chat";
 import { JoinParty, PartyPanel } from "@/components/party/party-panel";
 import { Button } from "@/components/ui/button";
@@ -50,6 +52,16 @@ export const Route = createFileRoute("/party")({
 function PartyPage() {
   const state = useParty();
   const party = state?.party ?? undefined;
+  // A peli:// invite's code, handed over in history state (ADR-0070) so it's
+  // never in the address or the saved route.
+  const invite = useRouterState({ select: (s) => s.location.state.partyInvite });
+  const navigate = useNavigate();
+  const clearInvite = () =>
+    void navigate({
+      to: "/party",
+      replace: true,
+      state: (s) => ({ ...s, partyInvite: undefined }),
+    });
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-page pt-8 pb-16 ios-compact:gap-6 ios-compact:pt-6">
       <h1 className="font-display text-[clamp(2.75rem,1.9rem+2.6vw,4.5rem)] leading-[0.95] tracking-[-0.01em] ios-compact:text-[2.125rem]">
@@ -58,7 +70,10 @@ function PartyPage() {
       {!state ? (
         <Skeleton className="h-60 rounded-2xl" />
       ) : party ? (
-        <InParty party={party} />
+        <>
+          {invite && <LinkedInvite code={invite.code} party={party} onDone={clearInvite} />}
+          <InParty party={party} />
+        </>
       ) : state.unavailable ? (
         <div className="flex max-w-md flex-col items-start gap-3 rounded-2xl bg-foreground/5 p-6">
           <Users aria-hidden className="size-6 text-muted-foreground" />
@@ -70,8 +85,10 @@ function PartyPage() {
             <h2 className="type-title">Join a watch party</h2>
             {/* A party another profile of this account hosts, joined in one
                 click (ADR-0067), above the code for one hosted elsewhere. */}
+            <GoBackCard />
             <AccountParties />
-            <JoinParty />
+            {/* Keyed so a second link refills the field. */}
+            <JoinParty key={invite?.at} initialCode={invite?.code} onJoined={clearInvite} />
           </section>
           <section
             aria-label="Host one"

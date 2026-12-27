@@ -13,6 +13,7 @@ import {
   memberStatus,
   noticeText,
   normalizeCode,
+  partyCodeFrom,
   partyMedia,
   partyTarget,
   partyWatches,
@@ -96,11 +97,33 @@ describe("party codes", () => {
     expect(formatCode("abc")).toBe("ABC");
   });
 
-  it("invites with the code and Nuvio's link", () => {
+  it("invites with the code, Peli's link and Nuvio's", () => {
     expect(inviteText("ABCDEF")).toBe(
-      "Join my watch party with code ABC DEF\nhttps://nuvio.tv/party/ABCDEF",
+      "Join my watch party with code ABC DEF\npeli://party/ABCDEF\nhttps://nuvio.tv/party/ABCDEF",
     );
   });
+});
+
+describe("partyCodeFrom", () => {
+  it.each([
+    ["abc def", "ABCDEF"],
+    ["ABC-DEF", "ABCDEF"],
+    ["peli://party/abcdef", "ABCDEF"],
+    ["https://nuvio.tv/party/GHJKLM?x=1", "GHJKLM"],
+    ["Join my watch party with code ABC DEF", "ABCDEF"],
+    ["Please join: the code is ghj klm tonight", "GHJKLM"],
+    ["Friday film night, GHJ KLM, bring snacks", "GHJKLM"],
+    [inviteText("QRSTUV"), "QRSTUV"],
+  ])("takes the code out of %j", (text, code) => {
+    expect(partyCodeFrom(text)).toBe(code);
+  });
+
+  it.each(["", "see you at eight, please come", "abc", "peli://party/abc"])(
+    "finds none in %j",
+    (text) => {
+      expect(partyCodeFrom(text)).toBeUndefined();
+    },
+  );
 });
 
 describe("partyMedia", () => {

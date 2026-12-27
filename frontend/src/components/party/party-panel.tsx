@@ -1,4 +1,4 @@
-import { Check, Copy, LogOut, PartyPopper, Play, Power } from "lucide-react";
+import { Check, Copy, LogOut, PartyPopper, Play, Power, Share } from "lucide-react";
 import { useEffect, useId, useState, type FormEvent } from "react";
 
 import { Artwork } from "@/components/media/artwork";
@@ -24,6 +24,7 @@ import {
   mediaLabel,
   normalizeCode,
   Party,
+  partyCodeFrom,
   partyProblem,
   sharedStreamLabel,
   usePartyActions,
@@ -186,19 +187,32 @@ function InviteCode({ code }: { code: string }) {
           {formatCode(code)}
         </p>
       </div>
-      <Button
-        variant="secondary"
-        className="pointer-coarse:min-h-11"
-        onClick={() =>
-          void navigator.clipboard.writeText(inviteText(code)).then(
-            () => setCopied(true),
-            () => toastManager.add({ type: "error", title: "Couldn’t copy the invite" }),
-          )
-        }
-      >
-        {copied ? <Check /> : <Copy />}
-        {copied ? "Copied" : "Copy invite"}
-      </Button>
+      <div className="flex gap-2 ios-compact:flex-col">
+        <Button
+          variant="secondary"
+          className="pointer-coarse:min-h-11"
+          onClick={() =>
+            void navigator.clipboard.writeText(inviteText(code)).then(
+              () => setCopied(true),
+              () => toastManager.add({ type: "error", title: "Couldn’t copy the invite" }),
+            )
+          }
+        >
+          {copied ? <Check /> : <Copy />}
+          {copied ? "Copied" : "Copy invite"}
+        </Button>
+        {typeof navigator.share === "function" && (
+          <Button
+            variant="secondary"
+            className="pointer-coarse:min-h-11"
+            // Closing the share sheet rejects too: nothing to say.
+            onClick={() => void navigator.share({ text: inviteText(code) }).catch(() => {})}
+          >
+            <Share />
+            Share
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
@@ -241,9 +255,16 @@ function SwitchRow({
 
 // Joining with a friend's code: as six characters are typed, what the code
 // joins shows (the title, the host, the seats), and Join joins it.
-export function JoinParty({ onJoined }: { onJoined?: () => void }) {
+// initialCode is an invite link's (ADR-0070): filled in, never joined.
+export function JoinParty({
+  onJoined,
+  initialCode = "",
+}: {
+  onJoined?: () => void;
+  initialCode?: string | undefined;
+}) {
   const { join } = usePartyActions();
-  const [code, setCode] = useState("");
+  const [code, setCode] = useState(initialCode);
   const [preview, setPreview] = useState<{ code: string; preview: Preview }>();
   const [joining, setJoining] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -294,7 +315,22 @@ export function JoinParty({ onJoined }: { onJoined?: () => void }) {
           value={formatCode(code)}
           onChange={(event) => {
             setProblem(undefined);
-            setCode(normalizeCode(event.target.value).slice(0, codeLength));
+            const typed = event.target.value;
+            const letters = normalizeCode(typed);
+            // More than a code at once is a dropped or autofilled message.
+            const found = letters.length > codeLength ? partyCodeFrom(typed) : undefined;
+            setCode(found ?? letters.slice(0, codeLength));
+          }}
+          onPaste={(event) => {
+            const text = event.clipboardData.getData("text");
+            const found = partyCodeFrom(text);
+            // A message with no code in it would only fill the field with its
+            // first six letters; part of a code pastes as usual.
+            if (!found && normalizeCode(text).length <= codeLength) return;
+            event.preventDefault();
+            if (!found) return;
+            setProblem(undefined);
+            setCode(found);
           }}
           onKeyDown={(event) => event.stopPropagation()}
           onKeyUp={(event) => event.stopPropagation()}
