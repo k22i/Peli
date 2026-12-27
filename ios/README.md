@@ -157,6 +157,7 @@ To test signing in with your real account, signing in and then out is the only w
 | Offline: progress queues, the offline pill shows, and coming back pushes it | `phase6-offline-pill.png` |
 | Watch parties ([ADR-0063](../docs/adr/0063-watch-parties-on-ios.md)): host or join with a code, chat, stay in step; the seat survives the app going to the background | `internal/party/suspend_test.go`, `internal/player/gate_ios_test.go`; not yet on a device |
 | Since 0.2.0: Picture in Picture, background audio, Now Playing and lock-screen controls; Metal through MoltenVK with EDR/HDR output, falling back to OpenGL ES; the Picture & sound sheet with framing flips, deinterlacing, motion smoothing and shaders; chapters, A–B loop and screenshots; person pages and Library multi-select by touch; downloads that go on in the background | code and tests; not yet on a device |
+| Casting to Chromecast and AirPlay ([ADR-0068](../docs/adr/0068-casting.md)), new-episode reminders ([ADR-0069](../docs/adr/0069-episode-notifications.md)), `peli://` party links ([ADR-0070](../docs/adr/0070-links-and-going-back-to-a-party.md)), Xtream logins and catch-up for Live TV ([ADR-0071](../docs/adr/0071-xtream-catch-up-and-addon-channels.md)), profile backup ([ADR-0072](../docs/adr/0072-profile-backup.md)), six languages ([ADR-0074](../docs/adr/0074-translations.md)) | code and tests; not yet on a device |
 
 ## Deferred
 
@@ -184,7 +185,8 @@ Not in the iOS build, by design. The App Store build contains no torrent code: b
 - **The simulator is a poor guide to playback.** It draws video in software and has no hardware H.264 decoder. Heavy streams (such as a 46 GB, about 35 Mbit/s H.264 remux, or a 1080p HEVC on the iPad) can stay black while time advances and audio plays; a test clip draws on the same session. One failed VideoToolbox setup can leave the simulator drawing black until it reboots.
 - **OpenGL ES is deprecated.** The player draws with Metal through MoltenVK when `libmpv.xcframework` was built with it, and falls back to OpenGL ES otherwise. The log's `iosplayer: renderer` line says which.
 - AniList hasn't been tested against a real account (fakes only); SIMKL and Nuvio have.
-- **Watch parties haven't been tried on a device.** A Mac and an iPhone in the same party, in step, through a suspend and back, is still owed. And a relaunch after the app is killed starts with no party: sessions are in memory only, and the old seat times out on Nuvio's side.
+- **Watch parties haven't been tried on a device.** A Mac and an iPhone in the same party, in step, through a suspend and back, is still owed.
+- **New on 2026-12-27 and only compiled for iOS so far:** the AirPlay picker and a Chromecast on the same network (with the Local Network prompt), episode reminders arriving, `peli://` links opening the app, the backup file picker, and the app in another language.
 - Small things (#139): fixed in the code on 2026-11-17, waiting for a look on a device (see "Small fixes" below).
 - Never run on GitHub: the separate [iOS workflow](../.github/workflows/ios.yml) has only been checked locally.
 
@@ -215,7 +217,7 @@ Parties are Nuvio's own ([ADR-0051](../docs/adr/0051-watch-party.md)), and the p
 - **Start or join:** in the player, the party button at the top (the two-people icon, with a dot while you're in a party) opens the same sheet as the desktop's `W` key: the code to share, Nuvio's `nuvio.tv/party/<code>` link, the members and the chat. On an iPad with a hardware keyboard, `W` opens it too. `/party` (profile menu, or ⌘K) takes a code.
 - **In step:** your play, pause, seek and speed ask the party first; the party's own corrections go straight to the player. In a host-only party a guest can watch behind but not steer.
 - **Background:** on the way out the app closes the party's socket and keeps the seat; on the way back it rejoins and catches up to the party's position. A host who is away doesn't end the party.
-- **Killed:** a relaunch starts with no party, since nothing is written to disk; join again with the code.
+- **Killed:** a relaunch offers to go back to the party for eight hours; its code is kept in the Keychain ([ADR-0070](../docs/adr/0070-links-and-going-back-to-a-party.md)).
 
 The chat sits in a sheet that keeps above the keyboard, and its list scrolls without the sheet's drag taking over.
 

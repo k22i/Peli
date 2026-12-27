@@ -52,7 +52,6 @@ Live TV (ADR-0066) is IPTV from M3U playlists, with XMLTV guides, kept per profi
 - Test playlists live in `~/rex-work/staysh/livetv-test` (Pluto, whose ids match `i.mjh.nz/PlutoTV/us.xml.gz`). The iptv-org US list has dead and geo-blocked channels, which are good for the "Channel unavailable" path.
 
 **Open items (2026-11-25)**
-- In the guide, a programme that began before the visible span has its title hidden under the sticky channel column. The block's `overflow-hidden` defeats a sticky title.
 - Now/next was seen but not watched rolling over (it refetches every 60 s).
 - Not run on Windows or iOS devices; iOS compiles, the vet and boundary tests pass, and the tab icon exists.
 - The touch channel-strip swipe is only covered by tests.

@@ -6,6 +6,8 @@ The iPhone and iPad app is the same code: [`ios/README.md`](ios/README.md) says 
 
 Films and episodes can be downloaded from a debrid or HTTP stream and watched with no network, on macOS, iPhone and iPad ([ADR-0064](docs/adr/0064-downloads-for-offline-viewing.md)).
 
+It also plays live TV from M3U playlists, Xtream logins and addons ([ADR-0066](docs/adr/0066-live-tv.md), [ADR-0071](docs/adr/0071-xtream-catch-up-and-addon-channels.md)), casts to Chromecast and AirPlay ([ADR-0068](docs/adr/0068-casting.md)), reminds you of new episodes ([ADR-0069](docs/adr/0069-episode-notifications.md)), opens watch party links ([ADR-0070](docs/adr/0070-links-and-going-back-to-a-party.md)) and backs a profile up to a file ([ADR-0072](docs/adr/0072-profile-backup.md)). The app is in English, Spanish, French, German, Brazilian Portuguese and Japanese; the translations are machine-made and corrections are welcome ([ADR-0074](docs/adr/0074-translations.md)).
+
 ## Installing
 
 Peli is in early releases (0.x). [Releases](https://github.com/k22i/Peli/releases/latest) has a DMG for Macs with Apple silicon, macOS 12 or later: open it and drag Peli onto Applications. The builds aren't notarized yet, so macOS blocks the first launch: allow it in System Settings › Privacy & Security › Open Anyway. After that Peli updates itself.
@@ -69,6 +71,8 @@ pnpm test        # Vitest + React Testing Library
 Addon requests (manifests, catalogs, metas, streams, subtitles) all go through the typed client in `frontend/src/lib/addon-protocol/` ([ADR-0023](docs/adr/0023-addon-protocol-client.md)); `internal/addons` fetches for addons that send no CORS headers. Its tests use recorded answers from public addons. `pnpm record:addons` re-records them, and `PELI_LIVE_ADDONS=1 pnpm exec vp test run src/lib/addon-protocol/live.test.ts` runs one test against the live addons.
 
 UI components come from the coss ui registry and live in `frontend/src/components/ui/`. Add one with `pnpm dlx shadcn@4.21.4 add @coss/<name>` (for example `@coss/dialog`), and add only what you use. The theme tokens are the coss CSS variables in `frontend/src/index.css`.
+
+Text on screen goes through `t`, `tn` or `tx` from `frontend/src/lib/i18n.ts`, with the English text as the key. After changing any, run `pnpm i18n`: it rewrites `src/locales/en.json` and lists what each language lacks.
 
 ### Local data
 
