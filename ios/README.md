@@ -4,7 +4,7 @@ Peli's core runs on iOS and iPadOS 17 and later: sign in to Nuvio, pick a profil
 
 This folder holds only this README. The iOS build lives where Wails expects it (see [Where things are](#where-things-are)).
 
-Status on 2026-11-13: every core flow works in the iOS 27.2 simulator on iPhone and iPad. Since 2026-11-17 a device build installs through SideStore ([On a real device](#on-a-real-device)), but there are no on-device results yet. There is no App Store or TestFlight build.
+Status on 2026-12-27: every core flow works in the iOS 27.2 simulator on iPhone and iPad, and device builds install through SideStore ([On a real device](#on-a-real-device)). The on-device checklist has no recorded results yet, so what 0.2.0 added (Picture in Picture, Metal and HDR, background downloads, lock-screen controls) is built but not signed off on hardware. There is no App Store or TestFlight build.
 
 ## Requirements
 
@@ -120,7 +120,7 @@ Run these on the **Guest profile**, with your debrid addon added there. Nothing 
 |---|---|---|---|
 | 1 | Installs and opens | Through SideStore, on both devices | Welcome shows; `devicectl device info apps` lists `k22i.net.peli.<team>` |
 | 2 | Zero-copy, 1080p HEVC 10-bit | Play one; watch the log | `first frame` hwdec `videotoolbox`, pixelformat `nv12`; `stats` vf-fps ≈ container-fps, no new drops |
-| 3 | 1080p H.264 and 4K HEVC | Pick a 4K stream by hand (the ranking caps iOS at 1080p) | As in 2; note the CPU % |
+| 3 | 1080p H.264 and 4K HEVC | Pick a 4K stream | As in 2; note the CPU % and the `iosplayer: renderer` line |
 | 4 | 10-bit to 8-bit CPU cost | An AV1 and a Hi10p (10-bit H.264) file | Smooth playback; note the CPU % and drops |
 | 5 | Fallbacks | `ENV='{"PELI_HWDEC":"videotoolbox-copy"}'`, then `"no"`; and Settings → hardware decoding off | Picture in each mode; log names the mode |
 | 6 | No GL drawing in the background | During playback: Home, then the lock button; wait 1 min; come back | Not killed (no `peli` crash report), paused at the same place, picture returns |
@@ -149,13 +149,14 @@ To test signing in with your real account, signing in and then out is the only w
 | Sign in with email and password, or on the web in Safari; session in the iOS Keychain ([ADR-0057](../docs/adr/0057-ios-sign-in-and-keychain.md)) | `docs/ios/phase3-*`, `phase7-ipad-sign-in.png` |
 | Profile picker, PINs, kids profiles and their addon allow-list | `phase3-*`, `phase7-iphone-profiles.png` |
 | Home, Browse, Search and Title pages against real addons, sized for phone and iPad, long-press title menu, http artwork through a Go proxy | `phase4-*`, `phase7-iphone-{home,search,title}.png`, `phase7-ipad-title.png` |
-| Streams: request and ranking (as on desktop, capped at 1080p without HDR on iOS); torrent-only results hidden | `phase5-*-picker.png`, `phase7-*-picker.png` |
+| Streams: request and ranking, as on desktop; torrent-only results hidden; switching streams in the player | `phase5-*-picker.png`, `phase7-*-picker.png` |
 | Resolve through a debrid addon and play with libmpv ([ADR-0058](../docs/adr/0058-ios-playback-engine.md)): MKV and MP4; HEVC 10-bit, H.264, Hi10p, AV1; E-AC-3, DTS, TrueHD, Opus, FLAC; SRT, ASS, PGS; HDR10 and Dolby Vision tone-mapped | [`docs/ios/playback-coverage.md`](../docs/ios/playback-coverage.md) |
 | Touch player (#130's compact chrome): tap for controls, a thin seek bar with a scrub label, ±10 s and Play in the middle, one Audio & Subtitles sheet (addon subtitles too, style, timing), More (speed for films, sleep timer, playback stats), Speed / Episodes / Next episode under the bar for a series, resume with Start over, the next-episode card, Back to the title | `phase5-*`, `phase6-start-over*.png`, `phase7-ipad-controls.png` |
 | Progress and the 90 % watched rule to Nuvio; SIMKL and AniList scrobbling through the outbox; AniList sign-in in an in-app sheet ([ADR-0059](../docs/adr/0059-ios-suspension-offline-and-sign-in-sheet.md)) | live Nuvio and SIMKL checks, both undone (ADR-0059) |
 | Going to the background mid-play: the player stops drawing, pauses and saves its position before the push; a call or unplugged headphones pause; being killed while suspended loses nothing queued | ADR-0059, `phase6-resume-paused.png` |
 | Offline: progress queues, the offline pill shows, and coming back pushes it | `phase6-offline-pill.png` |
 | Watch parties ([ADR-0063](../docs/adr/0063-watch-parties-on-ios.md)): host or join with a code, chat, stay in step; the seat survives the app going to the background | `internal/party/suspend_test.go`, `internal/player/gate_ios_test.go`; not yet on a device |
+| Since 0.2.0: Picture in Picture, background audio, Now Playing and lock-screen controls; Metal through MoltenVK with EDR/HDR output, falling back to OpenGL ES; the Picture & sound sheet with framing flips, deinterlacing, motion smoothing and shaders; chapters, A–B loop and screenshots; person pages and Library multi-select by touch; downloads that go on in the background | code and tests; not yet on a device |
 
 ## Deferred
 
@@ -163,9 +164,12 @@ Not in the iOS build, by design. The App Store build contains no torrent code: b
 
 - Torrent streaming and the plugin sandbox.
 - Auto-update (the App Store would do this).
-- The mini player, Picture in Picture, background audio, lock-screen controls and Now Playing.
-- HDR/EDR output, and the picture, sound, quality and framing panels.
-- The command palette, person pages and Library multi-select.
+- The mini player: Picture in Picture takes its place.
+- Fullscreen, the shortcuts list, the volume slider and the command palette, except on an iPad with a hardware keyboard.
+- Choosing the audio output, volume above 100 % and the Fill fit mode: iOS and the pinch gesture own those.
+- Choosing where downloads are saved.
+
+[`frontend/src/lib/features.ts`](../frontend/src/lib/features.ts) is the list the app goes by, with the reasons.
 
 ## Known gaps
 
@@ -178,7 +182,7 @@ Not in the iOS build, by design. The App Store build contains no torrent code: b
   - the Keychain after a reboot and across SideStore refreshes;
   - iPad split view and resized windows, and the on-screen keyboard.
 - **The simulator is a poor guide to playback.** It draws video in software and has no hardware H.264 decoder. Heavy streams (such as a 46 GB, about 35 Mbit/s H.264 remux, or a 1080p HEVC on the iPad) can stay black while time advances and audio plays; a test clip draws on the same session. One failed VideoToolbox setup can leave the simulator drawing black until it reboots.
-- **OpenGL ES is deprecated.** It works, but rules out Picture in Picture. Moving mpv to Metal through MoltenVK is the likely next step if a device shows problems.
+- **OpenGL ES is deprecated.** The player draws with Metal through MoltenVK when `libmpv.xcframework` was built with it, and falls back to OpenGL ES otherwise. The log's `iosplayer: renderer` line says which.
 - AniList hasn't been tested against a real account (fakes only); SIMKL and Nuvio have.
 - **Watch parties haven't been tried on a device.** A Mac and an iPhone in the same party, in step, through a suspend and back, is still owed. And a relaunch after the app is killed starts with no party: sessions are in memory only, and the old seat times out on Nuvio's side.
 - Small things (#139): fixed in the code on 2026-11-17, waiting for a look on a device (see "Small fixes" below).
@@ -190,7 +194,7 @@ Not in the iOS build, by design. The App Store build contains no torrent code: b
 - **Hardware keyboard:** `shell.Service.HardwareKeyboard()` (GameController's `GCKeyboard.coalescedKeyboard`) and the `shell:keyboard {attached}` event (`GCKeyboardDidConnect`/`DidDisconnect`, `internal/shell/keyboard_ios.m`) feed `lib/input-devices.ts`. While one is attached, `feature("desktopControls")` and `feature("commandPalette")` are on (`useFeature` re-renders on the change): ⌘K, the player's shortcuts overlay (`?`, and ••• → Keyboard shortcuts). ⌘1–6, ⌘F and the player's keys always listen; the player skips the keys whose controls are desktop-only on iOS (`iosKeysOff`), and the overlay leaves them out. No ⌘ combo iPadOS uses (⌘H, ⌘Tab, ⌘Space) is claimed.
 - **Pointer:** a trackpad or mouse (`any-pointer: fine`, or a mouse-type pointer event) is `pointerAttached()`. In the player a mouse-type pointer wakes the controls, clicks to pause and never starts a #131 gesture. A secondary click opens a card's context menu as a popover at any width (`ResponsiveContextMenu` checks `lastPointerType()`); a finger in a narrow window still gets #134's sheet.
 - **Player:** at regular width #130's bottom row always shows (Speed moves into it from •••), with a volume slider while a keyboard or pointer is attached. #131's gestures are as on the phone.
-- **Person pages** are on at regular width (`feature("people")`); **Library multi-select** at regular width with a hardware keyboard (it starts with ⌘- or Shift-click or Space, and has no touch way in). Both stay off on the iPhone and in a compact window.
+- **Person pages** and **Library multi-select** are on at every width, by touch too.
 - **One window:** `UIApplicationSupportsMultipleScenes` stays `NO` (`build/ios/Info.plist`). Wails drives one webview in one window, and the player, the tab bar and the shell bridge assume a single `WailsViewController`. A second scene would show a blank or duplicated app. Stage Manager and Split View still resize the one window freely (no `UIRequiresFullScreen`).
 
 ## Small fixes (#139)
@@ -220,7 +224,7 @@ The chat sits in a sheet that keeps above the keyboard, and its list scrolls wit
 A film or an episode can be downloaded and watched with no network ([ADR-0064](../docs/adr/0064-downloads-for-offline-viewing.md)). Go downloads the linked stream (debrid or HTTP; never a torrent) into the app's own folder, and a finished download always plays before anything is resolved. Progress and watched marks queue offline and sync later, as for streaming.
 
 - **Where files live:** `Application Support/Downloads/<id>/` inside the app's container. The folder is excluded from iCloud and iTunes backup, so a restored phone starts with none. Records keep paths relative to that folder, because the container's path changes between installs.
-- **Background rule:** `beginBackgroundTask` only, no background `URLSession`, no extra background mode. After you leave the app a job keeps going for about 30 s (iOS decides). A few seconds before that runs out, Go saves the part file and the job shows "Waiting". It resumes where it stopped when you come back to the app.
+- **Background rule:** the transfer runs in a background `URLSession` from the start, so iOS goes on with it while Peli is suspended or the phone is locked, and wakes the app when it is done. The next job in the queue starts once Go runs again.
 - **Wi-Fi only:** on by default (Settings › Downloads). On cellular or a Personal Hotspot, jobs wait; with no connection they wait for it too.
 - **Low storage:** free space is the "important usage" capacity (what iOS would free for the app), checked before each job. Without room the job fails with a clear reason and keeps its part file.
 - **Code:** `internal/downloads/platform_ios.go`, `platform_ios.m`, `platform_ios.h`. UIKit's notifications are used for background and active, as `internal/iosplayer` does, because Wails' events don't arrive under the scene delegate. Callbacks reach Go in order: background, expiring (at most once per background task), active.
@@ -258,7 +262,7 @@ SIMKL and AniList tokens are per device and per profile, in each device's Keycha
 | [`main_ios.go`](../main_ios.go) | The iOS `main`: services, lifecycle (background, return), the player engine |
 | [`build/ios/`](../build/ios) | Wails' iOS build: `Taskfile.yml`, `main.m` with the UIScene delegate ([ADR-0056](../docs/adr/0056-uiscene-on-wails-ios.md)), Info and entitlements plists, icons |
 | [`build/libmpv/build-ios.sh`](../build/libmpv/build-ios.sh) | Builds the dynamic, LGPL `libmpv.xcframework` (device and simulator), cached in `build/libmpv/.work` |
-| [`internal/iosplayer/`](../internal/iosplayer) | The libmpv engine: an OpenGL ES view under the webview, decoding-mode choice, suspend and resume, audio session |
+| [`internal/iosplayer/`](../internal/iosplayer) | The libmpv engine: a Metal or OpenGL ES view under the webview, decoding-mode choice, Picture in Picture, suspend and resume, audio session |
 | [`internal/iosshell/`](../internal/iosshell) | Peli's additions to Wails' shell: reloading after a WebKit kill, memory readings, the share sheet ([`internal/diagnostics`](../internal/diagnostics) decides what they do) |
 | [`internal/iosauth/`](../internal/iosauth) | The in-app sign-in sheet (`ASWebAuthenticationSession`) for AniList |
 | [`internal/pairing/`](../internal/pairing) | Copying SIMKL, AniList and the TMDB key between devices over the local network ([ADR-0061](../docs/adr/0061-device-pairing.md)) |

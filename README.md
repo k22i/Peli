@@ -1,12 +1,18 @@
 # Peli
 
-A desktop app for Windows, macOS and Linux that plays streams from Stremio-compatible addons, with library and watch progress synced through Nuvio. Built with [Wails v3](https://v3.wails.io/) (Go) and React, and plays video in-window with libmpv.
+A media player for macOS, iPhone and iPad that plays streams from Stremio-compatible addons, with library and watch progress synced through Nuvio. Built with [Wails v3](https://v3.wails.io/) (Go) and React, and plays video in-window with libmpv. Windows comes next, and Linux after 1.0.
 
-The same app also builds for iPhone and iPad, with a core set of features (sign-in, browsing, debrid playback, progress sync): see [`ios/README.md`](ios/README.md).
+The iPhone and iPad app is the same code: [`ios/README.md`](ios/README.md) says how to build it and what it leaves out.
 
 Films and episodes can be downloaded from a debrid or HTTP stream and watched with no network, on macOS, iPhone and iPad ([ADR-0064](docs/adr/0064-downloads-for-offline-viewing.md)).
 
-Peli is early in development and not usable yet. The plan and decisions so far are in [`docs/m0-gate-review.md`](docs/m0-gate-review.md) and [`docs/adr/`](docs/adr/).
+## Installing
+
+Peli is in early releases (0.x). [Releases](https://github.com/k22i/Peli/releases/latest) has a DMG for Macs with Apple silicon, macOS 12 or later: open it and drag Peli onto Applications. The builds aren't notarized yet, so macOS blocks the first launch: allow it in System Settings › Privacy & Security › Open Anyway. After that Peli updates itself.
+
+You need at least one stream addon of your own. Peli comes with none.
+
+The decisions behind it are in [`docs/adr/`](docs/adr/), and the first plan is in [`docs/m0-gate-review.md`](docs/m0-gate-review.md).
 
 ## Disclaimer
 
@@ -82,9 +88,11 @@ Nuvio's JS plugins run in a sandbox in `internal/plugins`, one child process per
 
 ### CI
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every PR and push to `main`: frontend format, lint, type check, tests and build; Go `gofmt`, vet and tests (with the real-keychain tests) on Windows, macOS arm64, macOS Intel and Linux; and a production build per OS, uploaded as `peli-<os>-<arch>` artifacts (kept 14 days). PRs skip the Intel Mac build to save macOS minutes. Run it by hand with `dev-smoke` ticked to also check that `wails3 dev` starts the app on Windows and Linux.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs by hand only for now (`workflow_dispatch`), so run the checks above before pushing. It does the frontend's format, lint, type check, tests and build; Go `gofmt`, vet and tests (with the real-keychain tests) on Apple silicon; and a production DMG, uploaded as an artifact (kept 14 days). Tick **contract** to also run the Nuvio contract tests against a self-hosted backend.
 
-[`.github/workflows/ios.yml`](.github/workflows/ios.yml) is separate, so the main CI never waits on it: on pushes and PRs that touch iOS code (`*_ios.go`, `main*.go`, `internal/`, `frontend/`, `build/ios/`, `build/libmpv/`, `go.mod`/`go.sum`) it builds the simulator `.app` (ad-hoc signed, no device build or secrets), checks its target, minimum iOS and that no torrent, plugin or updater code is linked, and uploads it as `peli-ios-simulator`.
+[`.github/workflows/ios.yml`](.github/workflows/ios.yml) is by hand too: it builds the simulator `.app` (ad-hoc signed, no device build or secrets), checks its target, minimum iOS and that no torrent, plugin or updater code is linked, and uploads it as `peli-ios-simulator`.
+
+[`.github/workflows/release.yml`](.github/workflows/release.yml) turns a `v*` tag into a draft GitHub release with the DMG, the update zip and the signed feed.
 
 ## Layout
 

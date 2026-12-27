@@ -239,7 +239,7 @@ Entry points (part 6) rank episodes in the frontend: "Download season" queues ea
 
 ## Revisit when
 
-- Users want downloads to finish with the app suspended for hours: a background `URLSession` for debrid-only jobs, with Go handing it the resolved CDN link and its headers.
+- Users want downloads to finish with the app suspended for hours: a background `URLSession` for debrid-only jobs, with Go handing it the resolved CDN link and its headers. **Done in 0.2.0** (`BackgroundTransfer` in `internal/downloads`), which replaces decision 5's `beginBackgroundTask`-only rule on iOS.
 - A household wants one copy shared between profiles.
 - Users ask for torrent downloads: through `internal/torrent`'s loopback server into a permanent file, yielding to the player's one torrent session.
 - Peli gets debrid keys (ADR-0038 triggers), which would allow re-resolving without the addon.
