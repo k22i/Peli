@@ -1,4 +1,5 @@
 import type { Stats } from "@bindings/player";
+import { t, tn } from "@/lib/i18n";
 
 // The stats overlay (Shift+I): Go's Player.Stats, asked once a second while
 // it shows, as rows of label and value.
@@ -10,40 +11,50 @@ export type StatsRow = { label: string; value: string };
 export function statsRows(stats: Stats): StatsRow[] {
   const rows: StatsRow[] = [
     {
-      label: "Video",
+      label: t("Video"),
       value: join([
         codecName(stats.videoCodec),
         stats.fps > 0 ? `${Number(stats.fps.toFixed(3))} fps` : "",
         stats.pixelFormat,
       ]),
     },
-    { label: "Resolution", value: resolution(stats) },
+    { label: t("Resolution"), value: resolution(stats) },
     { label: "HDR", value: hdrText(stats) },
-    { label: "Decoder", value: stats.hwdec ? `Hardware (${stats.hwdec})` : "Software" },
     {
-      label: "Dropped frames",
-      value: `${stats.droppedFrames} by the renderer · ${stats.decoderDrops} by the decoder`,
+      label: t("Decoder"),
+      value: stats.hwdec ? t("Hardware ({api})", { api: stats.hwdec }) : t("Software"),
     },
     {
-      label: "Audio",
+      label: t("Dropped frames"),
+      value: t("{renderer} by the renderer · {decoder} by the decoder", {
+        renderer: stats.droppedFrames,
+        decoder: stats.decoderDrops,
+      }),
+    },
+    {
+      label: t("Audio"),
       value: join([codecName(stats.audioCodec), channels(stats.audioChannels)]),
     },
     {
-      label: "Bitrate",
+      label: t("Bitrate"),
       value: join([
-        stats.videoBitrate > 0 ? `${bitrate(stats.videoBitrate)} video` : "",
-        stats.audioBitrate > 0 ? `${bitrate(stats.audioBitrate)} audio` : "",
+        stats.videoBitrate > 0
+          ? t("{bitrate} video", { bitrate: bitrate(stats.videoBitrate) })
+          : "",
+        stats.audioBitrate > 0
+          ? t("{bitrate} audio", { bitrate: bitrate(stats.audioBitrate) })
+          : "",
       ]),
     },
     {
-      label: "Cache",
+      label: t("Cache"),
       value: join([
         `${Math.round(stats.cacheSeconds)} s`,
-        stats.cacheBytes > 0 ? `${bytes(stats.cacheBytes)} ahead` : "",
+        stats.cacheBytes > 0 ? t("{size} ahead", { size: bytes(stats.cacheBytes) }) : "",
         stats.cacheSpeed > 0 ? `${bytes(stats.cacheSpeed)}/s` : "",
       ]),
     },
-    { label: "Renderer", value: renderer(stats) },
+    { label: t("Renderer"), value: renderer(stats) },
   ];
   for (const row of rows) row.value ||= "—";
   return rows;
@@ -61,7 +72,9 @@ export function hdrText(stats: Pick<Stats, "gamma" | "colorMatrix" | "hdrShown">
           ? "HLG"
           : "";
   if (!format) return "SDR";
-  return `${format}, ${stats.hdrShown ? "shown as HDR" : "tone-mapped to SDR"}`;
+  return stats.hdrShown
+    ? t("{format}, shown as HDR", { format })
+    : t("{format}, tone-mapped to SDR", { format });
 }
 
 // "1.5 Mb/s", "640 kb/s".
@@ -84,7 +97,10 @@ function resolution(stats: Stats): string {
   if (!shown || (stats.outputWidth === stats.width && stats.outputHeight === stats.height)) {
     return source;
   }
-  return `${source}, shown at ${stats.outputWidth}×${stats.outputHeight}`;
+  return t("{source}, shown at {size}", {
+    source,
+    size: `${stats.outputWidth}×${stats.outputHeight}`,
+  });
 }
 
 function renderer(stats: Stats): string {
@@ -118,8 +134,8 @@ function codecName(codec: string): string {
 }
 
 function channels(count: number): string {
-  const layouts: Record<number, string> = { 1: "Mono", 2: "Stereo", 6: "5.1", 8: "7.1" };
-  return layouts[count] ?? (count > 0 ? `${count} channels` : "");
+  const layouts: Record<number, string> = { 1: t("Mono"), 2: t("Stereo"), 6: "5.1", 8: "7.1" };
+  return layouts[count] ?? (count > 0 ? tn(count, "{count} channel", "{count} channels") : "");
 }
 
 const join = (parts: string[]) => parts.filter(Boolean).join(" · ");

@@ -7,6 +7,7 @@ import { metaQuery } from "@/lib/addon-protocol";
 import cinemetaManifest from "@/lib/addon-protocol/fixtures/cinemeta/manifest.json";
 import kitsuManifest from "@/lib/addon-protocol/fixtures/kitsu/manifest.json";
 import { parseManifest, parseMetaResponse } from "@/lib/addon-protocol/parse";
+import { locale } from "@/lib/i18n";
 import { renderApp } from "@/test/render-app";
 
 // Each profile's library, kept in memory so removing and undoing behave as
@@ -333,7 +334,7 @@ describe("upcoming episodes", () => {
     await waitFor(() => expect(upcoming).toHaveAttribute("aria-selected", "true"));
 
     expect(await entries("Tomorrow")).toEqual(["Frieren, S2 · E1: Episode 1"]);
-    const weekday = new Intl.DateTimeFormat(undefined, { weekday: "long" }).format(day(3));
+    const weekday = new Intl.DateTimeFormat(locale(), { weekday: "long" }).format(day(3));
     expect(await entries(weekday)).toEqual(["Breaking Bad, S5 · E2: Episode 2"]);
     // Both shows have an episode this month, so Later has nothing to add,
     // and yesterday's episode is gone.
@@ -345,7 +346,7 @@ describe("upcoming episodes", () => {
   it("shows when a day's episode airs, at the end of its row", async () => {
     serve(metas);
     await renderApp("/library?view=upcoming&layout=list");
-    const time = new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(day(1));
+    const time = new Intl.DateTimeFormat(locale(), { timeStyle: "short" }).format(day(1));
     const [row] = within(await section("Tomorrow")).getAllByRole("button");
     expect(row?.lastElementChild).toHaveTextContent(time);
   });
@@ -357,7 +358,7 @@ describe("upcoming episodes", () => {
       [frierenUrl]: { meta: { ...frierenMeta.meta, videos: frierenMeta.meta.videos.slice(1) } },
     });
     await renderApp("/library?view=upcoming&layout=list");
-    const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+    const date = new Intl.DateTimeFormat(locale(), { dateStyle: "medium" });
     expect(await entries("Later")).toEqual([
       `Frieren, S2 · E2: Episode 2, ${date.format(day(40))}`,
       `Breaking Bad, S5 · E3: Episode 3, ${date.format(day(60))}`,

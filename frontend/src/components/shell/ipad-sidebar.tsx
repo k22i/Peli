@@ -8,6 +8,7 @@ import { Wordmark } from "@/components/shell/wordmark";
 import { Button } from "@/components/ui/button";
 import { folderParams, folderPath } from "@/lib/folder";
 import { collectionsQuery } from "@/lib/home";
+import { t } from "@/lib/i18n";
 import { useNavSections } from "@/lib/nav-sections";
 import { useCurrentProfile } from "@/lib/profile";
 import { sectionOf } from "@/lib/tab-bar";
@@ -80,7 +81,7 @@ export function IPadSidebar({
 
   return (
     <nav
-      aria-label="Main"
+      aria-label={t("Main")}
       data-slot="ipad-sidebar"
       className={cn(
         capsuleGlass,
@@ -94,7 +95,7 @@ export function IPadSidebar({
         <Button
           variant="ghost"
           size="icon-lg"
-          aria-label="Hide sidebar"
+          aria-label={t("Hide sidebar")}
           aria-keyshortcuts="Control+Meta+S"
           onClick={onHide}
           className="size-11 rounded-full"
@@ -177,7 +178,7 @@ export function ShowSidebarButton({ onShow, overArt }: { onShow: () => void; ove
     <Button
       variant={overArt ? "media" : "ghost"}
       size="icon-lg"
-      aria-label="Show sidebar"
+      aria-label={t("Show sidebar")}
       aria-keyshortcuts="Control+Meta+S"
       onClick={onShow}
       className="size-11 shrink-0 rounded-full"

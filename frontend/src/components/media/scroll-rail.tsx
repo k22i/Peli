@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { prefersReducedMotion } from "@/components/media/roving";
+import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 // A single line of items that scrolls sideways (#116): catalog chips, stream
@@ -127,7 +128,7 @@ function RailArrow({ side, onClick }: { side: "start" | "end"; onClick: () => vo
     <button
       type="button"
       tabIndex={-1}
-      aria-label={side === "start" ? "Scroll left" : "Scroll right"}
+      aria-label={side === "start" ? t("Scroll left") : t("Scroll right")}
       onClick={onClick}
       className={cn(
         "absolute top-1/2 z-10 grid size-8 pointer-coarse:hidden -translate-y-1/2 place-items-center rounded-full bg-popover text-foreground opacity-0 shadow-float transition-[opacity,scale] duration-(--duration-base) ease-out-soft group-focus-within/rail:opacity-100 group-hover/rail:opacity-100 motion-safe:active:scale-95 [&_svg]:size-4",

@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { toastManager } from "@/components/ui/toast";
+import { t, tn } from "@/lib/i18n";
 import {
   codeLength,
   errorCode,
@@ -67,27 +68,29 @@ export function PartyPanel({
       />
       {party.isHost ? (
         <section
-          aria-label="Host controls"
+          aria-label={t("Host controls")}
           className="flex flex-col gap-1 rounded-2xl bg-foreground/5 p-1"
         >
           <SwitchRow
-            label="Only I can control playback"
-            description="Others can still pause or go back for themselves."
+            label={t("Only I can control playback")}
+            description={t("Others can still pause or go back for themselves.")}
             checked={party.hostOnly}
             onChange={(on) =>
-              void Party.SetHostOnly(on).catch(fail("Couldn’t change who controls playback"))
+              void Party.SetHostOnly(on).catch(fail(t("Couldn’t change who controls playback")))
             }
           />
           <SwitchRow
-            label="Share my stream"
+            label={t("Share my stream")}
             description={
               canShare === false
-                ? "This stream can’t be shared: it plays from this device."
-                : "Friends can play your link instead of picking their own. It can carry your debrid key."
+                ? t("This stream can’t be shared: it plays from this device.")
+                : t(
+                    "Friends can play your link instead of picking their own. It can carry your debrid key.",
+                  )
             }
             checked={party.sharing}
             disabled={canShare === false && !party.sharing}
-            onChange={(on) => void Party.SetSharing(on).catch(fail("Couldn’t share the stream"))}
+            onChange={(on) => void Party.SetSharing(on).catch(fail(t("Couldn’t share the stream")))}
           />
         </section>
       ) : (
@@ -96,10 +99,8 @@ export function PartyPanel({
             <div className="flex flex-col gap-2.5 rounded-2xl bg-sun/10 p-3.5">
               <p className="text-small text-foreground">
                 {playingShared
-                  ? `Playing ${sharedStreamLabel(shared)}.`
-                  : onPlayShared
-                    ? `${shared.sharedBy.trim() || "The host"} is sharing their stream.`
-                    : `${shared.sharedBy.trim() || "The host"} is sharing their stream — choose Watch with the party to play it.`}
+                  ? t("Playing {stream}.", { stream: sharedStreamLabel(shared) })
+                  : sharingText(shared.sharedBy.trim(), onPlayShared !== undefined)}
               </p>
               {onPlayShared && !playingShared && (
                 <Button
@@ -109,14 +110,16 @@ export function PartyPanel({
                   onClick={() => onPlayShared(shared)}
                 >
                   <Play className="fill-current" />
-                  Play {sharedStreamLabel(shared)}
+                  {t("Play {stream}", { stream: sharedStreamLabel(shared) })}
                 </Button>
               )}
             </div>
           )}
           {party.hostOnly && (
             <p className="rounded-xl bg-foreground/5 px-3 py-2 text-small text-muted-foreground">
-              Only the host can control playback. You can still pause or go back for yourself.
+              {t(
+                "Only the host can control playback. You can still pause or go back for yourself.",
+              )}
             </p>
           )}
         </>
@@ -128,7 +131,7 @@ export function PartyPanel({
           onClick={() => void leave()}
         >
           <LogOut />
-          Leave party
+          {t("Leave party")}
         </Button>
         {party.isHost && (
           <Button
@@ -137,35 +140,48 @@ export function PartyPanel({
             onClick={() => setEnding(true)}
           >
             <Power />
-            End for everyone
+            {t("End for everyone")}
           </Button>
         )}
       </div>
       <p className="text-small text-muted-foreground">
-        Watch parties are new in Nuvio and may not always keep perfect time.
+        {t("Watch parties are new in Nuvio and may not always keep perfect time.")}
       </p>
       <AlertDialog open={ending} onOpenChange={setEnding}>
         <AlertDialogPopup>
           <AlertDialogHeader>
-            <AlertDialogTitle>End the watch party?</AlertDialogTitle>
-            <AlertDialogDescription>Everyone will be disconnected from it.</AlertDialogDescription>
+            <AlertDialogTitle>{t("End the watch party?")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("Everyone will be disconnected from it.")}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
+            <AlertDialogClose render={<Button variant="ghost" />}>{t("Cancel")}</AlertDialogClose>
             <Button
               variant="destructive"
               onClick={() => {
                 setEnding(false);
-                void end().catch(fail("Couldn’t end the watch party"));
+                void end().catch(fail(t("Couldn’t end the watch party")));
               }}
             >
-              End party
+              {t("End party")}
             </Button>
           </AlertDialogFooter>
         </AlertDialogPopup>
       </AlertDialog>
     </div>
   );
+}
+
+// Who is sharing their stream, and in the player's absence how to play it.
+function sharingText(name: string, inPlayer: boolean): string {
+  if (inPlayer)
+    return name
+      ? t("{name} is sharing their stream.", { name })
+      : t("The host is sharing their stream.");
+  return name
+    ? t("{name} is sharing their stream — choose Watch with the party to play it.", { name })
+    : t("The host is sharing their stream — choose Watch with the party to play it.");
 }
 
 function InviteCode({ code }: { code: string }) {
@@ -179,9 +195,9 @@ function InviteCode({ code }: { code: string }) {
     // On a phone the code and its button stack, so neither squeezes (ADR-0063).
     <div className="flex items-center justify-between gap-4 rounded-2xl bg-foreground/5 p-4 ios-compact:flex-col ios-compact:items-stretch">
       <div className="flex flex-col gap-1">
-        <p className="type-eyebrow text-muted-foreground">Party code</p>
+        <p className="type-eyebrow text-muted-foreground">{t("Party code")}</p>
         <p
-          aria-label={`Party code ${code.split("").join(" ")}`}
+          aria-label={t("Party code {code}", { code: code.split("").join(" ") })}
           className="font-mono text-[1.75rem] leading-none font-[650] tracking-[0.12em]"
         >
           {formatCode(code)}
@@ -194,12 +210,12 @@ function InviteCode({ code }: { code: string }) {
           onClick={() =>
             void navigator.clipboard.writeText(inviteText(code)).then(
               () => setCopied(true),
-              () => toastManager.add({ type: "error", title: "Couldn’t copy the invite" }),
+              () => toastManager.add({ type: "error", title: t("Couldn’t copy the invite") }),
             )
           }
         >
           {copied ? <Check /> : <Copy />}
-          {copied ? "Copied" : "Copy invite"}
+          {copied ? t("Copied") : t("Copy invite")}
         </Button>
         {typeof navigator.share === "function" && (
           <Button
@@ -209,7 +225,7 @@ function InviteCode({ code }: { code: string }) {
             onClick={() => void navigator.share({ text: inviteText(code) }).catch(() => {})}
           >
             <Share />
-            Share
+            {t("Share")}
           </Button>
         )}
       </div>
@@ -308,10 +324,10 @@ export function JoinParty({
     <form onSubmit={submit} className="flex flex-col gap-4">
       <label className="flex flex-col gap-2">
         <span className="text-body text-muted-foreground">
-          Enter the 6-character code your friend shared.
+          {t("Enter the 6-character code your friend shared.")}
         </span>
         <input
-          aria-label="Party code"
+          aria-label={t("Party code")}
           value={formatCode(code)}
           onChange={(event) => {
             setProblem(undefined);
@@ -345,7 +361,7 @@ export function JoinParty({
       {complete && !shown && (
         <p className="flex items-center gap-2 text-small text-muted-foreground">
           <Spinner className="size-3.5" />
-          Looking for the party…
+          {t("Looking for the party…")}
         </p>
       )}
       {shown?.media && !refusal && (
@@ -365,9 +381,11 @@ export function JoinParty({
           <div className="flex min-w-0 flex-col gap-0.5">
             <p className="truncate text-body font-[590]">{mediaLabel(shown.media)}</p>
             <p className="truncate text-small text-muted-foreground">
-              {shown.host ? `Hosted by ${shown.host} · ` : ""}
+              {shown.host ? `${t("Hosted by {host}", { host: shown.host })} · ` : ""}
               <span className="tnum">
-                {shown.members} of {shown.maxMembers} seats
+                {tn(shown.maxMembers, "{members} of {count} seat", "{members} of {count} seats", {
+                  members: shown.members,
+                })}
               </span>
             </p>
           </div>
@@ -385,7 +403,7 @@ export function JoinParty({
         disabled={!complete || joining || refusal !== undefined}
       >
         {joining && <Spinner />}
-        Join
+        {t("Join")}
       </Button>
     </form>
   );

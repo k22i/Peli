@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { signInErrorCode, type SignInErrorCode } from "@/lib/account";
+import { t } from "@/lib/i18n";
 
 export type Problem = { icon: LucideIcon; title: string; description: string };
 
@@ -19,38 +20,38 @@ export type Problem = { icon: LucideIcon; title: string; description: string };
 const problems: Record<Exclude<SignInErrorCode, "invalid_credentials">, Problem> = {
   rate_limited: {
     icon: Timer,
-    title: "Too many attempts",
-    description: "Nuvio is limiting sign-ins for a moment. Wait a few seconds, then try again.",
+    title: t("Too many attempts"),
+    description: t("Nuvio is limiting sign-ins for a moment. Wait a few seconds, then try again."),
   },
   unreachable: {
     icon: CloudOff,
-    title: "Can’t reach Nuvio",
-    description: "Check your internet connection, then try again.",
+    title: t("Can’t reach Nuvio"),
+    description: t("Check your internet connection, then try again."),
   },
   unavailable: {
     icon: ServerCrash,
-    title: "Nuvio isn’t responding",
-    description: "Its servers returned an error. Try again in a minute.",
+    title: t("Nuvio isn’t responding"),
+    description: t("Its servers returned an error. Try again in a minute."),
   },
   keychain_unavailable: {
     icon: TriangleAlert,
-    title: "Signing in needs a keychain",
+    title: t("Signing in needs a keychain"),
     description: "",
   },
   parent_pin_required: {
     icon: Lock,
-    title: "A kids profile is in use",
-    description: "Switch to a parent profile first, with the parent PIN, then sign in.",
+    title: t("A kids profile is in use"),
+    description: t("Switch to a parent profile first, with the parent PIN, then sign in."),
   },
   qr_expired: {
     icon: TimerOff,
-    title: "The code expired",
-    description: "Codes last five minutes. Get a new one and scan it again.",
+    title: t("The code expired"),
+    description: t("Codes last five minutes. Get a new one and scan it again."),
   },
   qr_unavailable: {
     icon: TriangleAlert,
-    title: "Phone sign-in needs Nuvio’s server",
-    description: "Your own server can’t approve it. Sign in with email and password instead.",
+    title: t("Phone sign-in needs Nuvio’s server"),
+    description: t("Your own server can’t approve it. Sign in with email and password instead."),
   },
 };
 
@@ -58,7 +59,7 @@ export function problemFor(error: Error): Problem {
   const code = signInErrorCode(error);
   const problem = code && code !== "invalid_credentials" ? problems[code] : undefined;
   if (!problem)
-    return { icon: TriangleAlert, title: "Couldn’t sign in", description: error.message };
+    return { icon: TriangleAlert, title: t("Couldn’t sign in"), description: error.message };
   // The keychain error says what to install.
   return problem.description ? problem : { ...problem, description: error.message };
 }

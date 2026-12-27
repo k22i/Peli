@@ -38,6 +38,7 @@ import { useAnimePosterAddon, useFollowAnime } from "@/lib/anime-titles";
 import { isAnimeCatalog } from "@/lib/browse";
 import { useUnlockedProfiles } from "@/lib/account";
 import { useBrowsableAddons } from "@/lib/home";
+import { t } from "@/lib/i18n";
 import { statusOf, useDownloads } from "@/lib/downloads";
 import { lastWatchedQuery, libraryPreview, libraryQuery } from "@/lib/library";
 import { useLiveTVAvailable } from "@/lib/livetv";
@@ -105,7 +106,7 @@ export function CommandPalette({ onNavigate }: { onNavigate: () => void }) {
   return (
     <CommandDialog open={open} onOpenChange={setOpen}>
       <CommandDialogPopup
-        aria-label="Command palette"
+        aria-label={t("Command palette")}
         finalFocus={() => (restoreFocus.current ? opener.current : false)}
         className="max-w-xl"
       >
@@ -198,7 +199,7 @@ function PaletteBody({ profile, done }: { profile: Profile; done: () => void }) 
       ? [
           {
             id: "go:/live",
-            label: "Live TV",
+            label: liveSection.label,
             keywords: "iptv channels guide tv",
             icon: liveSection.icon,
             run: go(() => void navigate({ to: "/live" })),
@@ -207,14 +208,14 @@ function PaletteBody({ profile, done }: { profile: Profile; done: () => void }) 
       : []),
     {
       id: "go:upcoming",
-      label: "Upcoming",
+      label: t("Upcoming"),
       keywords: "calendar episodes",
       icon: CalendarDays,
       run: go(() => void navigate({ to: "/library", search: { view: "upcoming" } })),
     },
     {
       id: "go:downloads",
-      label: "Downloads",
+      label: t("Downloads"),
       keywords: "offline saved files",
       icon: Download,
       run: go(() => void navigate({ to: "/library", search: { view: "downloads" } })),
@@ -224,7 +225,7 @@ function PaletteBody({ profile, done }: { profile: Profile; done: () => void }) 
       : [
           {
             id: "go:watchlist",
-            label: "Watchlist",
+            label: t("Watchlist"),
             keywords: "planned simkl anilist tracker",
             icon: Bookmark,
             run: go(() => void navigate({ to: "/library", search: { view: "watchlist" } })),
@@ -238,7 +239,7 @@ function PaletteBody({ profile, done }: { profile: Profile; done: () => void }) 
       : [
           {
             id: "go:party",
-            label: "Watch party",
+            label: t("Watch party"),
             keywords: "join together friends code invite host",
             icon: PartyPopper,
             run: go(() => void navigate({ to: "/party" })),
@@ -249,7 +250,7 @@ function PaletteBody({ profile, done }: { profile: Profile; done: () => void }) 
       : [
           {
             id: "go:addons",
-            label: "Addons",
+            label: t("Addons"),
             keywords: "catalogs plugins install",
             icon: Blocks,
             run: go(() => void navigate({ to: "/addons" })),
@@ -257,14 +258,14 @@ function PaletteBody({ profile, done }: { profile: Profile; done: () => void }) 
         ]),
     ...visiblePanes().map((pane) => ({
       id: `settings:${pane.id}`,
-      label: `Settings: ${pane.title}`,
+      label: t("Settings: {pane}", { pane: pane.title }),
       keywords: settingsKeywords[pane.id] ?? "",
       icon: pane.icon,
       run: go(() => void navigate({ to: "/settings", search: { section: pane.id } })),
     })),
     {
       id: "profile:switch",
-      label: "Switch profile",
+      label: t("Switch profile"),
       keywords: "who is watching account",
       icon: Users,
       // The picker leaves a kids profile only with its parent PIN, and asks
@@ -283,8 +284,8 @@ function PaletteBody({ profile, done }: { profile: Profile; done: () => void }) 
       icon: Clock,
       run: open(libraryPreview(item)),
     }));
-    if (recent.length > 0) groups.push({ value: "Recent", items: recent });
-    groups.push({ value: "Go to", items: pages });
+    if (recent.length > 0) groups.push({ value: t("Recent"), items: recent });
+    groups.push({ value: t("Go to"), items: pages });
   } else {
     // Instant local matches from Library and Downloads (works 100% offline).
     const localLibrary: Entry[] = (library ?? [])
@@ -309,7 +310,7 @@ function PaletteBody({ profile, done }: { profile: Profile; done: () => void }) 
       .map((entry) => ({
         id: `download:${entry.contentId}`,
         label: entry.name,
-        hint: "Downloaded",
+        hint: t("Downloaded"),
         icon: Download,
         run: open({
           id: entry.contentId,
@@ -318,8 +319,8 @@ function PaletteBody({ profile, done }: { profile: Profile; done: () => void }) 
           poster: entry.poster || undefined,
         }),
       }));
-    if (localDownloads.length > 0) groups.push({ value: "Downloaded", items: localDownloads });
-    if (localLibrary.length > 0) groups.push({ value: "In your library", items: localLibrary });
+    if (localDownloads.length > 0) groups.push({ value: t("Downloaded"), items: localDownloads });
+    if (localLibrary.length > 0) groups.push({ value: t("In your library"), items: localLibrary });
 
     const matching = pages.filter((entry) =>
       commandMatches(entry.label, entry.keywords ?? "", query),
@@ -337,11 +338,11 @@ function PaletteBody({ profile, done }: { profile: Profile; done: () => void }) 
     groups.push(...found);
     const searchAll: Entry = {
       id: "action:search-all",
-      label: `Search all for “${query}”`,
+      label: t("Search all for “{query}”", { query }),
       icon: SearchIcon,
       run: go(() => void navigate({ to: "/search", search: { q: query } })),
     };
-    groups.push({ value: "Go to", items: [...matching, searchAll] });
+    groups.push({ value: t("Go to"), items: [...matching, searchAll] });
   }
 
   const searching =
@@ -358,9 +359,12 @@ function PaletteBody({ profile, done }: { profile: Profile; done: () => void }) 
         typeof entry === "object" && entry !== null && "label" in entry ? String(entry.label) : ""
       }
     >
-      <CommandInput aria-label="Search titles or jump to" placeholder="Search titles or jump to…" />
+      <CommandInput
+        aria-label={t("Search titles or jump to")}
+        placeholder={t("Search titles or jump to…")}
+      />
       <CommandPanel>
-        <CommandEmpty>{searching || waiting ? "Searching…" : "Nothing found."}</CommandEmpty>
+        <CommandEmpty>{searching || waiting ? t("Searching…") : t("Nothing found.")}</CommandEmpty>
         <CommandList>
           {(group: EntryGroup) => (
             <CommandGroup key={group.value} items={group.items}>
@@ -390,18 +394,18 @@ function PaletteBody({ profile, done }: { profile: Profile; done: () => void }) 
           <span className="flex items-center gap-1.5">
             <Kbd>↑</Kbd>
             <Kbd>↓</Kbd>
-            Move
+            {t("Move")}
           </span>
           <span className="flex items-center gap-1.5">
             <Kbd>↵</Kbd>
-            Open
+            {t("Open")}
           </span>
           <span className="flex items-center gap-1.5">
             <Kbd>Esc</Kbd>
-            Close
+            {t("Close")}
           </span>
         </span>
-        {searching && <Spinner aria-label="Searching" className="size-4" />}
+        {searching && <Spinner aria-label={t("Searching")} className="size-4" />}
       </CommandFooter>
     </Command>
   );

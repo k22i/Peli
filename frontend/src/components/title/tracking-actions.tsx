@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/responsive-menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
 import type { Meta } from "@/lib/addon-protocol";
+import { t } from "@/lib/i18n";
 import { ratingValues, titleRef, useTrackingControls } from "@/lib/tracking";
 import type { Profile } from "@bindings/store";
 
@@ -29,14 +30,14 @@ export function TrackingActions({ profile, meta }: { profile: Profile; meta: Met
   const [confirming, setConfirming] = useState(false);
   if (!available) return null;
   const rating = state?.rating ?? 0;
-  const ratingLabel = rating > 0 ? `Your rating: ${rating}` : "Rate";
+  const ratingLabel = rating > 0 ? t("Your rating: {rating}", { rating }) : t("Rate");
   const onWatchlist = state?.status === "planned";
 
   return (
     <>
       {statuses.includes("planned") && (
         <RoundAction
-          label={onWatchlist ? "On watchlist" : "Add to watchlist"}
+          label={onWatchlist ? t("On watchlist") : t("Add to watchlist")}
           disabled={setStatus.isPending}
           onClick={() => {
             if (!onWatchlist) setStatus.mutate("planned");
@@ -55,7 +56,7 @@ export function TrackingActions({ profile, meta }: { profile: Profile; meta: Met
       />
       <Tooltip>
         <ResponsiveMenu
-          label="Rating"
+          label={t("Rating")}
           popupClassName="material-pop w-40"
           align="start"
           trigger={{
@@ -81,7 +82,7 @@ export function TrackingActions({ profile, meta }: { profile: Profile; meta: Met
             <>
               <ResponsiveMenuSeparator />
               <ResponsiveMenuItem onClick={() => setRating.mutate(0)}>
-                Clear rating
+                {t("Clear rating")}
               </ResponsiveMenuItem>
             </>
           )}

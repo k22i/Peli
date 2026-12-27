@@ -25,6 +25,7 @@ import { toastManager } from "@/components/ui/toast";
 import type { Meta, Stream, Video } from "@/lib/addon-protocol";
 import { openDownloadTray } from "@/lib/download-tray";
 import { errorCode } from "@/lib/error-code";
+import { t } from "@/lib/i18n";
 import type { PlayTarget } from "@/lib/playback";
 import { profileKnown } from "@/lib/profile";
 import type { Candidate } from "@/lib/ranking";
@@ -303,9 +304,9 @@ export function useDownloadActions(profileId: number | undefined): DownloadActio
       const label = downloadLabel(request);
       toastManager.add({
         type: "success",
-        title: "Download started",
+        title: t("Download started"),
         ...(label ? { description: label } : {}),
-        actionProps: { children: "Show", onClick: openDownloadTray },
+        actionProps: { children: t("Show"), onClick: openDownloadTray },
       });
     },
     onError: failed,
@@ -393,18 +394,22 @@ export function statusText(
   switch (statusOf(download)) {
     case "downloading": {
       const done = percent(download);
-      return done === undefined ? "Downloading" : `Downloading ${done} %`;
+      return done === undefined
+        ? t("Downloading")
+        : t("Downloading {percent} %", { percent: done });
     }
     case "paused":
-      return "Paused";
+      return t("Paused");
     case "waiting":
-      return waits.has(download.reason) ? reasonText(download.reason) : "Waiting";
+      return waits.has(download.reason) ? reasonText(download.reason) : t("Waiting");
     case "failed":
-      return download.reason ? `Failed: ${reasonText(download.reason)}` : "Failed";
+      return download.reason
+        ? t("Failed: {reason}", { reason: reasonText(download.reason) })
+        : t("Failed");
     case "done":
-      return "Downloaded";
+      return t("Downloaded");
     default:
-      return "Queued";
+      return t("Queued");
   }
 }
 
@@ -413,32 +418,32 @@ export function statusText(
 // wrong, in lib/resolve's voice.
 const reasons: Readonly<Record<string, string>> = {
   // Waiting.
-  wifi: "Waiting for Wi-Fi",
-  offline: "Waiting for a connection",
-  suspended: "Waiting to resume",
+  wifi: t("Waiting for Wi-Fi"),
+  offline: t("Waiting for a connection"),
+  suspended: t("Waiting to resume"),
   // The device refused it (internal/downloads' codes).
-  over_cap: "Over the downloads limit",
-  no_space: "Not enough space",
-  kids_profile: "Kids profiles can’t do that",
-  not_allowed: "Kids profiles can’t download this",
-  unsupported: "Peli can’t do that here",
-  invalid: "That download is missing something",
-  not_found: "That download is gone",
+  over_cap: t("Over the downloads limit"),
+  no_space: t("Not enough space"),
+  kids_profile: t("Kids profiles can’t do that"),
+  not_allowed: t("Kids profiles can’t download this"),
+  unsupported: t("Peli can’t do that here"),
+  invalid: t("That download is missing something"),
+  not_found: t("That download is gone"),
   // The stream failed.
-  expired: "The link expired. Download it again.",
-  size_mismatch: "The download didn’t finish. Try it again.",
-  caching: "Your debrid service is still caching it",
-  denied: "Your debrid service refused the stream",
-  busy: "Your debrid service is busy. Try again in a little while",
-  failed: "That stream wouldn’t download. Try another one",
-  not_video: "That link isn’t a video",
-  unreachable: "Couldn’t reach the stream. Check your connection",
-  timeout: "The stream didn’t answer. Try again",
+  expired: t("The link expired. Download it again."),
+  size_mismatch: t("The download didn’t finish. Try it again."),
+  caching: t("Your debrid service is still caching it"),
+  denied: t("Your debrid service refused the stream"),
+  busy: t("Your debrid service is busy. Try again in a little while"),
+  failed: t("That stream wouldn’t download. Try another one"),
+  not_video: t("That link isn’t a video"),
+  unreachable: t("Couldn’t reach the stream. Check your connection"),
+  timeout: t("The stream didn’t answer. Try again"),
 };
 
 // A waiting job's reason, or a refusal's code, as a line for the user.
 export function reasonText(reason: string | undefined): string {
-  return (reason ? reasons[reason] : undefined) ?? "Something went wrong";
+  return (reason ? reasons[reason] : undefined) ?? t("Something went wrong");
 }
 
 // A refused call's message: downloads.MarshalError's code, in the same words.

@@ -5,6 +5,7 @@ import type { Source } from "@bindings/streams";
 import { Service as Torrents, type Request, type Status } from "@bindings/torrent";
 import type { Stream } from "@/lib/addon-protocol";
 import { formatBytes } from "@/lib/bytes";
+import { t, tn } from "@/lib/i18n";
 
 // Torrent streaming (#55, ADR-0040): internal/torrent fetches a torrent's
 // pieces from peers, those around what the player reads first, and serves
@@ -58,12 +59,18 @@ export function useTorrentStatus(on: boolean): TorrentStatus | undefined {
 
 // "Finding peers…", or "12 peers · 3.4 MB/s · 48 MB ready".
 export function torrentStatusText(status: TorrentStatus): string {
-  const peers = status.peers === 1 ? "1 peer" : `${status.peers} peers`;
   if (!status.ready) {
-    return status.peers === 0 ? "Finding peers…" : `Getting the file list from ${peers}…`;
+    return status.peers === 0
+      ? t("Finding peers…")
+      : tn(
+          status.peers,
+          "Getting the file list from {count} peer…",
+          "Getting the file list from {count} peers…",
+        );
   }
+  const peers = tn(status.peers, "{count} peer", "{count} peers");
   const parts = [peers, `${formatBytes(status.downloadRate)}/s`];
-  if (status.ahead > 0) parts.push(`${formatBytes(status.ahead)} ready`);
+  if (status.ahead > 0) parts.push(t("{size} ready", { size: formatBytes(status.ahead) }));
   return parts.join(" · ");
 }
 
@@ -83,7 +90,8 @@ export function useClearTorrentCache() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: () => Torrents.ClearCache(),
-    onError: () => toastManager.add({ type: "error", title: "Couldn’t clear the torrent cache" }),
+    onError: () =>
+      toastManager.add({ type: "error", title: t("Couldn’t clear the torrent cache") }),
     onSettled: () => client.invalidateQueries({ queryKey: torrentCacheQuery.queryKey }),
   });
 }

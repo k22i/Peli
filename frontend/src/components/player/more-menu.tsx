@@ -12,6 +12,7 @@ import {
 } from "@/components/player/player-menu";
 import { nextLoopLabel, type Loop } from "@/lib/ab-loop";
 import { chapterName, type Chapter } from "@/lib/chapters";
+import { t } from "@/lib/i18n";
 import { sleepChoices, type SleepChoice } from "@/lib/sleep-timer";
 import { formatTime } from "@/lib/player";
 
@@ -60,7 +61,7 @@ export function MoreMenu({
   const { a, b } = loop.loop;
   return (
     <PlayerMenu
-      label="More"
+      label={t("More")}
       open={open}
       onOpenChange={onOpenChange}
       lit={a !== undefined || sleep.choice !== "off"}
@@ -70,15 +71,18 @@ export function MoreMenu({
         <>
           <PlayerSubmenu
             icon={<ListOrdered aria-hidden />}
-            label="Chapters"
+            label={t("Chapters")}
             hint={
               chapters.current >= 0
-                ? `${chapters.current + 1} of ${chapters.chapters.length}`
+                ? t("{position} of {total}", {
+                    position: chapters.current + 1,
+                    total: chapters.chapters.length,
+                  })
                 : undefined
             }
           >
             <PlayerMenuRadioGroup
-              label="Chapters"
+              label={t("Chapters")}
               value={chapters.current}
               onChange={chapters.onPick}
             >
@@ -96,14 +100,14 @@ export function MoreMenu({
           <PlayerMenuSeparator />
         </>
       )}
-      <PlayerMenuGroup label="A–B loop">
+      <PlayerMenuGroup label={t("A–B loop")}>
         {a !== undefined && b !== undefined ? (
           <PlayerMenuItem
             icon={<X aria-hidden />}
             hint={`${formatTime(a)}–${formatTime(b)}`}
             onClick={loop.onClear}
           >
-            Stop looping
+            {t("Stop looping")}
           </PlayerMenuItem>
         ) : (
           <PlayerMenuItem icon={<Repeat aria-hidden />} hint="L" onClick={loop.onNext}>
@@ -113,29 +117,39 @@ export function MoreMenu({
         {a !== undefined && b === undefined && (
           <PlayerMenuItem
             icon={<X aria-hidden />}
-            hint={`A at ${formatTime(a)}`}
+            hint={t("A at {time}", { time: formatTime(a) })}
             onClick={loop.onClear}
           >
-            Forget A
+            {t("Forget A")}
           </PlayerMenuItem>
         )}
       </PlayerMenuGroup>
       <PlayerMenuSeparator />
-      <PlayerMenuGroup label="Screenshot">
+      <PlayerMenuGroup label={t("Screenshot")}>
         <PlayerMenuItem icon={<Camera aria-hidden />} hint="⇧S" onClick={() => onScreenshot(true)}>
-          Take a screenshot
+          {t("Take a screenshot")}
         </PlayerMenuItem>
-        <PlayerMenuItem onClick={() => onScreenshot(false)}>Without subtitles</PlayerMenuItem>
+        <PlayerMenuItem onClick={() => onScreenshot(false)}>
+          {t("Without subtitles")}
+        </PlayerMenuItem>
       </PlayerMenuGroup>
       <PlayerMenuSeparator />
       <PlayerMenuCheckboxItem checked={stats.open} onChange={stats.onToggle} hint="⇧I">
         <span className="flex items-center gap-3">
           <Activity aria-hidden className="size-4.5" />
-          Playback stats
+          {t("Playback stats")}
         </span>
       </PlayerMenuCheckboxItem>
-      <PlayerSubmenu icon={<Moon aria-hidden />} label="Sleep timer" hint={sleep.hint ?? "Off"}>
-        <PlayerMenuRadioGroup label="Sleep timer" value={sleep.choice} onChange={sleep.onChange}>
+      <PlayerSubmenu
+        icon={<Moon aria-hidden />}
+        label={t("Sleep timer")}
+        hint={sleep.hint ?? t("Off")}
+      >
+        <PlayerMenuRadioGroup
+          label={t("Sleep timer")}
+          value={sleep.choice}
+          onChange={sleep.onChange}
+        >
           {sleepChoices
             .filter((each) => each.value !== "episode" || sleep.episodeKnown)
             .map((each) => (

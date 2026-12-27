@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { Fragment } from "react";
 
 import { sheetSurface } from "@/components/player/panel-controls";
+import { t } from "@/lib/i18n";
 import { Player } from "@/lib/player";
 import { statsRows } from "@/lib/stats";
 import { cn } from "@/lib/utils";
@@ -23,17 +24,17 @@ export function StatsOverlay({ onClose }: { onClose: () => void }) {
   }).data;
   return (
     <section
-      aria-label="Playback stats"
+      aria-label={t("Playback stats")}
       className={cn(
         "dark absolute start-5 top-28 z-10 w-[min(24rem,calc(100%-2.5rem))] rounded-3xl p-4 text-white motion-safe:animate-in motion-safe:fade-in-0",
         sheetSurface,
       )}
     >
       <div className="mb-2 flex items-center justify-between">
-        <h2 className="type-eyebrow text-white/55">Playback stats</h2>
+        <h2 className="type-eyebrow text-white/55">{t("Playback stats")}</h2>
         <button
           type="button"
-          aria-label="Close stats"
+          aria-label={t("Close stats")}
           aria-keyshortcuts="Shift+I"
           onClick={onClose}
           className="grid size-8 place-items-center rounded-full text-white/70 outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4"
@@ -51,7 +52,7 @@ export function StatsOverlay({ onClose }: { onClose: () => void }) {
           ))}
         </dl>
       ) : (
-        <p className="text-small text-white/55">Reading the player…</p>
+        <p className="text-small text-white/55">{t("Reading the player…")}</p>
       )}
     </section>
   );

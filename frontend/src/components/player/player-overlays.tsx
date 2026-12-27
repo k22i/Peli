@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { feature } from "@/lib/features";
 import { haptic } from "@/lib/haptics";
+import { t } from "@/lib/i18n";
 import { streamsPath, streamsSearch } from "@/lib/playback";
 import { episodeCode } from "@/lib/title";
 import { torrentStatusText, type useTorrentStatus } from "@/lib/torrent";
@@ -131,7 +132,7 @@ export function PlayerStatus({
           {failure.retry && playing?.source && (
             <Button variant="light" size="lg" onClick={onRetry} disabled={retrying}>
               {retrying && <Spinner />}
-              Try again
+              {t("Try again")}
             </Button>
           )}
           <Button
@@ -170,7 +171,7 @@ export function PlayerStatus({
             }
             disabled={retrying}
           >
-            Choose another stream
+            {t("Choose another stream")}
           </Button>
         </div>
       </div>
@@ -183,10 +184,10 @@ export function PlayerStatus({
           {waitingText && (
             <p className="rounded-full bg-black/55 px-3.5 py-1.5 text-small font-[560] tnum backdrop-blur-md">
               {starting && next
-                ? `Opening ${episodeCode(next)}…`
+                ? t("Opening {episode}…", { episode: episodeCode(next) })
                 : torrentStatus?.active
                   ? torrentStatusText(torrentStatus)
-                  : `Buffering ${bufferPercent} %`}
+                  : t("Buffering {percent} %", { percent: bufferPercent })}
             </p>
           )}
         </div>

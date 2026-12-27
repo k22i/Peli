@@ -4,6 +4,7 @@ import type { LibraryItem, Progress, WatchedItem } from "@bindings/store";
 import { Service as Store } from "@bindings/store";
 import { toastManager } from "@/components/ui/toast";
 import { haptic } from "@/lib/haptics";
+import { t } from "@/lib/i18n";
 import type { Meta } from "@/lib/addon-protocol";
 import {
   seriesMarkChange,
@@ -112,7 +113,7 @@ export function useTitleEdits(profileId: number) {
     },
     // A light tap as the mark is asked for, on iOS (#135).
     onMutate: () => haptic("light"),
-    onError: () => toastManager.add({ type: "error", title: "Couldn’t save that" }),
+    onError: () => toastManager.add({ type: "error", title: t("Couldn’t save that") }),
     onSettled: (_result, _error, { meta }) => refreshState(meta.id),
   });
 
@@ -131,7 +132,7 @@ export function useTitleEdits(profileId: number) {
     },
     onError: (_error, _item, context) => {
       client.setQueryData(libraryKey, context?.before);
-      toastManager.add({ type: "error", title: "Couldn’t update your library" });
+      toastManager.add({ type: "error", title: t("Couldn’t update your library") });
     },
     onSettled: () => client.invalidateQueries({ queryKey: libraryKey }),
   });
@@ -151,14 +152,14 @@ export function useTitleEdits(profileId: number) {
     onSuccess: (_result, title, context) =>
       toastManager.add({
         type: "success",
-        title: `Removed ${title.name} from your library`,
+        title: t("Removed {name} from your library", { name: title.name }),
         ...(context?.saved && {
-          actionProps: { children: "Undo", onClick: () => saveToLibrary.mutate(context.saved!) },
+          actionProps: { children: t("Undo"), onClick: () => saveToLibrary.mutate(context.saved!) },
         }),
       }),
     onError: (_error, _title, context) => {
       client.setQueryData(libraryKey, context?.before);
-      toastManager.add({ type: "error", title: "Couldn’t update your library" });
+      toastManager.add({ type: "error", title: t("Couldn’t update your library") });
     },
     onSettled: () => client.invalidateQueries({ queryKey: libraryKey }),
   });
@@ -169,7 +170,7 @@ export function useTitleEdits(profileId: number) {
     mutationFn: async ({ keys }: { contentId: string; keys: string[] }) => {
       await Promise.all(keys.map((key) => Store.RemoveProgress(profileId, key)));
     },
-    onError: () => toastManager.add({ type: "error", title: "Couldn’t clear that" }),
+    onError: () => toastManager.add({ type: "error", title: t("Couldn’t clear that") }),
     onSettled: (_result, _error, { contentId }) => refreshState(contentId),
   });
 
@@ -187,7 +188,7 @@ export function useTitleEdits(profileId: number) {
         await Store.SaveProgress(profileId, entry);
       }
     },
-    onError: () => toastManager.add({ type: "error", title: "Couldn’t put that back" }),
+    onError: () => toastManager.add({ type: "error", title: t("Couldn’t put that back") }),
     onSettled: (_result, _error, { contentId }) => refreshState(contentId),
   });
   const removeFromContinueWatching = useMutation({
@@ -212,16 +213,16 @@ export function useTitleEdits(profileId: number) {
     onSuccess: (_result, { contentId, name, entries }) =>
       toastManager.add({
         type: "success",
-        title: `Removed ${name} from Continue Watching`,
+        title: t("Removed {name} from Continue Watching", { name }),
         actionProps: {
-          children: "Undo",
+          children: t("Undo"),
           onClick: () => restoreProgress.mutate({ contentId, entries }),
         },
       }),
     onError: (_error, _variables, context) => {
       client.setQueryData(continueKey, context?.before);
       client.setQueryData(dismissedKey, context?.beforeDismissed);
-      toastManager.add({ type: "error", title: "Couldn’t clear that" });
+      toastManager.add({ type: "error", title: t("Couldn’t clear that") });
     },
     onSettled: (_result, _error, { contentId }) => refreshState(contentId),
   });

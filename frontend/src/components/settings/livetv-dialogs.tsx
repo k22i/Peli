@@ -26,6 +26,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { toastManager } from "@/components/ui/toast";
 import { errorCode } from "@/lib/error-code";
+import { t } from "@/lib/i18n";
 import { useSourceActions, type Source } from "@/lib/livetv";
 
 // The Live TV pane's three dialogs (ADR-0066): adding a source, renaming one,
@@ -95,8 +96,8 @@ function AddSourceForm({ profileId, onDone }: { profileId: number; onDone: () =>
           onDone();
           // What changed, never how: the links stay where they were put.
           toastManager.add({
-            title: "Source added",
-            description: "Its channels will show in Live TV in a moment.",
+            title: t("Source added"),
+            description: t("Its channels will show in Live TV in a moment."),
           });
         },
         onError: (failure: Error) => setError(addErrorText(errorCode(failure), kind)),
@@ -107,9 +108,9 @@ function AddSourceForm({ profileId, onDone }: { profileId: number; onDone: () =>
   return (
     <form className="contents" onSubmit={submit}>
       <DialogHeader>
-        <DialogTitle>Add a Live TV source</DialogTitle>
+        <DialogTitle>{t("Add a Live TV source")}</DialogTitle>
         <DialogDescription>
-          Channels come from a playlist or an Xtream account, with a programme guide.
+          {t("Channels come from a playlist or an Xtream account, with a programme guide.")}
         </DialogDescription>
       </DialogHeader>
       <DialogPanel className="flex flex-col gap-5">
@@ -120,17 +121,17 @@ function AddSourceForm({ profileId, onDone }: { profileId: number; onDone: () =>
             setError(undefined);
           }}
         >
-          <TabsList aria-label="Kind of source" className="grid w-full grid-cols-2">
-            <TabsTab value="m3u">Playlist link</TabsTab>
-            <TabsTab value="xtream">Xtream login</TabsTab>
+          <TabsList aria-label={t("Kind of source")} className="grid w-full grid-cols-2">
+            <TabsTab value="m3u">{t("Playlist link")}</TabsTab>
+            <TabsTab value="xtream">{t("Xtream login")}</TabsTab>
           </TabsList>
         </Tabs>
         <Field name="name" className="items-stretch">
-          <FieldLabel>Name</FieldLabel>
+          <FieldLabel>{t("Name")}</FieldLabel>
           <Input
             value={name}
             onValueChange={setName}
-            placeholder={xtream ? "Taken from the server" : "Taken from the link"}
+            placeholder={xtream ? t("Taken from the server") : t("Taken from the link")}
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
@@ -139,7 +140,7 @@ function AddSourceForm({ profileId, onDone }: { profileId: number; onDone: () =>
         {xtream ? (
           <>
             <Field name="server" className="items-stretch">
-              <FieldLabel>Server</FieldLabel>
+              <FieldLabel>{t("Server")}</FieldLabel>
               <Input
                 value={server}
                 onValueChange={setServer}
@@ -151,7 +152,7 @@ function AddSourceForm({ profileId, onDone }: { profileId: number; onDone: () =>
               />
             </Field>
             <Field name="username" className="items-stretch">
-              <FieldLabel>Username</FieldLabel>
+              <FieldLabel>{t("Username")}</FieldLabel>
               <Input
                 value={username}
                 onValueChange={setUsername}
@@ -161,7 +162,7 @@ function AddSourceForm({ profileId, onDone }: { profileId: number; onDone: () =>
               />
             </Field>
             <Field name="password" className="items-stretch">
-              <FieldLabel>Password</FieldLabel>
+              <FieldLabel>{t("Password")}</FieldLabel>
               <div className="flex gap-2">
                 <Input
                   type={revealed ? "text" : "password"}
@@ -176,7 +177,7 @@ function AddSourceForm({ profileId, onDone }: { profileId: number; onDone: () =>
                   type="button"
                   variant="outline"
                   size="icon"
-                  aria-label={revealed ? "Hide password" : "Show password"}
+                  aria-label={revealed ? t("Hide password") : t("Show password")}
                   onClick={() => setRevealed(!revealed)}
                 >
                   {revealed ? <EyeOff /> : <Eye />}
@@ -186,12 +187,12 @@ function AddSourceForm({ profileId, onDone }: { profileId: number; onDone: () =>
           </>
         ) : (
           <Field name="playlist" className="items-stretch">
-            <FieldLabel>Playlist link</FieldLabel>
+            <FieldLabel>{t("Playlist link")}</FieldLabel>
             <Input
               value={playlistUrl}
               onValueChange={setPlaylistUrl}
               inputMode="url"
-              placeholder="https://… or a file path"
+              placeholder={t("https://… or a file path")}
               autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}
@@ -199,12 +200,12 @@ function AddSourceForm({ profileId, onDone }: { profileId: number; onDone: () =>
           </Field>
         )}
         <Field name="guide" className="items-stretch">
-          <FieldLabel>Guide link</FieldLabel>
+          <FieldLabel>{t("Guide link")}</FieldLabel>
           <Input
             value={guideUrl}
             onValueChange={setGuideUrl}
             inputMode="url"
-            placeholder={xtream ? "The server’s own" : "From the playlist, if it names one"}
+            placeholder={xtream ? t("The server’s own") : t("From the playlist, if it names one")}
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
@@ -217,9 +218,9 @@ function AddSourceForm({ profileId, onDone }: { profileId: number; onDone: () =>
         )}
       </DialogPanel>
       <DialogFooter>
-        <DialogClose render={<Button type="button" variant="ghost" />}>Cancel</DialogClose>
+        <DialogClose render={<Button type="button" variant="ghost" />}>{t("Cancel")}</DialogClose>
         <Button type="submit" loading={add.isPending} disabled={!ready}>
-          Add
+          {t("Add")}
         </Button>
       </DialogFooter>
     </form>
@@ -232,24 +233,24 @@ export function addErrorText(code: string | undefined, kind: "m3u" | "xtream" = 
   switch (code) {
     case "invalid":
       return xtream
-        ? "Enter the server as http://host:port, with your username and password."
-        : "Enter an http(s) link, a file:// link or a file path.";
+        ? t("Enter the server as http://host:port, with your username and password.")
+        : t("Enter an http(s) link, a file:// link or a file path.");
     case "denied":
-      return "The server refused that username and password.";
+      return t("The server refused that username and password.");
     case "unreachable":
-      return xtream ? "The server didn’t answer." : "The link didn’t answer.";
+      return xtream ? t("The server didn’t answer.") : t("The link didn’t answer.");
     case "timeout":
-      return xtream ? "The server took too long." : "The link took too long.";
+      return xtream ? t("The server took too long.") : t("The link took too long.");
     case "not_playlist":
-      return xtream ? "That account has no live channels." : "There are no channels in it.";
+      return xtream ? t("That account has no live channels.") : t("There are no channels in it.");
     case "keychain":
       return xtream
-        ? "Peli couldn’t keep the login in the keychain."
-        : "Peli couldn’t keep the link in the keychain.";
+        ? t("Peli couldn’t keep the login in the keychain.")
+        : t("Peli couldn’t keep the link in the keychain.");
     case "kids_profile":
-      return "Kids profiles don’t have Live TV.";
+      return t("Kids profiles don’t have Live TV.");
     default:
-      return "The source couldn’t be added.";
+      return t("The source couldn’t be added.");
   }
 }
 
@@ -300,11 +301,11 @@ function RenameSourceForm({
   return (
     <form className="contents" onSubmit={submit}>
       <DialogHeader>
-        <DialogTitle>Rename source</DialogTitle>
+        <DialogTitle>{t("Rename source")}</DialogTitle>
       </DialogHeader>
       <DialogPanel className="flex flex-col gap-5">
         <Field name="name" className="items-stretch">
-          <FieldLabel>Name</FieldLabel>
+          <FieldLabel>{t("Name")}</FieldLabel>
           <Input
             value={name}
             onValueChange={setName}
@@ -315,9 +316,9 @@ function RenameSourceForm({
         </Field>
       </DialogPanel>
       <DialogFooter>
-        <DialogClose render={<Button type="button" variant="ghost" />}>Cancel</DialogClose>
+        <DialogClose render={<Button type="button" variant="ghost" />}>{t("Cancel")}</DialogClose>
         <Button type="submit" loading={rename.isPending} disabled={name.trim() === ""}>
-          Save
+          {t("Save")}
         </Button>
       </DialogFooter>
     </form>
@@ -346,16 +347,17 @@ export function RemoveSourceDialog({
       {source && (
         <AlertDialogPopup>
           <AlertDialogHeader>
-            <AlertDialogTitle>Remove {source.name}?</AlertDialogTitle>
+            <AlertDialogTitle>{t("Remove {name}?", { name: source.name })}</AlertDialogTitle>
             <AlertDialogDescription>
-              Its channels, favourites and guide leave Peli on this device. The playlist itself
-              isn’t touched.
+              {t(
+                "Its channels, favourites and guide leave Peli on this device. The playlist itself isn’t touched.",
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
+            <AlertDialogClose render={<Button variant="ghost" />}>{t("Cancel")}</AlertDialogClose>
             <Button variant="destructive" onClick={confirmed}>
-              Remove
+              {t("Remove")}
             </Button>
           </AlertDialogFooter>
         </AlertDialogPopup>

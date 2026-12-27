@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { toastManager } from "@/components/ui/toast";
 import { haptic } from "@/lib/haptics";
+import { t } from "@/lib/i18n";
 import { profileProblem, useClearProfilePIN, useSetProfilePIN } from "@/lib/account";
 
 const pinLength = 4;
@@ -23,9 +24,9 @@ type Mode = "set" | "change" | "clear";
 type Step = "current" | "choose" | "confirm";
 
 const stepLabels: Record<Step, string> = {
-  current: "Enter the current PIN",
-  choose: "Choose a PIN",
-  confirm: "Confirm the PIN",
+  current: t("Enter the current PIN"),
+  choose: t("Choose a PIN"),
+  confirm: t("Confirm the PIN"),
 };
 
 const stepsFor = (mode: Mode): Step[] =>
@@ -36,7 +37,7 @@ const stepsFor = (mode: Mode): Step[] =>
       : ["current", "choose", "confirm"];
 
 const titleFor = (mode: Mode) =>
-  mode === "set" ? "Set a PIN" : mode === "change" ? "Change PIN" : "Clear PIN";
+  mode === "set" ? t("Set a PIN") : mode === "change" ? t("Change PIN") : t("Clear PIN");
 
 // Sets, changes or clears a profile's PIN (#25), one 4-digit field at a time.
 // A wrong current PIN returns to the current step; a confirm that doesn't
@@ -69,7 +70,7 @@ export function PinManagerDialog({
         {/* Remounts on each open, so the wizard always starts at step one. */}
         {shown && open && <PinWizard profile={shown.profile} mode={shown.mode} onDone={onDone} />}
         <DialogFooter>
-          <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
+          <DialogClose render={<Button variant="ghost" />}>{t("Cancel")}</DialogClose>
         </DialogFooter>
       </DialogPopup>
     </Dialog>
@@ -103,7 +104,7 @@ function PinWizard({
     if (wrongPin(error)) {
       // Back to the current step, cleared, to try the current PIN again.
       haptic("error");
-      setProblem({ title: "Wrong PIN. Try again." });
+      setProblem({ title: t("Wrong PIN. Try again.") });
       setStep(0);
       setCurrentPin("");
       setNewPin("");
@@ -126,7 +127,7 @@ function PinWizard({
         clear.mutate(
           { profileId, currentPin: value },
           {
-            onSuccess: () => succeed("PIN cleared"),
+            onSuccess: () => succeed(t("PIN cleared")),
             onError: fail,
           },
         );
@@ -142,7 +143,7 @@ function PinWizard({
       setProblem(undefined);
       setStep(step + 1);
     } else if (value !== newPin) {
-      setProblem({ title: "PINs don't match. Try again." });
+      setProblem({ title: t("PINs don't match. Try again.") });
       setNewPin("");
       setDigits("");
       setStep(mode === "set" ? 0 : 1);
@@ -150,7 +151,7 @@ function PinWizard({
       set.mutate(
         { profileId, pin: value, currentPin: mode === "change" ? currentPin : "" },
         {
-          onSuccess: () => succeed(mode === "change" ? "PIN changed" : "PIN set"),
+          onSuccess: () => succeed(mode === "change" ? t("PIN changed") : t("PIN set")),
           onError: fail,
         },
       );

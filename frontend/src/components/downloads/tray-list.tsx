@@ -16,6 +16,7 @@ import {
   useDownloads,
   type Download,
 } from "@/lib/downloads";
+import { t, tn } from "@/lib/i18n";
 import { usePlay } from "@/lib/playback";
 import { useOpenTitle } from "@/lib/title";
 import { cn } from "@/lib/utils";
@@ -137,9 +138,9 @@ export function DownloadTrayList({
       <div data-slot="download-tray" className="flex flex-col gap-2 p-3">
         <Header summary={null} touch={touch} onNavigate={onNavigate} />
         <div className="flex flex-col items-center gap-1 px-2 py-8 text-center">
-          <p className="type-item text-foreground">No downloads</p>
+          <p className="type-item text-foreground">{t("No downloads")}</p>
           <p className="text-small text-muted-foreground">
-            Download a film or an episode from its page or a stream’s menu.
+            {t("Download a film or an episode from its page or a stream’s menu.")}
           </p>
         </div>
       </div>
@@ -195,7 +196,7 @@ function Header({
   return (
     <div className="flex items-start justify-between gap-2">
       <div className="flex min-w-0 flex-col">
-        <h2 className="type-item text-foreground">Downloads</h2>
+        <h2 className="type-item text-foreground">{t("Downloads")}</h2>
         {summary !== null && (
           <p className="truncate text-small text-muted-foreground tnum">{summary}</p>
         )}
@@ -210,7 +211,7 @@ function Header({
           touch && "h-11 px-3",
         )}
       >
-        See all
+        {t("See all")}
       </Link>
     </div>
   );
@@ -221,13 +222,17 @@ function Header({
 function summaryText(list: readonly Download[], pendingCount = 0): string {
   const unfinished = list.filter((download) => statusOf(download) !== "done");
   const totalCount = unfinished.length + pendingCount;
-  if (totalCount === 0) return "All done";
+  if (totalCount === 0) return t("All done");
   const counted = unfinished.filter((download) => download.total > 0);
   const total = counted.reduce((sum, download) => sum + download.total, 0);
-  const count = `${totalCount} downloading`;
-  if (total <= 0) return count;
+  if (total <= 0) return tn(totalCount, "{count} downloading", "{count} downloading");
   const bytes = counted.reduce((sum, download) => sum + download.bytes, 0);
-  return `${count} · ${formatBytes(bytes)} of ${formatBytes(total)}`;
+  return tn(
+    totalCount,
+    "{count} downloading · {done} of {total}",
+    "{count} downloading · {done} of {total}",
+    { done: formatBytes(bytes), total: formatBytes(total) },
+  );
 }
 
 // A queued stream-ranking job not yet handed to Go ("Finding a stream…").
@@ -271,7 +276,7 @@ function PendingRow({
         variant="ghost"
         size="icon"
         className={cn(touch && "size-11")}
-        aria-label={`Cancel ${label}`}
+        aria-label={t("Cancel {name}", { name: label })}
         onClick={onCancel}
       >
         <Trash2 aria-hidden />
@@ -298,7 +303,9 @@ function Row({
   const label = downloadLabel(download);
   const rate = useDownloadRate(download.id);
   const episodeName =
-    download.season > 0 ? download.episodeName || `Episode ${download.episode}` : undefined;
+    download.season > 0
+      ? download.episodeName || t("Episode {number}", { number: download.episode })
+      : undefined;
   // A finger needs 44 pt; the desktop's icons stay the size the app uses.
   const iconButton = cn(touch && "size-11");
   return (
@@ -315,7 +322,7 @@ function Row({
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <button
           type="button"
-          aria-label={`Open ${label}`}
+          aria-label={t("Open {name}", { name: label })}
           onClick={() => handlers.openTitle(download)}
           className="min-w-0 cursor-pointer rounded text-start outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
@@ -339,11 +346,11 @@ function Row({
           <Button
             size="sm"
             className={cn(touch && "h-11 px-4")}
-            aria-label={`Play ${label}`}
+            aria-label={t("Play {name}", { name: label })}
             onClick={() => handlers.play(download)}
           >
             <Play aria-hidden className="fill-current" />
-            Play
+            {t("Play")}
           </Button>
           <Link
             to="/library"
@@ -354,7 +361,7 @@ function Row({
               touch ? "flex h-11 items-center" : "px-1",
             )}
           >
-            Show in Library
+            {t("Show in Library")}
           </Link>
         </div>
       ) : (
@@ -364,7 +371,9 @@ function Row({
               variant="ghost"
               size="icon"
               className={iconButton}
-              aria-label={`${failed ? "Retry" : "Resume"} ${label}`}
+              aria-label={
+                failed ? t("Retry {name}", { name: label }) : t("Resume {name}", { name: label })
+              }
               onClick={() => handlers.resume(download)}
             >
               {failed ? <RotateCcw aria-hidden /> : <Play aria-hidden />}
@@ -374,7 +383,7 @@ function Row({
               variant="ghost"
               size="icon"
               className={iconButton}
-              aria-label={`Pause ${label}`}
+              aria-label={t("Pause {name}", { name: label })}
               onClick={() => handlers.pause(download)}
             >
               <Pause aria-hidden />
@@ -384,7 +393,7 @@ function Row({
             variant="ghost"
             size="icon"
             className={iconButton}
-            aria-label={`Cancel ${label}`}
+            aria-label={t("Cancel {name}", { name: label })}
             onClick={() => handlers.cancel(download)}
           >
             <Trash2 aria-hidden />
@@ -404,7 +413,12 @@ function metaText(download: Download, rate: number): string {
   const done = percent(download);
   if (done !== undefined) parts.push(`${done} %`);
   if (download.total > 0) {
-    parts.push(`${formatBytes(download.bytes)} of ${formatBytes(download.total)}`);
+    parts.push(
+      t("{done} of {total}", {
+        done: formatBytes(download.bytes),
+        total: formatBytes(download.total),
+      }),
+    );
   } else if (download.bytes > 0) {
     parts.push(formatBytes(download.bytes));
   }
@@ -423,7 +437,7 @@ function metaText(download: Download, rate: number): string {
 function ProgressBar({ value, label }: { value: number | undefined; label: string }) {
   return (
     <progress
-      aria-label={`${label} progress`}
+      aria-label={t("{name} progress", { name: label })}
       value={value ?? 0}
       max={100}
       className={cn(

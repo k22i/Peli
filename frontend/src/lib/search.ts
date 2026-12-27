@@ -6,6 +6,7 @@ import {
 } from "@/lib/addon-protocol";
 import { isAnimeCatalog } from "@/lib/browse";
 import { typeName } from "@/lib/home";
+import { locale } from "@/lib/i18n";
 
 // Search (#44): every catalog that takes `search`, asked at once, with the
 // results merged as each addon answers (ADR-0028).
@@ -102,7 +103,7 @@ export function searchGenres(groups: readonly SearchGroup[]): string[] {
     }
   }
   return [...counts.values()]
-    .toSorted((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+    .toSorted((a, b) => b.count - a.count || a.name.localeCompare(b.name, locale()))
     .map(({ name }) => name)
     .slice(0, 24);
 }
@@ -179,6 +180,8 @@ export function searchGroups(
 // The addons behind a group, for its heading: "Cinemeta", "Cinemeta and
 // Kitsu", "Cinemeta +2" (the first one, then how many more).
 export function groupByline(addons: readonly string[]): string {
-  if (addons.length <= 2) return new Intl.ListFormat("en", { type: "conjunction" }).format(addons);
+  if (addons.length <= 2) {
+    return new Intl.ListFormat(locale(), { type: "conjunction" }).format(addons);
+  }
   return `${addons[0]} +${addons.length - 1}`;
 }

@@ -2,6 +2,7 @@ import { Events, Window } from "@wailsio/runtime";
 import { Copy, Minus, Square, X } from "lucide-react";
 import { useEffect, useState, type ComponentProps } from "react";
 
+import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 // Minimise, maximise and close for the frameless Windows window. macOS keeps
@@ -11,17 +12,17 @@ export function WindowControls() {
 
   return (
     <div className="flex h-full self-stretch">
-      <ControlButton label="Minimise" onClick={() => void Window.Minimise()}>
+      <ControlButton label={t("Minimise")} onClick={() => void Window.Minimise()}>
         <Minus />
       </ControlButton>
       <ControlButton
-        label={maximised ? "Restore" : "Maximise"}
+        label={maximised ? t("Restore") : t("Maximise")}
         onClick={() => void Window.ToggleMaximise()}
       >
         {maximised ? <Copy className="-scale-x-100" /> : <Square />}
       </ControlButton>
       <ControlButton
-        label="Close"
+        label={t("Close")}
         className="hover:bg-[#c42b1c] hover:text-white"
         onClick={() => void Window.Close()}
       >

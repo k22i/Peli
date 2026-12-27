@@ -14,6 +14,7 @@ import {
 } from "@/components/settings/settings-section";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { locale, t, tn } from "@/lib/i18n";
 import { sourcesQuery, useLiveSources, useSourceActions, type Source } from "@/lib/livetv";
 import { useCurrentProfile } from "@/lib/profile";
 
@@ -30,10 +31,11 @@ import { useCurrentProfile } from "@/lib/profile";
 // Kids profiles have none: Go refuses every Live TV call with `kids_profile`,
 // and the nav entry is gone with the sources (lib/livetv).
 
-const lead =
-  "Channels from an IPTV playlist or Xtream account. Links and logins stay in the keychain.";
+const lead = t(
+  "Channels from an IPTV playlist or Xtream account. Links and logins stay in the keychain.",
+);
 
-const kidsLead = "Kids profiles don’t have Live TV.";
+const kidsLead = t("Kids profiles don’t have Live TV.");
 
 export function LiveTVPane({
   title,
@@ -72,8 +74,8 @@ function Sources({ profileId }: { profileId: number }) {
   return (
     <>
       <SettingsGroup
-        title="Sources"
-        footer="Playlists update every 12 hours, guides every 6. Refresh updates one now."
+        title={t("Sources")}
+        footer={t("Playlists update every 12 hours, guides every 6. Refresh updates one now.")}
       >
         {pending ? (
           <Skeleton className="h-14 rounded-2xl" />
@@ -90,7 +92,7 @@ function Sources({ profileId }: { profileId: number }) {
                   <Button
                     variant="ghost"
                     size="sm"
-                    aria-label={`Refresh ${source.name}`}
+                    aria-label={t("Refresh {name}", { name: source.name })}
                     disabled={source.refreshing}
                     onClick={() => refresh.mutate(source.id)}
                   >
@@ -99,7 +101,7 @@ function Sources({ profileId }: { profileId: number }) {
                   <Button
                     variant="ghost"
                     size="sm"
-                    aria-label={`Rename ${source.name}`}
+                    aria-label={t("Rename {name}", { name: source.name })}
                     onClick={() => setRenaming(source)}
                   >
                     <Pencil />
@@ -107,7 +109,7 @@ function Sources({ profileId }: { profileId: number }) {
                   <Button
                     variant="ghost"
                     size="sm"
-                    aria-label={`Remove ${source.name}`}
+                    aria-label={t("Remove {name}", { name: source.name })}
                     onClick={() => setRemoving(source)}
                   >
                     <Trash2 />
@@ -117,11 +119,11 @@ function Sources({ profileId }: { profileId: number }) {
             ))}
             <SettingRow
               id="livetv-add"
-              label="Add a source"
-              description="An M3U playlist link or file, or an Xtream login."
+              label={t("Add a source")}
+              description={t("An M3U playlist link or file, or an Xtream login.")}
             >
               <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
-                Add…
+                {t("Add…")}
               </Button>
             </SettingRow>
           </>
@@ -149,49 +151,49 @@ function Sources({ profileId }: { profileId: number }) {
 // What a source's row says it has: the first of the states that matters, then
 // the counts and how old the playlist is. `now` moves on by the minute.
 export function sourceStatus(source: Source, now: number): string {
-  if (source.refreshing) return "Updating…";
+  if (source.refreshing) return t("Updating…");
   if (source.playlistError) return playlistErrorText(source.playlistError);
-  if (source.playlistAt === 0) return "Not updated yet";
+  if (source.playlistAt === 0) return t("Not updated yet");
   const guide = !source.hasGuide
-    ? "No guide"
+    ? t("No guide")
     : source.guideError
-      ? "Guide didn’t load"
-      : `Guide for ${source.guideChannels.toLocaleString()}`;
+      ? t("Guide didn’t load")
+      : t("Guide for {count}", { count: source.guideChannels.toLocaleString(locale()) });
   return [channelCount(source.channels), guide, updatedLabel(source.playlistAt, now)].join(" · ");
 }
 
 const channelCount = (channels: number): string =>
-  channels === 1 ? "1 channel" : `${channels.toLocaleString()} channels`;
+  tn(channels, "{count} channel", "{count} channels");
 
 // Go's playlist error code as a sentence. It never names the link.
 function playlistErrorText(code: string): string {
   switch (code) {
     case "unreachable":
-      return "Playlist didn’t load: the link didn’t answer.";
+      return t("Playlist didn’t load: the link didn’t answer.");
     case "denied":
-      return "Playlist didn’t load: the server refused the username and password.";
+      return t("Playlist didn’t load: the server refused the username and password.");
     case "timeout":
-      return "Playlist didn’t load: it took too long.";
+      return t("Playlist didn’t load: it took too long.");
     case "too_large":
-      return "Playlist didn’t load: it’s too large.";
+      return t("Playlist didn’t load: it’s too large.");
     case "not_playlist":
-      return "Playlist didn’t load: there are no channels in it.";
+      return t("Playlist didn’t load: there are no channels in it.");
     default:
-      return "Playlist didn’t load.";
+      return t("Playlist didn’t load.");
   }
 }
 
 // When the playlist last loaded, as a row says it ("Updated 5 minutes ago").
 // The formatter is the platform's, so each language words it its own way.
 export function updatedLabel(at: number, now: number): string {
-  const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+  const rtf = new Intl.RelativeTimeFormat(locale(), { numeric: "auto" });
   // A clock that moved back, or a record from the future, reads as just now
   // rather than as a negative age.
   const seconds = Math.max(0, Math.floor((now - at) / 1000));
-  if (seconds < 60) return "Updated just now";
+  if (seconds < 60) return t("Updated just now");
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `Updated ${rtf.format(-minutes, "minute")}`;
+  if (minutes < 60) return t("Updated {when}", { when: rtf.format(-minutes, "minute") });
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `Updated ${rtf.format(-hours, "hour")}`;
-  return `Updated ${rtf.format(-Math.floor(hours / 24), "day")}`;
+  if (hours < 24) return t("Updated {when}", { when: rtf.format(-hours, "hour") });
+  return t("Updated {when}", { when: rtf.format(-Math.floor(hours / 24), "day") });
 }

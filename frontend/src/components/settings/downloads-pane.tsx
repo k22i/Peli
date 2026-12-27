@@ -29,6 +29,7 @@ import {
   useDownloadUsage,
 } from "@/lib/downloads";
 import { feature } from "@/lib/features";
+import { t } from "@/lib/i18n";
 import { errorCode } from "@/lib/party";
 import { useCurrentProfile } from "@/lib/profile";
 import { deviceSettingsQuery, useSaveDeviceSettings, type DeviceSettings } from "@/lib/settings";
@@ -53,7 +54,10 @@ const defaultCap = 50;
 const capOf = (saved: number | undefined): number =>
   downloadCaps.find((gb) => gb === saved) ?? defaultCap;
 
-const capItems = downloadCaps.map((gb) => ({ value: String(gb), label: `${gb} GB` }));
+const capItems = downloadCaps.map((gb) => ({
+  value: String(gb),
+  label: t("{size} GB", { size: gb }),
+}));
 
 export function DownloadsPane({
   title,
@@ -66,7 +70,7 @@ export function DownloadsPane({
   return (
     <SettingsPaneView
       title={title}
-      lead="Downloads stay on this device and play without a connection."
+      lead={t("Downloads stay on this device and play without a connection.")}
     >
       {profileId === undefined ? (
         <Skeleton className="h-48 rounded-2xl" />
@@ -119,7 +123,10 @@ function LoadedDownloadsPane({ profileId, kids }: { profileId: number; kids: boo
   };
 
   const usageText = usage
-    ? `${formatBytes(usage.used)} used · ${formatBytes(usage.free)} free on this disk`
+    ? t("{used} used · {free} free on this disk", {
+        used: formatBytes(usage.used),
+        free: formatBytes(usage.free),
+      })
     : undefined;
   // A part file counts towards the usage, so anything above zero is something
   // "Delete all" would remove.
@@ -127,14 +134,14 @@ function LoadedDownloadsPane({ profileId, kids }: { profileId: number; kids: boo
 
   return (
     <>
-      <SettingsGroup title="This device">
+      <SettingsGroup title={t("This device")}>
         {/* Desktop only: the phone downloads into its own sandbox, where there
         is no dialog to pick a folder (ChooseFolder is unsupported there). */}
         {feature("downloadFolder") && !kids && (
           <SettingRow
             id="downloads-folder"
-            label="Location"
-            description="New downloads go here; existing ones stay put."
+            label={t("Location")}
+            description={t("New downloads go here; existing ones stay put.")}
           >
             <span className="max-w-56 truncate text-small text-muted-foreground" title={usage?.dir}>
               {usage?.dir ?? "…"}
@@ -145,7 +152,7 @@ function LoadedDownloadsPane({ profileId, kids }: { profileId: number; kids: boo
               disabled={!usage || choosing}
               onClick={chooseFolder}
             >
-              Change…
+              {t("Change…")}
             </Button>
             {(device.downloadsDir ?? "") !== "" && (
               <Button
@@ -154,12 +161,12 @@ function LoadedDownloadsPane({ profileId, kids }: { profileId: number; kids: boo
                 disabled={choosing}
                 onClick={() => save({ downloadsDir: "" }, refresh)}
               >
-                Use default
+                {t("Use default")}
               </Button>
             )}
           </SettingRow>
         )}
-        <SettingRow id="downloads-cap" label="Storage limit" description={usageText}>
+        <SettingRow id="downloads-cap" label={t("Storage limit")} description={usageText}>
           <ResponsiveSelect
             items={capItems}
             value={String(capOf(device.downloadsCapGB))}
@@ -174,8 +181,8 @@ function LoadedDownloadsPane({ profileId, kids }: { profileId: number; kids: boo
         {feature("downloadsWiFiOnly") && (
           <SettingRow
             id="downloads-wifi"
-            label="Download over Wi-Fi only"
-            description="Downloads wait for Wi-Fi, not mobile data."
+            label={t("Download over Wi-Fi only")}
+            description={t("Downloads wait for Wi-Fi, not mobile data.")}
           >
             <Switch
               aria-labelledby="downloads-wifi-label"
@@ -192,8 +199,8 @@ function LoadedDownloadsPane({ profileId, kids }: { profileId: number; kids: boo
         <SettingsGroup>
           <SettingRow
             id="downloads-delete-all"
-            label="Delete all downloads"
-            description="Removes this device’s downloads, for every profile."
+            label={t("Delete all downloads")}
+            description={t("Removes this device’s downloads, for every profile.")}
           >
             <Button
               variant="destructive-outline"
@@ -201,7 +208,7 @@ function LoadedDownloadsPane({ profileId, kids }: { profileId: number; kids: boo
               disabled={!hasDownloads}
               onClick={() => setConfirming(true)}
             >
-              Delete all…
+              {t("Delete all…")}
             </Button>
           </SettingRow>
         </SettingsGroup>
@@ -209,13 +216,15 @@ function LoadedDownloadsPane({ profileId, kids }: { profileId: number; kids: boo
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogPopup>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete all downloads on this device?</AlertDialogTitle>
-            <AlertDialogDescription>Every profile’s downloads are removed.</AlertDialogDescription>
+            <AlertDialogTitle>{t("Delete all downloads on this device?")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("Every profile’s downloads are removed.")}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
+            <AlertDialogClose render={<Button variant="ghost" />}>{t("Cancel")}</AlertDialogClose>
             <Button variant="destructive" onClick={deleteAll}>
-              Delete all downloads
+              {t("Delete all downloads")}
             </Button>
           </AlertDialogFooter>
         </AlertDialogPopup>

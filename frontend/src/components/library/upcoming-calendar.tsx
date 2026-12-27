@@ -18,6 +18,7 @@ import {
   type CalendarShow,
   type MonthCell,
 } from "@/lib/calendar";
+import { t, tn } from "@/lib/i18n";
 import { useCompactShell } from "@/lib/shell-mode";
 import { cn } from "@/lib/utils";
 
@@ -131,8 +132,8 @@ export function UpcomingCalendar({ shows }: { shows: readonly CalendarShow[] }):
     const entries = byDay.get(cell.day) ?? [];
     const count = entries.reduce((total, entry) => total + entry.episodes.length, 0);
     const label = dayLabel(cell.day, now);
-    const when = label.date ? ` ${label.date}` : "";
-    const airs = count === 0 ? "nothing airs" : count === 1 ? "1 episode" : `${count} episodes`;
+    const when = label.date ? `${label.title} ${label.date}` : label.title;
+    const airs = count === 0 ? t("nothing airs") : tn(count, "{count} episode", "{count} episodes");
     const isSelected = cell.day === selected;
     // A day that has aired, but not today: its rows step back.
     const dim = cell.past && !cell.today;
@@ -146,7 +147,7 @@ export function UpcomingCalendar({ shows }: { shows: readonly CalendarShow[] }):
             else cellRefs.current.delete(cell.day);
           }}
           tabIndex={isSelected ? 0 : -1}
-          aria-label={`${label.title}${when}, ${airs}`}
+          aria-label={t("{day}, {airs}", { day: when, airs })}
           onClick={() => {
             setSelected(cell.day);
             // A day of the month beside this one belongs to that month.
@@ -203,7 +204,7 @@ export function UpcomingCalendar({ shows }: { shows: readonly CalendarShow[] }):
               ))}
               {entries.length > 3 && (
                 <span className="ps-1 text-[0.75rem] text-muted-foreground">
-                  +{entries.length - 3} more
+                  {t("+{count} more", { count: entries.length - 3 })}
                 </span>
               )}
             </>
@@ -285,12 +286,12 @@ export function UpcomingCalendar({ shows }: { shows: readonly CalendarShow[] }):
                   setSelected(today);
                 }}
               >
-                Today
+                {t("Today")}
               </Button>
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Previous month"
+                aria-label={t("Previous month")}
                 onClick={() => shift(-1)}
               >
                 <ChevronLeft aria-hidden />
@@ -298,7 +299,7 @@ export function UpcomingCalendar({ shows }: { shows: readonly CalendarShow[] }):
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Next month"
+                aria-label={t("Next month")}
                 onClick={() => shift(1)}
               >
                 <ChevronRight aria-hidden />
@@ -350,7 +351,7 @@ export function UpcomingCalendar({ shows }: { shows: readonly CalendarShow[] }):
             </h3>
           )}
           {dayEntries.length === 0 ? (
-            <p className="py-3 text-body text-muted-foreground">Nothing airs this day.</p>
+            <p className="py-3 text-body text-muted-foreground">{t("Nothing airs this day.")}</p>
           ) : (
             <ul className="flex flex-col">
               {dayEntries.map((entry) => (

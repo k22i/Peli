@@ -45,6 +45,7 @@ import {
   watchedSeriesCandidates,
 } from "@/lib/continue-watching";
 import { useLoadedAddons } from "@/lib/home";
+import { t } from "@/lib/i18n";
 import { libraryQuery } from "@/lib/library";
 import { streamsPath, streamsSearch, usePlay } from "@/lib/playback";
 import { currentProfileQuery } from "@/lib/profile";
@@ -304,8 +305,8 @@ function ProfileItems({
   const copyImdb = () => {
     if (!imdb) return;
     navigator.clipboard.writeText(imdbUrl(imdb)).then(
-      () => toastManager.add({ type: "success", title: "Copied the IMDb link" }),
-      () => toastManager.add({ type: "error", title: "Couldn’t copy the link" }),
+      () => toastManager.add({ type: "success", title: t("Copied the IMDb link") }),
+      () => toastManager.add({ type: "error", title: t("Couldn’t copy the link") }),
     );
   };
 
@@ -322,23 +323,23 @@ function ProfileItems({
           ) : (
             <Play aria-hidden className="fill-current" />
           )}
-          {choice?.label ?? "Play"}
+          {choice?.label ?? t("Play")}
         </ResponsiveMenuItem>
         <ResponsiveMenuItem disabled={!choice} onClick={chooseStream}>
           <ListVideo aria-hidden />
-          Choose a stream…
+          {t("Choose a stream…")}
         </ResponsiveMenuItem>
         {canDownload && (
           <CardDownloadItems
             download={download}
             downloads={downloads}
-            label={series ? "Download next episode" : "Download"}
+            label={series ? t("Download next episode") : t("Download")}
             ready={details.data !== undefined}
           />
         )}
         <ResponsiveMenuItem onClick={() => open(title)}>
           <ArrowUpRight aria-hidden />
-          Go to title
+          {t("Go to title")}
         </ResponsiveMenuItem>
       </ResponsiveMenuGroup>
       <ResponsiveMenuSeparator />
@@ -348,11 +349,11 @@ function ProfileItems({
           onClick={toggleLibrary}
         >
           {saved ? <Trash2 aria-hidden /> : <Plus aria-hidden />}
-          {saved ? "Remove from Library" : "Add to Library"}
+          {saved ? t("Remove from Library") : t("Add to Library")}
         </ResponsiveMenuItem>
         <ResponsiveMenuItem disabled={!markable} onClick={toggleWatched}>
           {watched ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
-          {watched ? "Mark unwatched" : "Mark watched"}
+          {watched ? t("Mark unwatched") : t("Mark watched")}
         </ResponsiveMenuItem>
         {inContinueWatching && (
           <ResponsiveMenuItem
@@ -365,7 +366,7 @@ function ProfileItems({
             }
           >
             <X aria-hidden />
-            Remove from Continue Watching
+            {t("Remove from Continue Watching")}
           </ResponsiveMenuItem>
         )}
       </ResponsiveMenuGroup>
@@ -374,7 +375,7 @@ function ProfileItems({
           <ResponsiveMenuSeparator />
           <ResponsiveMenuItem onClick={copyImdb}>
             <LinkIcon aria-hidden />
-            Copy IMDb link
+            {t("Copy IMDb link")}
           </ResponsiveMenuItem>
         </>
       )}
@@ -421,13 +422,13 @@ function CardDownloadItems({
       {rows.resume && (
         <ResponsiveMenuItem onClick={() => pressDownload(download, downloads)}>
           <RotateCcw aria-hidden />
-          Resume download
+          {t("Resume download")}
         </ResponsiveMenuItem>
       )}
       {rows.remove && record && (
         <ResponsiveMenuItem onClick={() => void downloads.actions.remove([record.id])}>
           <Trash2 aria-hidden />
-          Remove download
+          {t("Remove download")}
         </ResponsiveMenuItem>
       )}
     </>

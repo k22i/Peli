@@ -9,6 +9,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { toastManager } from "@/components/ui/toast";
 import { keychainQuery, useContinueAsGuest } from "@/lib/account";
 import { contentDisclaimer } from "@/lib/disclaimer";
+import { t } from "@/lib/i18n";
 import { thisDevice, isIOS } from "@/lib/platform";
 import { serverName, serverQuery } from "@/lib/server";
 import { cn } from "@/lib/utils";
@@ -33,7 +34,7 @@ function Welcome() {
     guest.mutate(undefined, {
       onSuccess: () => void navigate({ to: "/" }),
       onError: () => {
-        toastManager.add({ type: "error", title: "Couldn’t set up the guest profile" });
+        toastManager.add({ type: "error", title: t("Couldn’t set up the guest profile") });
       },
     });
 
@@ -46,15 +47,20 @@ function Welcome() {
         </h1>
         <p className="max-w-sm text-[0.9375rem] text-pretty text-muted-foreground">
           {server.data?.custom
-            ? `Sign in with your account on ${serverName(server.data.url)} to bring your profiles, library and Continue Watching with you.`
-            : "Sign in with your Nuvio account to bring your profiles, library and Continue Watching with you."}
+            ? t(
+                "Sign in with your account on {server} to bring your profiles, library and Continue Watching with you.",
+                { server: serverName(server.data.url) },
+              )
+            : t(
+                "Sign in with your Nuvio account to bring your profiles, library and Continue Watching with you.",
+              )}
         </p>
       </header>
 
       {noKeychain && (
         <Alert variant="warning">
           <TriangleAlert />
-          <AlertTitle>Signing in needs a keychain</AlertTitle>
+          <AlertTitle>{t("Signing in needs a keychain")}</AlertTitle>
           <AlertDescription>{noKeychain}</AlertDescription>
         </Alert>
       )}
@@ -63,7 +69,7 @@ function Welcome() {
         {noKeychain ? (
           <Button size="lg" variant="sun" className={pillButton} disabled>
             <Mail />
-            Sign in with email
+            {t("Sign in with email")}
           </Button>
         ) : (
           <Link
@@ -71,7 +77,7 @@ function Welcome() {
             className={cn(buttonVariants({ size: "lg", variant: "sun" }), pillButton)}
           >
             <Mail />
-            Sign in with email
+            {t("Sign in with email")}
           </Link>
         )}
         {/* QR sign-in (#21): approve on the phone, no password typed here.
@@ -79,7 +85,7 @@ function Welcome() {
         {server.data?.custom ? null : noKeychain ? (
           <Button size="lg" variant="ghost" className={cn(pillButton, glassButton)} disabled>
             {isIOS() ? <Globe /> : <QrCode />}
-            {isIOS() ? "Sign in on the web" : "Sign in with your phone"}
+            {isIOS() ? t("Sign in on the web") : t("Sign in with your phone")}
           </Button>
         ) : (
           <Link
@@ -91,7 +97,7 @@ function Welcome() {
             )}
           >
             {isIOS() ? <Globe /> : <QrCode />}
-            {isIOS() ? "Sign in on the web" : "Sign in with your phone"}
+            {isIOS() ? t("Sign in on the web") : t("Sign in with your phone")}
           </Link>
         )}
         <Button
@@ -101,15 +107,17 @@ function Welcome() {
           loading={guest.isPending}
           onClick={continueAsGuest}
         >
-          Continue as guest
+          {t("Continue as guest")}
         </Button>
       </div>
 
       <div className="flex flex-col gap-3 border-t border-border pt-6 text-small text-muted-foreground">
         <p className="flex gap-2">
           <KeyRound className="mt-0.5 size-4 shrink-0" aria-hidden />
-          As a guest, your addons, library and progress stay on {thisDevice()}. You can sign in
-          later from the profile menu or Settings, and the Guest profile stays as it is.
+          {t(
+            "As a guest, your addons, library and progress stay on {device}. You can sign in later from the profile menu or Settings, and the Guest profile stays as it is.",
+            { device: thisDevice() },
+          )}
         </p>
         {/* Before anything else, what Peli is (#39). Settings › About repeats it. */}
         <p className="flex gap-2">

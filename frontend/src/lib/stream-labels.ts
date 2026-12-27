@@ -1,3 +1,4 @@
+import { locale, t, tn } from "@/lib/i18n";
 import type {
   AudioCodec,
   Candidate,
@@ -66,17 +67,17 @@ export const debridNames: Record<Debrid, string> = {
 
 // Why a stream ranks low or sits in a collapsed group, for the user.
 const reasons: Record<Reason, string> = {
-  "non-video file": "Not a video file",
-  extras: "Sample or extras",
-  "wrong episode": "Another episode",
-  "wrong season": "Another season",
-  "episode for a movie": "An episode, not the film",
-  "wrong year": "Another year’s release",
-  "too small": "Too small for the runtime",
+  "non-video file": t("Not a video file"),
+  extras: t("Sample or extras"),
+  "wrong episode": t("Another episode"),
+  "wrong season": t("Another season"),
+  "episode for a movie": t("An episode, not the film"),
+  "wrong year": t("Another year’s release"),
+  "too small": t("Too small for the runtime"),
   // Reported, but it moves nothing until titles are translated (#99).
   "title mismatch": "",
-  "too large": "Larger than its source allows",
-  "cam / ts": "Filmed in a cinema",
+  "too large": t("Larger than its source allows"),
+  "cam / ts": t("Filmed in a cinema"),
 };
 
 export const resolutionLabel = (p: Parsed) => (p.resolution ? resolutions[p.resolution] : null);
@@ -89,7 +90,7 @@ export function audioLabel(p: Parsed): string | null {
 
 export const sourceLabel = (p: Parsed) => (p.source ? sources[p.source] : null);
 
-const sizeFormat = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+const sizeFormat = new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 });
 
 // Decimal units, as addons and file managers show them.
 export function sizeLabel(bytes: number | null): string | null {
@@ -110,14 +111,19 @@ export type Delivery =
 export function delivery(p: Parsed): Delivery {
   const service = p.debrid ? debridNames[p.debrid] : null;
   if (p.cached === true)
-    return { kind: "cached", label: service ? `Cached · ${service}` : "Cached" };
+    return { kind: "cached", label: service ? t("Cached · {service}", { service }) : t("Cached") };
   if (p.cached === false) {
-    return { kind: "uncached", label: service ? `Not cached · ${service}` : "Not cached" };
+    return {
+      kind: "uncached",
+      label: service ? t("Not cached · {service}", { service }) : t("Not cached"),
+    };
   }
   if (p.infoHash) {
-    const peers =
-      p.seeders === null ? "" : p.seeders === 1 ? " · 1 seeder" : ` · ${p.seeders} seeders`;
-    return { kind: "p2p", label: `P2P${peers}` };
+    const label =
+      p.seeders === null
+        ? "P2P"
+        : tn(p.seeders, "P2P · {count} seeder", "P2P · {count} seeders", { count: p.seeders });
+    return { kind: "p2p", label };
   }
   return null;
 }
@@ -125,7 +131,7 @@ export function delivery(p: Parsed): Delivery {
 // Audio languages, up to three: "EN", "Multi", "EN · FR · +2".
 export function languagesLabel(p: Parsed): string | null {
   if (p.languages.length === 0) return null;
-  const named = p.languages.map((code) => (code === "multi" ? "Multi" : code.toUpperCase()));
+  const named = p.languages.map((code) => (code === "multi" ? t("Multi") : code.toUpperCase()));
   const shown = named.slice(0, 3);
   if (named.length > 3) shown.push(`+${named.length - 3}`);
   return shown.join(" · ");
@@ -136,8 +142,15 @@ export function reasonsLabel(c: Candidate): string | null {
   return said.length ? said.join(" · ") : null;
 }
 
+// The tiers are the ranking's codes; the resolutions show as they are.
+const tierLabels: Partial<Record<Tier, string>> = {
+  Unknown: t("Unknown"),
+  "Low quality": t("Low quality (CAM / TS)"),
+  "Likely fake": t("Likely fake"),
+};
+
 // A group's heading.
-export const tierLabel = (tier: Tier) => (tier === "Low quality" ? "Low quality (CAM / TS)" : tier);
+export const tierLabel = (tier: Tier) => tierLabels[tier] ?? tier;
 
 // The raw names, for when the user asks: the file that plays (with its
 // folders, when known), then the release names it came from. The parser
@@ -150,7 +163,7 @@ export const rawNames = (p: Parsed): string[] =>
 // that plays, so a bare size would read as one huge file.
 export function sizeText(p: Parsed): string | null {
   const size = sizeLabel(p.sizeBytes);
-  return size && p.pack ? `Pack · ${size}` : size;
+  return size && p.pack ? t("Pack · {size}", { size }) : size;
 }
 
 const videoCodecs: Partial<Record<VideoCodec, string>> = {

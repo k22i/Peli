@@ -44,6 +44,7 @@ import {
   type Usage,
 } from "@/lib/downloads";
 import { useFeature } from "@/lib/features";
+import { t, tn } from "@/lib/i18n";
 import { continueWatchingQuery, timeLeft, watchedFraction } from "@/lib/library";
 import { usePlay } from "@/lib/playback";
 import { clickKind, selectRange, toggleKey } from "@/lib/selection";
@@ -170,9 +171,9 @@ export function Downloads({ profile }: { profile: Profile }) {
     return (
       <LibraryNotice
         icon={DownloadIcon}
-        title="Couldn’t load your downloads"
-        description="Something went wrong reading them from this device."
-        action={<Button onClick={() => void list.refetch()}>Try again</Button>}
+        title={t("Couldn’t load your downloads")}
+        description={t("Something went wrong reading them from this device.")}
+        action={<Button onClick={() => void list.refetch()}>{t("Try again")}</Button>}
       />
     );
   }
@@ -181,8 +182,10 @@ export function Downloads({ profile }: { profile: Profile }) {
     return (
       <LibraryNotice
         icon={DownloadIcon}
-        title="No downloads yet"
-        description="Download films and episodes from their page to watch them without a connection."
+        title={t("No downloads yet")}
+        description={t(
+          "Download films and episodes from their page to watch them without a connection.",
+        )}
       />
     );
   }
@@ -222,7 +225,7 @@ export function Downloads({ profile }: { profile: Profile }) {
     <>
       <div className={cn("flex flex-col px-page", compact ? "gap-4" : "max-w-4xl gap-8")}>
         {(pendingJobs.length > 0 || active.length > 0) && (
-          <Group title="Downloading">
+          <Group title={t("Downloading")}>
             {pendingJobs.map((job) => (
               <PendingDownloadRow
                 key={job.key}
@@ -236,12 +239,12 @@ export function Downloads({ profile }: { profile: Profile }) {
         )}
         {done.length > 0 && (
           <Group
-            title="Downloaded"
+            title={t("Downloaded")}
             action={
               watchedDone.length > 0 ? (
                 <Button variant="ghost" size="sm" onClick={() => ask(watchedDone)}>
                   <Trash2 aria-hidden />
-                  Delete watched
+                  {t("Delete watched")}
                 </Button>
               ) : undefined
             }
@@ -410,7 +413,12 @@ function PendingDownloadRow({
         )}
         <span className="truncate text-small text-muted-foreground">{findingText}</span>
       </span>
-      <Button variant="ghost" size="icon-sm" aria-label={`Cancel ${label}`} onClick={onCancel}>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={t("Cancel {name}", { name: label })}
+        onClick={onCancel}
+      >
         <Trash2 aria-hidden />
       </Button>
     </li>
@@ -454,7 +462,7 @@ function DesktopRow({
     >
       <button
         type="button"
-        aria-label={done ? `Play ${label}` : `Go to ${label}`}
+        aria-label={done ? t("Play {name}", { name: label }) : t("Go to {name}", { name: label })}
         onClick={(event) => {
           const kind = multi ? clickKind(event, selecting) : "open";
           if (kind === "toggle") selection.toggle();
@@ -484,12 +492,12 @@ function DesktopRow({
         {done ? (
           <>
             <Button variant="ghost" size="sm" onClick={() => handlers.goToTitle(download)}>
-              Go to title
+              {t("Go to title")}
             </Button>
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label={`Delete ${label}`}
+              aria-label={t("Delete {name}", { name: label })}
               onClick={() => handlers.remove(download)}
             >
               <Trash2 aria-hidden />
@@ -501,27 +509,29 @@ function DesktopRow({
               <Button
                 variant="ghost"
                 size="sm"
-                aria-label={`${failed ? "Retry" : "Resume"} ${label}`}
+                aria-label={
+                  failed ? t("Retry {name}", { name: label }) : t("Resume {name}", { name: label })
+                }
                 onClick={() => handlers.resume(download)}
               >
                 {failed ? <RotateCcw aria-hidden /> : <Play aria-hidden />}
-                {failed ? "Retry" : "Resume"}
+                {failed ? t("Retry") : t("Resume")}
               </Button>
             ) : (
               <Button
                 variant="ghost"
                 size="sm"
-                aria-label={`Pause ${label}`}
+                aria-label={t("Pause {name}", { name: label })}
                 onClick={() => handlers.pause(download)}
               >
                 <Pause aria-hidden />
-                Pause
+                {t("Pause")}
               </Button>
             )}
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label={`Cancel ${label}`}
+              aria-label={t("Cancel {name}", { name: label })}
               onClick={() => handlers.remove(download)}
             >
               <Trash2 aria-hidden />
@@ -571,13 +581,13 @@ function CompactRow({
     <li ref={row} className="relative overflow-hidden">
       <button
         type="button"
-        aria-label={`Delete ${label}`}
+        aria-label={t("Delete {name}", { name: label })}
         tabIndex={open ? 0 : -1}
         className="absolute inset-y-0 end-0 flex items-center justify-center bg-destructive text-small font-[590] text-white outline-none"
         style={{ width: Math.max(revealPx, -offset) }}
         onClick={() => handlers.remove(download)}
       >
-        Delete
+        {t("Delete")}
       </button>
       <div
         className="relative flex touch-pan-y items-center gap-2 bg-background px-3"
@@ -589,7 +599,7 @@ function CompactRow({
       >
         <button
           type="button"
-          aria-label={done ? `Play ${label}` : `Go to ${label}`}
+          aria-label={done ? t("Play {name}", { name: label }) : t("Go to {name}", { name: label })}
           onClick={() => {
             if (swiped.current) {
               swiped.current = false;
@@ -657,7 +667,7 @@ function CompactRow({
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={`More for ${label}`}
+                aria-label={t("More for {name}", { name: label })}
                 className="size-11 shrink-0 rounded-full"
               />
             ),
@@ -667,26 +677,26 @@ function CompactRow({
           {done ? (
             <ResponsiveMenuItem onClick={() => handlers.play(download)}>
               <Play aria-hidden className="fill-current" />
-              Play
+              {t("Play")}
             </ResponsiveMenuItem>
           ) : status === "paused" || failed ? (
             <ResponsiveMenuItem onClick={() => handlers.resume(download)}>
               <RotateCcw aria-hidden />
-              {failed ? "Retry" : "Resume"}
+              {failed ? t("Retry") : t("Resume")}
             </ResponsiveMenuItem>
           ) : (
             <ResponsiveMenuItem onClick={() => handlers.pause(download)}>
               <Pause aria-hidden />
-              Pause
+              {t("Pause")}
             </ResponsiveMenuItem>
           )}
           <ResponsiveMenuItem onClick={() => handlers.goToTitle(download)}>
-            Go to title
+            {t("Go to title")}
           </ResponsiveMenuItem>
           <ResponsiveMenuSeparator />
           <ResponsiveMenuItem variant="destructive" onClick={() => handlers.remove(download)}>
             <Trash2 aria-hidden />
-            {done ? "Delete" : "Cancel download"}
+            {done ? t("Delete") : t("Cancel download")}
           </ResponsiveMenuItem>
         </ResponsiveMenu>
       </div>
@@ -713,12 +723,15 @@ function RowText({
   const running = status === "downloading" || status === "paused" || status === "waiting";
   const rate = useDownloadRate(download.id);
   const code = download.season > 0 ? `S${download.season} · E${download.episode}` : undefined;
-  const episode = download.season > 0 ? download.episodeName || `Episode ${download.episode}` : "";
+  const episode =
+    download.season > 0
+      ? download.episodeName || t("Episode {number}", { number: download.episode })
+      : "";
   const size = formatBytes(download.total > 0 ? download.total : download.bytes);
   const stream = download.resolution ? `${download.resolution} · ${size}` : size;
   const left = progress ? timeLeft(progress) : undefined;
   const watchPercent = progress ? Math.round((watchedFraction(progress) ?? 0) * 100) : undefined;
-  const stateLabel = watched ? "Watched" : left ? left : statusText(download);
+  const stateLabel = watched ? t("Watched") : left ? left : statusText(download);
   return (
     <span className="flex min-w-0 flex-1 flex-col gap-1">
       <span
@@ -752,7 +765,7 @@ function RowText({
             {watched ? (
               <span className="inline-flex items-center gap-1 text-sun-ink">
                 <Check aria-hidden className="size-3.5" />
-                Watched
+                {t("Watched")}
               </span>
             ) : (
               <span className="text-muted-foreground">{stateLabel}</span>
@@ -777,7 +790,10 @@ function RowText({
 function progressText(download: Download, rate: number): string {
   const size =
     download.total > 0
-      ? `${formatBytes(download.bytes)} of ${formatBytes(download.total)}`
+      ? t("{done} of {total}", {
+          done: formatBytes(download.bytes),
+          total: formatBytes(download.total),
+        })
       : formatBytes(download.bytes);
   return rate > 0 ? `${size} · ${formatBytes(rate)}/s` : size;
 }
@@ -805,14 +821,18 @@ function StorageLine({ usage }: { usage: Usage | undefined }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <p className="text-small text-muted-foreground tnum">
-        {formatBytes(usage.used)} of {formatBytes(usage.cap)} used · {formatBytes(usage.free)} free
+        {t("{used} of {cap} used · {free} free", {
+          used: formatBytes(usage.used),
+          cap: formatBytes(usage.cap),
+          free: formatBytes(usage.free),
+        })}
       </p>
       <Link
         to="/settings"
         search={{ section: "downloads" }}
         className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-me-2")}
       >
-        Settings › Downloads
+        {t("Settings › Downloads")}
       </Link>
     </div>
   );
@@ -836,16 +856,18 @@ function DownloadSelectionBar({
     >
       <div
         role="toolbar"
-        aria-label="Selection"
+        aria-label={t("Selection")}
         className="material-pop pointer-events-auto flex flex-wrap items-center gap-1 rounded-full p-1.5 ps-5"
       >
-        <output className="me-2 type-item tnum">{count} selected</output>
+        <output className="me-2 type-item tnum">
+          {tn(count, "{count} selected", "{count} selected")}
+        </output>
         <Button variant="ghost" onClick={onDelete}>
           <Trash2 />
-          Delete
+          {t("Delete")}
         </Button>
         <Button variant="secondary" onClick={onDone}>
-          Done
+          {t("Done")}
         </Button>
       </div>
     </div>
@@ -869,18 +891,20 @@ function DeleteDialog({
       <AlertDialogPopup>
         <AlertDialogHeader>
           <AlertDialogTitle>
-            {one ? `Delete ${downloadLabel(one)}?` : `Delete ${items?.length ?? 0} downloads?`}
+            {one
+              ? t("Delete {name}?", { name: downloadLabel(one) })
+              : tn(items?.length ?? 0, "Delete {count} download?", "Delete {count} downloads?")}
           </AlertDialogTitle>
           <AlertDialogDescription>
             {one
-              ? "You’ll need a connection to download it again."
-              : "You’ll need a connection to download them again."}
+              ? t("You’ll need a connection to download it again.")
+              : t("You’ll need a connection to download them again.")}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
+          <AlertDialogClose render={<Button variant="ghost" />}>{t("Cancel")}</AlertDialogClose>
           <Button variant="destructive" onClick={() => items && onConfirm(items)}>
-            Delete
+            {t("Delete")}
           </Button>
         </AlertDialogFooter>
       </AlertDialogPopup>

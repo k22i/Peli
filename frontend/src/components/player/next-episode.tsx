@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import type { Meta } from "@/lib/addon-protocol";
 import { sharper, viaProxy } from "@/lib/artwork-url";
+import { t, tn, tx } from "@/lib/i18n";
 import { usePreparedNext, type PreparedNext } from "@/lib/next-episode";
 import { isIOS } from "@/lib/platform";
 import { formatTime } from "@/lib/player";
@@ -77,7 +78,7 @@ export function NextEpisode({
   const fill = Math.round(Math.min(Math.max(share, 0), 1) * 100);
   return (
     <section
-      aria-label="Next episode"
+      aria-label={t("Next episode")}
       className={cn(
         promptSurface,
         promptEnter,
@@ -103,7 +104,7 @@ export function NextEpisode({
             // Spoiler protection: the still stays blurred until revealed.
             <button
               type="button"
-              aria-label={`Reveal ${episodeCode(next)}’s picture`}
+              aria-label={t("Reveal {episode}’s picture", { episode: episodeCode(next) })}
               onClick={() => spoilers.reveal(next.id)}
               className="absolute inset-0 grid cursor-pointer place-items-center text-white/80 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             >
@@ -117,10 +118,16 @@ export function NextEpisode({
       >
         <div className="flex min-w-0 flex-col gap-1">
           <p className="type-eyebrow text-[#ffc46b]">
-            Up next ·{" "}
-            <span className="tnum" aria-label={`in ${Math.ceil(remaining)} seconds`}>
-              {formatTime(Math.ceil(remaining))}
-            </span>
+            {tx("Up next · {time}", {
+              time: (
+                <span
+                  className="tnum"
+                  aria-label={tn(Math.ceil(remaining), "in {count} seconds", "in {count} seconds")}
+                >
+                  {formatTime(Math.ceil(remaining))}
+                </span>
+              ),
+            })}
           </p>
           <p className="line-clamp-2 text-[0.9375rem] leading-snug font-[620]">{name}</p>
           <p aria-live="polite" className="flex items-center gap-1.5 text-small text-white/60">
@@ -141,13 +148,13 @@ export function NextEpisode({
             />
             <Play className="relative fill-current" />
             <span className="relative">
-              {prepared.status === "none" ? "Choose a stream" : "Play now"}
+              {prepared.status === "none" ? t("Choose a stream") : t("Play now")}
             </span>
           </Button>
           <Button
             size="icon-sm"
             variant="ghost"
-            aria-label="Cancel"
+            aria-label={t("Cancel")}
             className="text-white/70 hover:bg-white/12 hover:text-white"
             onClick={onCancel}
           >
@@ -164,14 +171,17 @@ function preparedText(prepared: PreparedNext) {
     return (
       <>
         <Spinner className="size-3" />
-        Finding a stream…
+        {t("Finding a stream…")}
       </>
     );
   }
-  if (prepared.status === "none") return "No stream found yet";
-  if (prepared.status === "downloaded") return "Downloaded";
+  if (prepared.status === "none") return t("No stream found yet");
+  if (prepared.status === "downloaded") return t("Downloaded");
   const { candidate, names } = prepared;
   const quality = resolutionLabel(candidate.parsed);
-  const addon = names.get(candidate.source) ?? "an addon";
-  return quality ? `${quality} from ${addon}` : `From ${addon}`;
+  const addon = names.get(candidate.source);
+  if (addon === undefined) {
+    return quality ? t("{quality} from an addon", { quality }) : t("From an addon");
+  }
+  return quality ? t("{quality} from {addon}", { quality, addon }) : t("From {addon}", { addon });
 }

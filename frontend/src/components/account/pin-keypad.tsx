@@ -1,6 +1,7 @@
 import { Delete } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0"];
@@ -47,7 +48,7 @@ export function PinKeypad({
       <Button
         variant="ghost"
         className={cn(key, "[&_svg:not([class*='size-'])]:size-5")}
-        aria-label="Backspace"
+        aria-label={t("Backspace")}
         disabled={disabled}
         onClick={onBackspace}
       >

@@ -3,6 +3,7 @@ import { queryOptions, useQueries, useQuery, useQueryClient } from "@tanstack/re
 import type { Progress, WatchedItem } from "@bindings/store";
 import { Service as Store } from "@bindings/store";
 import type { LoadedAddon, Meta } from "@/lib/addon-protocol";
+import { t } from "@/lib/i18n";
 import { continueWatchingQuery, episodeLabel, timeLeft } from "@/lib/library";
 import { allWatchedQuery } from "@/lib/surprise";
 import { cachedTitleMeta, episodes, isSeriesType, mainEpisodes, titleMetaQuery } from "@/lib/title";
@@ -436,14 +437,14 @@ export function mergeContinueWatching(
 // caught-up show, or "Next episode" otherwise.
 export function continueWatchingMeta(entry: ContinueWatchingEntry): string | undefined {
   if (entry.kind === "resume") return timeLeft(entry);
-  return entry.newlyAired ? "New episode" : "Next episode";
+  return entry.newlyAired ? t("New episode") : t("Next episode");
 }
 
 // Action label for a Continue Watching hero button.
 export function continueWatchingActionLabel(entry: ContinueWatchingEntry): string {
-  if (entry.kind === "resume") return "Resume";
+  if (entry.kind === "resume") return t("Resume");
   const label = episodeLabel(entry);
-  return label ? `Play ${label}` : "Play";
+  return label ? t("Play {episode}", { episode: label }) : t("Play");
 }
 
 // Unified Continue Watching hook for Home, Library, and Quick Actions.

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { EmojiConfetti, burst } from "@/components/party/emoji-confetti";
 import { Button } from "@/components/ui/button";
 import { haptic } from "@/lib/haptics";
+import { t } from "@/lib/i18n";
 import { reactionName, REACTIONS, useParty, usePartyReactions, useSendReaction } from "@/lib/party";
 import { cn } from "@/lib/utils";
 
@@ -33,7 +34,7 @@ export function ReactionBar({
   // groups are, and its border, padding and margin are reset to keep the row.
   return (
     <fieldset
-      aria-label="Reactions"
+      aria-label={t("Reactions")}
       className={cn(
         "m-0 flex min-w-0 items-center border-0 p-0",
         // The player's glass tier for chrome buttons (material-media), sized
@@ -65,8 +66,8 @@ export function ReactionBar({
           }}
           // Nor is a double click's, which the picture takes as full screen.
           onDoubleClick={(event) => event.stopPropagation()}
-          aria-label={`React with ${reactionName[emoji]}`}
-          title={`React with ${reactionName[emoji]}`}
+          aria-label={t("React with {name}", { name: reactionName[emoji] })}
+          title={t("React with {name}", { name: reactionName[emoji] })}
           className={cn(
             "leading-none motion-safe:active:scale-90",
             chrome ? "text-[1.25rem] text-white hover:bg-white/15" : "text-[1.0625rem]",

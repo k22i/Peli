@@ -4,6 +4,8 @@
 // the player screen, so minutes run on into the next episode; the end of
 // an episode is that file's.
 
+import { t } from "@/lib/i18n";
+
 export type SleepTimer =
   | { kind: "off" }
   | { kind: "episode"; file: string }
@@ -13,11 +15,11 @@ export const sleepOff: SleepTimer = { kind: "off" };
 
 // The menu's choices, by value.
 export const sleepChoices = [
-  { value: "off", name: "Off" },
-  { value: "episode", name: "End of episode" },
-  { value: "15", name: "15 minutes" },
-  { value: "30", name: "30 minutes" },
-  { value: "60", name: "60 minutes" },
+  { value: "off", name: t("Off") },
+  { value: "episode", name: t("End of episode") },
+  { value: "15", name: t("15 minutes") },
+  { value: "30", name: t("30 minutes") },
+  { value: "60", name: t("60 minutes") },
 ] as const;
 
 export type SleepChoice = (typeof sleepChoices)[number]["value"];
@@ -69,6 +71,6 @@ export function fadedVolume(volume: number, left: number): number {
 // The menu's hint: "12 min", "1 min", "End of episode".
 export function sleepHint(timer: SleepTimer, left: number | undefined): string | undefined {
   if (timer.kind === "off") return undefined;
-  if (timer.kind === "episode") return "End of episode";
-  return `${Math.max(1, Math.ceil((left ?? 0) / 60))} min`;
+  if (timer.kind === "episode") return t("End of episode");
+  return t("{minutes} min", { minutes: Math.max(1, Math.ceil((left ?? 0) / 60)) });
 }

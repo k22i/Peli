@@ -33,6 +33,7 @@ import {
   SettingsGroup,
   SettingsPaneView,
 } from "@/components/settings/settings-section";
+import { t, tn } from "@/lib/i18n";
 import {
   pluginEditProblem,
   pluginsOverviewQuery,
@@ -45,12 +46,14 @@ import {
 // owner turns it on, after a plain warning; kids profiles get no controls.
 
 export const pluginsWarning = {
-  title: "Turn on plugins?",
+  title: t("Turn on plugins?"),
   points: [
-    "Plugins are third-party scrapers. They are written by other people, not by Peli or Nuvio.",
-    "Peli runs each one in a sandbox that keeps it away from your files and your home network, but it doesn’t check what they do.",
-    "Plugins can break, return fake or unsafe links, or stop working without notice.",
-    "You are responsible for the repositories you install and for what you watch with them.",
+    t("Plugins are third-party scrapers. They are written by other people, not by Peli or Nuvio."),
+    t(
+      "Peli runs each one in a sandbox that keeps it away from your files and your home network, but it doesn’t check what they do.",
+    ),
+    t("Plugins can break, return fake or unsafe links, or stop working without notice."),
+    t("You are responsible for the repositories you install and for what you watch with them."),
   ],
 };
 
@@ -89,8 +92,10 @@ function LoadedPluginsPane({ title, profileId }: { title: string; profileId: num
       lead={
         overview &&
         (overview.kids
-          ? "Kids profiles don’t use plugins."
-          : "Community scrapers that look for more streams, beside your addons. Each profile decides for itself.")
+          ? t("Kids profiles don’t use plugins.")
+          : t(
+              "Community scrapers that look for more streams, beside your addons. Each profile decides for itself.",
+            ))
       }
     >
       {overview ? (
@@ -129,13 +134,17 @@ function PluginGroups({
       <SettingsGroup>
         <SettingRow
           id="plugins-enabled"
-          label="Use plugins"
+          label={t("Use plugins")}
           description={
             enabled
-              ? "Plugins are asked for streams beside your addons."
+              ? t("Plugins are asked for streams beside your addons.")
               : repos.length > 0
-                ? `Off. ${repos.length === 1 ? "The repository" : `The ${repos.length} repositories`} you added stays here.`
-                : "Off. Turning it on shows a warning first."
+                ? tn(
+                    repos.length,
+                    "Off. The repository you added stays here.",
+                    "Off. The {count} repositories you added stays here.",
+                  )
+                : t("Off. Turning it on shows a warning first.")
           }
         >
           <Switch
@@ -165,13 +174,17 @@ function PluginGroups({
               onRemove={() => setRemoving(repo)}
             />
           ))}
-          <SettingsGroup footer="A repository is a list of plugins at a web address (its manifest.json). Repositories sync with your Nuvio account; which plugins are on stays here.">
+          <SettingsGroup
+            footer={t(
+              "A repository is a list of plugins at a web address (its manifest.json). Repositories sync with your Nuvio account; which plugins are on stays here.",
+            )}
+          >
             <SettingRow
               id="plugins-add"
-              label="Add a repository"
+              label={t("Add a repository")}
               description={
                 repos.length === 0
-                  ? "Paste the address of a plugin repository’s manifest."
+                  ? t("Paste the address of a plugin repository’s manifest.")
                   : undefined
               }
             >
@@ -183,11 +196,11 @@ function PluginGroups({
                 onClick={() => edits.refresh.mutate(undefined, { onError: fail })}
               >
                 <RefreshCw aria-hidden />
-                Refresh
+                {t("Refresh")}
               </Button>
               <Button size="sm" onClick={() => setAdding(true)}>
                 <Plus aria-hidden />
-                Add…
+                {t("Add…")}
               </Button>
             </SettingRow>
           </SettingsGroup>
@@ -207,7 +220,7 @@ function PluginGroups({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
+            <AlertDialogClose render={<Button variant="ghost" />}>{t("Cancel")}</AlertDialogClose>
             <Button
               loading={edits.setEnabled.isPending}
               onClick={() =>
@@ -217,7 +230,8 @@ function PluginGroups({
                 })
               }
             >
-              <ShieldAlert aria-hidden />I understand, turn on
+              <ShieldAlert aria-hidden />
+              {t("I understand, turn on")}
             </Button>
           </AlertDialogFooter>
         </AlertDialogPopup>
@@ -231,14 +245,17 @@ function PluginGroups({
       >
         <AlertDialogPopup>
           <AlertDialogHeader>
-            <AlertDialogTitle>Remove {removing?.name}?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {t("Remove {name}?", { name: removing?.name ?? "" })}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              Its plugins stop being asked, and the repository is removed from your Nuvio account
-              too, so your other devices lose it. You can add it again later.
+              {t(
+                "Its plugins stop being asked, and the repository is removed from your Nuvio account too, so your other devices lose it. You can add it again later.",
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
+            <AlertDialogClose render={<Button variant="ghost" />}>{t("Cancel")}</AlertDialogClose>
             <Button
               variant="destructive"
               loading={edits.remove.isPending}
@@ -247,13 +264,16 @@ function PluginGroups({
                 edits.remove.mutate(removing.url, {
                   onSuccess: () => {
                     setRemoving(undefined);
-                    toastManager.add({ type: "success", title: `Removed ${removing.name}` });
+                    toastManager.add({
+                      type: "success",
+                      title: t("Removed {name}", { name: removing.name }),
+                    });
                   },
                   onError: fail,
                 })
               }
             >
-              Remove
+              {t("Remove")}
             </Button>
           </AlertDialogFooter>
         </AlertDialogPopup>
@@ -286,24 +306,24 @@ function RepositoryGroup({
           <>
             <span className="block truncate tnum text-small">{sourceOf(repo.url)}</span>
             {!repo.supported
-              ? "Android only: Peli can’t run it. It stays in your list so your phone keeps it."
+              ? t("Android only: Peli can’t run it. It stays in your list so your phone keeps it.")
               : repo.fetchedAt === 0
-                ? "Reading its plugins…"
-                : `${count} ${count === 1 ? "plugin" : "plugins"}`}
+                ? t("Reading its plugins…")
+                : tn(count, "{count} plugin", "{count} plugins")}
           </>
         }
       >
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label={`Remove ${repo.name}`}
+          aria-label={t("Remove {name}", { name: repo.name })}
           onClick={onRemove}
         >
           <Trash2 aria-hidden />
         </Button>
         {repo.supported && (
           <Switch
-            aria-label={`Use ${repo.name}`}
+            aria-label={t("Use {name}", { name: repo.name })}
             checked={repo.enabled}
             onCheckedChange={onEnableRepository}
           />
@@ -363,27 +383,36 @@ function AddRepositoryForm({ profileId, onDone }: { profileId: number; onDone: (
   return (
     <Form
       className="contents"
-      errors={problem ? { address: `${problem.title}. ${problem.description}` } : {}}
+      errors={
+        problem
+          ? {
+              address: t("{title}. {description}", {
+                title: problem.title,
+                description: problem.description ?? "",
+              }),
+            }
+          : {}
+      }
       onFormSubmit={() => {
         install.mutate(address, {
           onSuccess: (repo) => {
             onDone();
-            toastManager.add({ type: "success", title: `Added ${repo.name}` });
+            toastManager.add({ type: "success", title: t("Added {name}", { name: repo.name }) });
           },
         });
       }}
     >
       <DialogHeader>
-        <DialogTitle>Add a plugin repository</DialogTitle>
+        <DialogTitle>{t("Add a plugin repository")}</DialogTitle>
         <DialogDescription>
-          Paste the address of its manifest. Peli reads the list of plugins first and adds nothing
-          unless it finds some it can run. Plugins only run once you add them here, and you can turn
-          each one off.
+          {t(
+            "Paste the address of its manifest. Peli reads the list of plugins first and adds nothing unless it finds some it can run. Plugins only run once you add them here, and you can turn each one off.",
+          )}
         </DialogDescription>
       </DialogHeader>
       <DialogPanel className="flex flex-col gap-5">
         <Field name="address" className="items-stretch">
-          <FieldLabel>Manifest address</FieldLabel>
+          <FieldLabel>{t("Manifest address")}</FieldLabel>
           <Input
             type="text"
             inputMode="url"
@@ -403,14 +432,14 @@ function AddRepositoryForm({ profileId, onDone }: { profileId: number; onDone: (
           />
           <FieldError />
           <FieldDescription>
-            Peli doesn’t vet repositories. Only add ones you trust.
+            {t("Peli doesn’t vet repositories. Only add ones you trust.")}
           </FieldDescription>
         </Field>
       </DialogPanel>
       <DialogFooter>
-        <DialogClose render={<Button type="button" variant="ghost" />}>Cancel</DialogClose>
+        <DialogClose render={<Button type="button" variant="ghost" />}>{t("Cancel")}</DialogClose>
         <Button type="submit" loading={install.isPending}>
-          Add
+          {t("Add")}
         </Button>
       </DialogFooter>
     </Form>

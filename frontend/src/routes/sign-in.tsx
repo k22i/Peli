@@ -18,6 +18,7 @@ import {
   signInErrorCode,
   useSignIn,
 } from "@/lib/account";
+import { t } from "@/lib/i18n";
 import { thisDevice, isIOS } from "@/lib/platform";
 import { serverName, serverQuery } from "@/lib/server";
 import { cn } from "@/lib/utils";
@@ -83,12 +84,15 @@ function SignIn() {
         onSuccess: (profile) => {
           // With more than one profile, the picker asks which (#24).
           if (needsPicker(queryClient.getQueryData(profilesQuery.queryKey))) {
-            toastManager.add({ type: "success", title: "Signed in to Nuvio" });
+            toastManager.add({ type: "success", title: t("Signed in to Nuvio") });
             // Replaced, so Back doesn't return to the form.
             void navigate({ to: "/profiles", replace: true });
             return;
           }
-          toastManager.add({ type: "success", title: `Signed in as ${profile.name}` });
+          toastManager.add({
+            type: "success",
+            title: t("Signed in as {name}", { name: profile.name }),
+          });
           void navigate({ to: "/" });
         },
         onError: (error) => {
@@ -96,8 +100,8 @@ function SignIn() {
           if (code === "invalid_credentials") {
             setErrors({
               password: own
-                ? `That email and password don’t match an account on ${own}.`
-                : "That email and password don’t match a Nuvio account.",
+                ? t("That email and password don’t match an account on {server}.", { server: own })
+                : t("That email and password don’t match a Nuvio account."),
             });
             return;
           }
@@ -112,7 +116,7 @@ function SignIn() {
     <FocusScreen className="max-w-md">
       <Button variant="ghost" size="sm" className="-ms-2.5 self-start" onClick={back}>
         <ArrowLeft />
-        {sessionEnded ? "Not now" : "Back"}
+        {sessionEnded ? t("Not now") : t("Back")}
       </Button>
 
       <div
@@ -121,31 +125,38 @@ function SignIn() {
       >
         <header className="flex flex-col gap-2">
           <h1 className="font-display text-[2.5rem] leading-none">
-            {own ? "Sign in to your server" : "Sign in to Nuvio"}
+            {own ? t("Sign in to your server") : t("Sign in to Nuvio")}
           </h1>
           <p className="text-pretty text-muted-foreground">
             {own
-              ? `Use the email and password of your account on ${own}.`
-              : "Use the email and password of your Nuvio account."}
+              ? t("Use the email and password of your account on {server}.", { server: own })
+              : t("Use the email and password of your Nuvio account.")}
             {hasGuest &&
-              ` Your Guest profile stays on ${thisDevice()} as it is, apart from your Nuvio profiles.`}
+              ` ${t(
+                "Your Guest profile stays on {device} as it is, apart from your Nuvio profiles.",
+                {
+                  device: thisDevice(),
+                },
+              )}`}
           </p>
         </header>
 
         {sessionEnded && (
           <Alert variant="info">
             <LogIn />
-            <AlertTitle>Your Nuvio session ended</AlertTitle>
+            <AlertTitle>{t("Your Nuvio session ended")}</AlertTitle>
             <AlertDescription>
-              You were signed out on another device, or the session expired. Sign in again to keep
-              syncing. Your library and progress on {thisDevice()} are kept.
+              {t(
+                "You were signed out on another device, or the session expired. Sign in again to keep syncing. Your library and progress on {device} are kept.",
+                { device: thisDevice() },
+              )}
             </AlertDescription>
           </Alert>
         )}
 
         <Form className="flex flex-col gap-5" errors={errors} onFormSubmit={submit}>
           <Field name="email" className="items-stretch">
-            <FieldLabel>Email</FieldLabel>
+            <FieldLabel>{t("Email")}</FieldLabel>
             <Input
               type="email"
               required
@@ -160,7 +171,7 @@ function SignIn() {
             <FieldError />
           </Field>
           <Field name="password" className="items-stretch">
-            <FieldLabel>Password</FieldLabel>
+            <FieldLabel>{t("Password")}</FieldLabel>
             <Input
               type="password"
               required
@@ -181,7 +192,9 @@ function SignIn() {
             loading={signIn.isPending}
             disabled={cooldown.seconds > 0 || keychain.data != null}
           >
-            {cooldown.seconds > 0 ? `Try again in ${cooldown.seconds} s` : "Sign in"}
+            {cooldown.seconds > 0
+              ? t("Try again in {seconds} s", { seconds: cooldown.seconds })
+              : t("Sign in")}
           </Button>
         </Form>
 
@@ -192,13 +205,15 @@ function SignIn() {
             className={cn(buttonVariants({ variant: "secondary", size: "xl" }))}
           >
             {isIOS() ? <Globe /> : <QrCode />}
-            {isIOS() ? "Sign in on the web instead" : "Sign in with your phone instead"}
+            {isIOS() ? t("Sign in on the web instead") : t("Sign in with your phone instead")}
           </Link>
         )}
 
         <p className="flex gap-2 text-body text-muted-foreground">
           <LockKeyhole className="mt-0.5 size-4 shrink-0" aria-hidden />
-          Peli doesn’t keep your password. Your session is stored in {thisDevice()}’s keychain.
+          {t("Peli doesn’t keep your password. Your session is stored in {device}’s keychain.", {
+            device: thisDevice(),
+          })}
         </p>
       </div>
     </FocusScreen>

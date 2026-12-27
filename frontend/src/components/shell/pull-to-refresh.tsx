@@ -5,6 +5,7 @@ import { Connection, Service as Sync } from "@bindings/syncer";
 import { toastManager } from "@/components/ui/toast";
 import { Spinner } from "@/components/ui/spinner";
 import { haptic } from "@/lib/haptics";
+import { t } from "@/lib/i18n";
 import { isIOS } from "@/lib/platform";
 import {
   endPull,
@@ -87,7 +88,10 @@ export function PullToRefresh({ pane }: { pane: HTMLElement | null }) {
     const run = current;
     if (!run || busy.current) return;
     if (offline(client)) {
-      toastManager.add({ type: "info", title: "You're offline. Showing what's on this device." });
+      toastManager.add({
+        type: "info",
+        title: t("You're offline. Showing what's on this device."),
+      });
       return;
     }
     busy.current = true;
@@ -159,7 +163,7 @@ export function PullToRefresh({ pane }: { pane: HTMLElement | null }) {
         style={{ width: spinnerPt, height: spinnerPt }}
       >
         <Spinner
-          aria-label={refreshing ? "Refreshing" : "Pull to refresh"}
+          aria-label={refreshing ? t("Refreshing") : t("Pull to refresh")}
           className={cn("size-4.5 text-foreground/80", !refreshing && "animate-none")}
           style={refreshing ? undefined : { rotate: `${progress * 270}deg` }}
         />

@@ -12,6 +12,7 @@ import {
   type Meta,
   type Video,
 } from "@/lib/addon-protocol";
+import { t } from "@/lib/i18n";
 import type { PlayTarget } from "@/lib/playback";
 import { profileKnown } from "@/lib/profile";
 
@@ -132,7 +133,8 @@ export function episodes(meta: Meta): Episode[] {
 // The seasons to pick from, in episodes' order.
 export const seasons = (list: readonly Episode[]) => [...new Set(list.map((e) => e.season))];
 
-export const seasonLabel = (season: number) => (season === 0 ? "Specials" : `Season ${season}`);
+export const seasonLabel = (season: number) =>
+  season === 0 ? t("Specials") : t("Season {season}", { season });
 
 // Whether an episode is out. One with no date counts as out.
 export function isAired(video: Video, now = Date.now()): boolean {
@@ -224,7 +226,7 @@ export function playChoice(
         resumeAt: entry?.position,
       },
       resume: entry !== undefined,
-      label: entry ? "Resume" : "Play",
+      label: entry ? t("Resume") : t("Play"),
     };
   }
 
@@ -239,7 +241,7 @@ export function playChoice(
       return {
         target: episodeTarget(meta, resuming, entry.position),
         resume: true,
-        label: `Resume ${episodeCode(resuming)}`,
+        label: t("Resume {episode}", { episode: episodeCode(resuming) }),
       };
     }
   }
@@ -301,7 +303,7 @@ export function playChoice(
   return {
     target: episodeTarget(meta, next),
     resume: false,
-    label: `Play ${episodeCode(next)}`,
+    label: t("Play {episode}", { episode: episodeCode(next) }),
     ...(caughtUp ? { caughtUp: true } : {}),
   };
 }

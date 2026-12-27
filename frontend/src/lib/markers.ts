@@ -2,6 +2,7 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 
 import { Service as SkipTimes, type Segment, type Title } from "@bindings/markers";
 import type { Chapter, Watching } from "@bindings/playback";
+import { t } from "@/lib/i18n";
 import { deviceSettingsQuery } from "@/lib/settings";
 
 // Skip intro and credits (#69, F24): where a file's intro, recap and credits
@@ -88,15 +89,15 @@ export function segmentAt(segments: readonly Segment[], position: number): Segme
 
 // What the seek bar calls each kind.
 export const segmentNames: Record<string, string> = {
-  intro: "Intro",
-  recap: "Recap",
-  credits: "Credits",
+  intro: t("Intro"),
+  recap: t("Recap"),
+  credits: t("Credits"),
 };
 
 export const skipLabels: Record<string, string> = {
-  intro: "Skip intro",
-  recap: "Skip recap",
-  credits: "Skip credits",
+  intro: t("Skip intro"),
+  recap: t("Skip recap"),
+  credits: t("Skip credits"),
 };
 
 // What a film or episode is looked up by: an IMDb id, and an episode's season

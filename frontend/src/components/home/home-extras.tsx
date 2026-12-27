@@ -15,6 +15,7 @@ import {
 } from "@/lib/calendar";
 import { continueDismissedQuery, finishedProgressQuery } from "@/lib/continue-watching";
 import { useLoadedAddons } from "@/lib/home";
+import { t } from "@/lib/i18n";
 import { libraryPreview, libraryQuery } from "@/lib/library";
 import { allWatchedQuery, surprise, watchedIds } from "@/lib/surprise";
 import { cachedTitleMeta, titleMetaQuery, useOpenTitle } from "@/lib/title";
@@ -61,7 +62,7 @@ export function NewEpisodes({
   if (entries.length === 0) return null;
   return (
     <Row
-      title="New episodes"
+      title={t("New episodes")}
       items={entries}
       getKey={(entry) => `${entry.item.contentId}:${entry.item.contentType}`}
       renderItem={(entry) => (
@@ -106,20 +107,20 @@ export function SurpriseButton({
           ]);
           const pick = surprise(library ?? [], catalog?.metas ?? [], watchedIds(marks ?? []));
           if (!pick) {
-            toastManager.add({ type: "info", title: "Nothing new to suggest" });
+            toastManager.add({ type: "info", title: t("Nothing new to suggest") });
           } else if (pick.from === "library") {
             open(libraryPreview(pick.item));
           } else {
             open(menuTitle(pick.meta));
           }
         } catch {
-          toastManager.add({ type: "error", title: "Couldn’t pick a title" });
+          toastManager.add({ type: "error", title: t("Couldn’t pick a title") });
         }
       }}
     >
       <Shuffle />
       {/* A glyph on a phone: the hero's actions share one row. */}
-      <span className="ios-compact:sr-only">Surprise me</span>
+      <span className="ios-compact:sr-only">{t("Surprise me")}</span>
     </Button>
   );
 }

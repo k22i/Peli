@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { PinField } from "@/components/account/pin-field";
 import { haptic } from "@/lib/haptics";
+import { t } from "@/lib/i18n";
 import { ProfileAvatar } from "@/components/account/profile-avatar";
 import {
   pinRetryAfterSeconds,
@@ -69,7 +70,7 @@ export function PinEntry({
             haptic("error");
             setWrong((n) => n + 1);
           } else if (wrongPin(error)) {
-            setProblem({ title: "Wrong PIN. Try again." });
+            setProblem({ title: t("Wrong PIN. Try again.") });
             haptic("error");
             setWrong((n) => n + 1);
           } else {
@@ -91,7 +92,7 @@ export function PinEntry({
       <p className="type-item">{profile.name}</p>
       {mode === "parent" && (
         <p className="max-w-56 text-center text-body text-muted-foreground">
-          Ask a parent to enter the PIN.
+          {t("Ask a parent to enter the PIN.")}
         </p>
       )}
 
@@ -99,7 +100,7 @@ export function PinEntry({
 
       {retryIn > 0 ? (
         <p role="alert" className="text-body text-destructive">
-          Too many attempts. Try again in {retryIn}s.
+          {t("Too many attempts. Try again in {seconds}s.", { seconds: retryIn })}
         </p>
       ) : (
         problem && (

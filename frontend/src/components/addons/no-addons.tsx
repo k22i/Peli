@@ -15,6 +15,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { addonsQuery } from "@/lib/addons";
+import { t } from "@/lib/i18n";
 import type { Profile } from "@bindings/store";
 
 // Home when the profile has no addon to browse (#39): Peli bundles none, so
@@ -30,39 +31,41 @@ export function NoAddons({ profile }: { profile: Profile }) {
 
   const manage = (
     <Link to="/addons" className={buttonVariants({ variant: "outline" })}>
-      Manage addons
+      {t("Manage addons")}
     </Link>
   );
   const { title, description, actions } = profile.kids
     ? {
-        title: "Nothing chosen for this profile yet",
-        description:
+        title: t("Nothing chosen for this profile yet"),
+        description: t(
           "A parent chooses the addons a kids profile can see. They can pick some in this profile’s settings.",
+        ),
         actions: (
           <Link
             to="/profiles"
             search={{ manage: true }}
             className={buttonVariants({ variant: "outline" })}
           >
-            Manage profiles
+            {t("Manage profiles")}
           </Link>
         ),
       }
     : installed.length > 0
       ? {
-          title: "Your addons are turned off",
-          description: "Turn one on in the addon manager, and its catalogs show up here.",
+          title: t("Your addons are turned off"),
+          description: t("Turn one on in the addon manager, and its catalogs show up here."),
           actions: manage,
         }
       : {
-          title: "Add an addon to start watching",
-          description:
+          title: t("Add an addon to start watching"),
+          description: t(
             "Peli comes with no addons and no content of its own. Addons give you catalogs to browse and streams to play. Install one you trust by its address.",
+          ),
           actions: (
             <>
               <Button onClick={() => setInstalling(true)} disabled={addons.isPending}>
                 <Plus aria-hidden />
-                Install addon
+                {t("Install addon")}
               </Button>
               {manage}
             </>

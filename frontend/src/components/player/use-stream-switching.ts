@@ -9,6 +9,7 @@ import { toastManager } from "@/components/ui/toast";
 import { streamsQuery } from "@/lib/addon-protocol";
 import { rememberSource } from "@/lib/chosen-source";
 import type { Playable } from "@/lib/downloads";
+import { t } from "@/lib/i18n";
 import type { PreparedNext } from "@/lib/next-episode";
 import { sharedStreamLabel, sharedToPlayback, type SharedStream } from "@/lib/party";
 import { isDownloadSource, loadDownloaded, streamsPath, streamsSearch } from "@/lib/playback";
@@ -28,6 +29,19 @@ import {
 } from "@/lib/title";
 import { isTorrentSource, Torrents } from "@/lib/torrent";
 import type { Source } from "@bindings/streams";
+
+// The line shown while a picked stream opens: a whole sentence for each thing
+// the stream or its addon doesn't say.
+function openingText(quality: string | undefined, addon: string | undefined): string {
+  if (quality === undefined) {
+    return addon === undefined
+      ? t("Opening the stream from an addon…")
+      : t("Opening the stream from {addon}…", { addon });
+  }
+  return addon === undefined
+    ? t("Opening {quality} from an addon…", { quality })
+    : t("Opening {quality} from {addon}…", { quality, addon });
+}
 
 // Switching what this screen plays: the next episode, another episode,
 // another stream of this one, its downloaded copy or the party host's link.
@@ -95,7 +109,7 @@ export function useStreamSwitching({
   const switchEpisodeDownload = async (episode: Episode, playable: Playable) => {
     if (!meta) return;
     episodeAbortRef.current?.abort();
-    setEpisodeStatus({ text: "Opening the downloaded copy…" });
+    setEpisodeStatus({ text: t("Opening the downloaded copy…") });
     switchingRef.current = true;
     try {
       const pickedTarget = episodeTarget(meta, episode);
@@ -118,7 +132,7 @@ export function useStreamSwitching({
       switchingRef.current = false;
       setEpisodeStatus({
         text: "",
-        failed: "Peli’s player couldn’t start it. Try another stream.",
+        failed: t("Peli’s player couldn’t start it. Try another stream."),
       });
     }
   };
@@ -135,9 +149,11 @@ export function useStreamSwitching({
     episodeAbortRef.current?.abort();
     const controller = new AbortController();
     episodeAbortRef.current = controller;
-    const quality = resolutionLabel(candidate.parsed) ?? "the stream";
     setEpisodeStatus({
-      text: `Opening ${quality} from ${names.get(candidate.source) ?? "an addon"}…`,
+      text: openingText(
+        resolutionLabel(candidate.parsed) ?? undefined,
+        names.get(candidate.source),
+      ),
     });
     try {
       const { source: picked, attempt } = await resolvePick(candidate, {
@@ -161,7 +177,7 @@ export function useStreamSwitching({
         switchingRef.current = false;
         return setEpisodeStatus({
           text: "",
-          failed: "Peli’s player couldn’t start it. Try another stream.",
+          failed: t("Peli’s player couldn’t start it. Try another stream."),
         });
       }
       rememberSource(queryClient, profileId, meta.type, meta.id, candidate, attempt);
@@ -374,9 +390,11 @@ export function useStreamSwitching({
     pickAbortRef.current?.abort();
     const controller = new AbortController();
     pickAbortRef.current = controller;
-    const quality = resolutionLabel(candidate.parsed) ?? "the stream";
     setSwitchStatus({
-      text: `Opening ${quality} from ${names.get(candidate.source) ?? "an addon"}…`,
+      text: openingText(
+        resolutionLabel(candidate.parsed) ?? undefined,
+        names.get(candidate.source),
+      ),
     });
     try {
       // The switcher's refresh asks a plugin's stream of its plugin (#56).
@@ -397,7 +415,7 @@ export function useStreamSwitching({
       if (!loaded) {
         return setSwitchStatus({
           text: "",
-          failed: "Peli’s player couldn’t start it. Try another stream.",
+          failed: t("Peli’s player couldn’t start it. Try another stream."),
         });
       }
     } catch (failure) {
@@ -418,7 +436,7 @@ export function useStreamSwitching({
     if (!watching) return;
     if (!error && isDownloadSource(playing?.source)) return setSwitcherOpen(false);
     pickAbortRef.current?.abort();
-    setSwitchStatus({ text: "Opening the downloaded copy…" });
+    setSwitchStatus({ text: t("Opening the downloaded copy…") });
     try {
       const at = error ? stoppedAtRef.current : (await Player.Snapshot()).position;
       switchingRef.current = true;
@@ -431,7 +449,7 @@ export function useStreamSwitching({
         switchingRef.current = false;
         return setSwitchStatus({
           text: "",
-          failed: "Peli’s player couldn’t start it. Try another stream.",
+          failed: t("Peli’s player couldn’t start it. Try another stream."),
         });
       }
       // A torrent playing that the download doesn't come from.
@@ -452,7 +470,7 @@ export function useStreamSwitching({
       });
     } catch {
       switchingRef.current = false;
-      setSwitchStatus({ text: "", failed: "Peli’s player couldn’t start it." });
+      setSwitchStatus({ text: "", failed: t("Peli’s player couldn’t start it.") });
     }
   };
   // The watch party host's shared link (ADR-0051), from where this one is:
@@ -462,12 +480,16 @@ export function useStreamSwitching({
     if (!error && playing?.source?.url === hostStream.url) return setSwitcherOpen(false);
     pickAbortRef.current?.abort();
     const label = sharedStreamLabel(hostStream);
-    setSwitchStatus({ text: `Opening ${label}…` });
+    setSwitchStatus({ text: t("Opening {stream}…", { stream: label }) });
     const fail = (description: string) => {
       switchingRef.current = false;
       setSwitchStatus({ text: "", failed: description });
       if (!switcherOpen) {
-        toastManager.add({ type: "error", title: `Can’t play ${label}`, description });
+        toastManager.add({
+          type: "error",
+          title: t("Can’t play {stream}", { stream: label }),
+          description,
+        });
       }
     };
     try {
@@ -480,7 +502,7 @@ export function useStreamSwitching({
           loadOptions(at, settings, lastTracksRef.current, watching, device),
         );
       } catch {
-        return fail("Their link didn’t open here. Try another stream.");
+        return fail(t("Their link didn’t open here. Try another stream."));
       }
       if (isTorrentSource(sourceRef.current)) Torrents.Release().catch(() => {});
       void navigate({
@@ -503,7 +525,7 @@ export function useStreamSwitching({
         }),
       });
     } catch {
-      fail("Their link didn’t open here.");
+      fail(t("Their link didn’t open here."));
     }
   };
 

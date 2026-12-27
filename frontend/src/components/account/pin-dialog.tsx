@@ -13,6 +13,7 @@ import {
   DialogPopup,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { t } from "@/lib/i18n";
 import type { Profile } from "@/lib/profile";
 
 // Asks for a profile's PIN before switching to or editing it (#25), or for a
@@ -40,7 +41,9 @@ export function PinDialog({
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogPopup>
         <DialogHeader>
-          <DialogTitle>{shown.mode === "parent" ? "Enter parent PIN" : "Enter PIN"}</DialogTitle>
+          <DialogTitle>
+            {shown.mode === "parent" ? t("Enter parent PIN") : t("Enter PIN")}
+          </DialogTitle>
         </DialogHeader>
         {shown.profile && (
           <DialogPanel>
@@ -54,7 +57,7 @@ export function PinDialog({
           </DialogPanel>
         )}
         <DialogFooter>
-          <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
+          <DialogClose render={<Button variant="ghost" />}>{t("Cancel")}</DialogClose>
         </DialogFooter>
       </DialogPopup>
     </Dialog>
@@ -71,10 +74,10 @@ export function PinGate({ profile }: { profile: Profile }) {
     <section className="relative isolate grid min-h-full place-items-center p-6">
       <Ambient tone="sun" />
       <div className="flex w-full max-w-sm flex-col items-center gap-6 rounded-[1.75rem] bg-card p-9 text-center shadow-float hairline">
-        <h1 className="type-row">This profile is locked</h1>
+        <h1 className="type-row">{t("This profile is locked")}</h1>
         <PinEntry profile={profile} onUnlocked={() => setUnlocked(true)} />
         <Button variant="ghost" size="sm" onClick={() => void navigate({ to: "/profiles" })}>
-          Switch profile
+          {t("Switch profile")}
         </Button>
       </div>
     </section>

@@ -15,6 +15,7 @@ import {
   Toggle,
   type Preview,
 } from "@/components/player/panel-controls";
+import { t, tn } from "@/lib/i18n";
 import {
   maxNamedPictures,
   maxPresetName,
@@ -48,10 +49,10 @@ export type PictureProps = {
 };
 
 const tabs: { id: PictureSheetTab; label: string }[] = [
-  { id: "picture", label: "Picture" },
-  { id: "framing", label: "Framing" },
-  { id: "quality", label: "Quality" },
-  { id: "sound", label: "Sound" },
+  { id: "picture", label: t("Picture") },
+  { id: "framing", label: t("Framing") },
+  { id: "quality", label: t("Quality") },
+  { id: "sound", label: t("Sound") },
 ];
 
 // The player's Picture & sound sheet (P): how this title plays. A change
@@ -103,7 +104,7 @@ export function PictureSheet({
     <dialog
       ref={panel}
       open
-      aria-label="Picture and sound"
+      aria-label={t("Picture and sound")}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.stopPropagation();
@@ -121,7 +122,7 @@ export function PictureSheet({
       <header className={cn("flex items-center gap-2 px-4 pt-4 pb-3", hidden)}>
         <div
           role="tablist"
-          aria-label="Picture and sound"
+          aria-label={t("Picture and sound")}
           className="flex flex-1 gap-0.5 rounded-full bg-white/7 p-0.5"
         >
           {tabs.map((each) => (
@@ -143,7 +144,7 @@ export function PictureSheet({
         </div>
         <button
           type="button"
-          aria-label="Close"
+          aria-label={t("Close")}
           onClick={onClose}
           className="grid size-9 shrink-0 place-items-center rounded-full text-white/70 outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4.5"
         >
@@ -169,7 +170,7 @@ export function PictureSheet({
                 ? quality.onUseForAll
                 : sound.onUseForAll
         }
-        useForAllLabel={tab === "quality" ? "Use on this device" : "Use for all titles"}
+        useForAllLabel={tab === "quality" ? t("Use on this device") : t("Use for all titles")}
         preset={
           tab === "picture"
             ? {
@@ -197,8 +198,8 @@ function PictureTab({
   const shown = draft ?? picture;
   const hidden = previewRow(preview);
   return (
-    <section aria-label="Picture" className="flex flex-col gap-5 px-4 pb-5">
-      <SectionHead title="Picture" className={hidden} reset={own ? onReset : undefined} />
+    <section aria-label={t("Picture")} className="flex flex-col gap-5 px-4 pb-5">
+      <SectionHead title={t("Picture")} className={hidden} reset={own ? onReset : undefined} />
       <div className={hidden}>
         <PresetChips picture={shown} presets={presets} onPick={onChange} />
       </div>
@@ -231,8 +232,8 @@ function PictureTab({
       ))}
       <div className={cn("-mx-4", hidden)}>
         <Toggle
-          label="Shadow lift"
-          hint="Opens up dark scenes, for watching in a bright room."
+          label={t("Shadow lift")}
+          hint={t("Opens up dark scenes, for watching in a bright room.")}
           checked={shown.shadowLift}
           onChange={(shadowLift) => onChange(withValue(shown, { shadowLift }, presets))}
         />
@@ -254,11 +255,11 @@ function PresetChips({
 }) {
   const chips: { id: string; name: string }[] = [
     ...picturePresets.map(({ id, name }) => ({ id, name })),
-    ...(picture.preset === "custom" ? [{ id: "custom", name: "Custom" }] : []),
+    ...(picture.preset === "custom" ? [{ id: "custom", name: t("Custom") }] : []),
     ...presets.map(({ name }) => ({ id: userPreset(name), name })),
   ];
   return (
-    <ChipGroup label="Preset">
+    <ChipGroup label={t("Preset")}>
       {chips.map((chip) => (
         <Chip
           key={chip.id}
@@ -302,7 +303,11 @@ function Footer({
   return (
     <footer className={cn("flex flex-col gap-3 border-t border-white/8 px-4 py-4", className)}>
       <p className="text-tiny leading-snug text-white/55">
-        {saves ? `Changes here are kept for ${title}.` : "Changes here last until this video ends."}
+        {!saves
+          ? t("Changes here last until this video ends.")
+          : title
+            ? t("Changes here are kept for {title}.", { title })
+            : t("Changes here are kept for this title.")}
       </p>
       {naming && preset ? (
         <form
@@ -315,8 +320,8 @@ function Footer({
           <input
             // oxlint-disable-next-line jsx-a11y/no-autofocus -- the field the button opened
             autoFocus
-            aria-label="Preset name"
-            placeholder="Preset name"
+            aria-label={t("Preset name")}
+            placeholder={t("Preset name")}
             maxLength={maxPresetName}
             value={name}
             onChange={(event) => setName(event.target.value)}
@@ -329,7 +334,7 @@ function Footer({
             className="h-9 min-w-0 flex-1 rounded-full bg-white/8 px-3.5 text-[0.875rem] text-white outline-none placeholder:text-white/40 focus-visible:ring-2 focus-visible:ring-ring"
           />
           <FooterButton type="submit" disabled={!name.trim()}>
-            Save
+            {t("Save")}
           </FooterButton>
         </form>
       ) : (
@@ -340,12 +345,16 @@ function Footer({
               disabled={preset.full}
               title={
                 preset.full
-                  ? `You have ${maxNamedPictures} presets: delete one in Settings`
+                  ? tn(
+                      maxNamedPictures,
+                      "You have {count} presets: delete one in Settings",
+                      "You have {count} presets: delete one in Settings",
+                    )
                   : undefined
               }
               onClick={() => setNaming(true)}
             >
-              Save as preset…
+              {t("Save as preset…")}
             </FooterButton>
           )}
         </div>

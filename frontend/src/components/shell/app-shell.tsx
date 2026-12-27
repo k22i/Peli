@@ -17,6 +17,7 @@ import { ScrollAreaPrimitive, ScrollBar } from "@/components/ui/scroll-area";
 import { useUnlockedProfiles } from "@/lib/account";
 import { useSeedAudioLanguages } from "@/lib/device-languages";
 import { feature, useFeature } from "@/lib/features";
+import { t } from "@/lib/i18n";
 import { useDismissKeyboardOnScroll, useKeyboardInset } from "@/lib/keyboard";
 import { cn } from "@/lib/utils";
 import { currentPlatform, isIOS } from "@/lib/platform";
@@ -235,7 +236,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         }}
         className="sr-only z-50 rounded-full bg-foreground px-4 py-2 text-small font-semibold text-background outline-none focus-visible:ring-2 focus-visible:ring-ring focus:not-sr-only focus:fixed focus:start-1/2 focus:top-2 focus:-translate-x-1/2"
       >
-        Skip to content
+        {t("Skip to content")}
       </a>
       <TopBar
         platform={platform}

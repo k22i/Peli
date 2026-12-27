@@ -26,6 +26,7 @@ import { toastManager } from "@/components/ui/toast";
 import type { Meta, Stream } from "@/lib/addon-protocol";
 import { feature } from "@/lib/features";
 import { errorCode } from "@/lib/error-code";
+import { t } from "@/lib/i18n";
 import type { PlayTarget } from "@/lib/playback";
 import { currentProfileQuery } from "@/lib/profile";
 import { streamsPath, streamsSearch } from "@/lib/streams-path";
@@ -55,14 +56,14 @@ export const REACTIONS = ["😂", "❤️", "🔥", "😮", "😢", "👏", "�
 // What each emoji is called to a screen reader: an emoji on its own is read
 // as its name by some, as nothing by others.
 export const reactionName: Record<(typeof REACTIONS)[number], string> = {
-  "😂": "laugh",
-  "❤️": "love",
-  "🔥": "fire",
-  "😮": "wow",
-  "😢": "sad",
-  "👏": "applause",
-  "🎉": "party",
-  "🍿": "popcorn",
+  "😂": t("laugh"),
+  "❤️": t("love"),
+  "🔥": t("fire"),
+  "😮": t("wow"),
+  "😢": t("sad"),
+  "👏": t("applause"),
+  "🎉": t("party"),
+  "🍿": t("popcorn"),
 };
 
 export { Party };
@@ -153,7 +154,7 @@ export function useGoBackToParty() {
         if (why === "party_ended" || why === "party_not_found") forget();
         toastManager.add({
           type: "error",
-          title: "Couldn’t join the watch party",
+          title: t("Couldn’t join the watch party"),
           description: partyProblem(why),
         });
         return false;
@@ -179,10 +180,10 @@ export function useLastPartyToast(ready: boolean, onPlayer: boolean) {
     toastManager.add({
       id: lastPartyToast,
       type: "info",
-      title: "You were in a watch party",
+      title: t("You were in a watch party"),
       timeout: 15_000,
       actionProps: {
-        children: "Go back",
+        children: t("Go back"),
         onClick: () => {
           toastManager.close(lastPartyToast);
           void goBack(code).then((joined) => {
@@ -305,7 +306,8 @@ export const codeLength = 6;
 // friend's Join page (ADR-0070); Nuvio's opens its apps.
 export function inviteText(code: string): string {
   const clean = normalizeCode(code);
-  return `Join my watch party with code ${formatCode(clean)}\npeli://party/${clean}\nhttps://nuvio.tv/party/${clean}`;
+  const invite = t("Join my watch party with code {code}", { code: formatCode(clean) });
+  return `${invite}\npeli://party/${clean}\nhttps://nuvio.tv/party/${clean}`;
 }
 
 // The code in what someone pasted: an invite link, the code on its own, or a
@@ -331,26 +333,26 @@ export function partyCodeFrom(text: string): string | undefined {
 export function partyProblem(code: string | undefined): string {
   switch (code) {
     case "party_not_found":
-      return "No watch party has that code.";
+      return t("No watch party has that code.");
     case "party_full":
-      return "This watch party is full.";
+      return t("This watch party is full.");
     case "removed":
     case "not_member":
-      return "You can’t join this watch party.";
+      return t("You can’t join this watch party.");
     case "party_ended":
-      return "This watch party has ended.";
+      return t("This watch party has ended.");
     case "rate_limited":
-      return "Too many tries. Wait a few minutes and try again.";
+      return t("Too many tries. Wait a few minutes and try again.");
     case "unavailable":
-      return "Watch parties aren’t available right now.";
+      return t("Watch parties aren’t available right now.");
     case "sign_in":
-      return "Sign in to your Nuvio account to watch together.";
+      return t("Sign in to your Nuvio account to watch together.");
     case "kids_profile":
-      return "Kids profiles can’t join watch parties.";
+      return t("Kids profiles can’t join watch parties.");
     case "not_host":
-      return "Only the host can do that.";
+      return t("Only the host can do that.");
     default:
-      return "Couldn’t reach the watch party. Check your connection.";
+      return t("Couldn’t reach the watch party. Check your connection.");
   }
 }
 
@@ -360,20 +362,20 @@ export const codeNotInParty = "not_in_party";
 
 // What a member is doing, in a few words.
 export function memberStatus(member: Member): string {
-  if (member.watchingElse && member.status !== "offline") return "Watching something else";
+  if (member.watchingElse && member.status !== "offline") return t("Watching something else");
   switch (member.status) {
     case "ready":
-      return "Watching";
+      return t("Watching");
     case "buffering":
-      return "Buffering";
+      return t("Buffering");
     case "loading":
-      return "Loading";
+      return t("Loading");
     case "behind":
-      return `${duration(member.behindMs)} behind`;
+      return t("{time} behind", { time: duration(member.behindMs) });
     case "offline":
-      return "Offline";
+      return t("Offline");
     default:
-      return "Choosing a source";
+      return t("Choosing a source");
   }
 }
 
@@ -389,7 +391,11 @@ export function duration(ms: number): string {
 // "A show · S1 E3", or the film's title.
 export function mediaLabel(media: Pick<Media, "title" | "season" | "episode">): string {
   if (media.season != null && media.episode != null)
-    return `${media.title} · S${media.season} E${media.episode}`;
+    return t("{title} · S{season} E{episode}", {
+      title: media.title,
+      season: media.season,
+      episode: media.episode,
+    });
   return media.title;
 }
 
@@ -399,38 +405,43 @@ export function noticeText(notice: Notice): string | undefined {
     case "action":
       switch (notice.action) {
         case "paused":
-          return `${notice.name} paused`;
+          return t("{name} paused", { name: notice.name });
         case "resumed":
-          return `${notice.name} resumed`;
+          return t("{name} resumed", { name: notice.name });
         case "seeked":
-          return `${notice.name} skipped to ${duration(notice.positionMs)}`;
+          return t("{name} skipped to {time}", {
+            name: notice.name,
+            time: duration(notice.positionMs),
+          });
         case "speed":
-          return `${notice.name} changed the speed to ${notice.rate}×`;
+          return t("{name} changed the speed to {rate}×", { name: notice.name, rate: notice.rate });
       }
       return undefined;
     case "joined":
-      return `${notice.name} joined the watch party`;
+      return t("{name} joined the watch party", { name: notice.name });
     case "left":
-      return `${notice.name} left the watch party`;
+      return t("{name} left the watch party", { name: notice.name });
     case "ended":
-      return "The watch party has ended";
+      return t("The watch party has ended");
     case "removed":
-      return "You were removed from the watch party";
+      return t("You were removed from the watch party");
     case "media":
-      return notice.media ? `The party is watching ${mediaLabel(notice.media)}` : undefined;
+      return notice.media
+        ? t("The party is watching {title}", { title: mediaLabel(notice.media) })
+        : undefined;
     case "control":
       return notice.hostOnly
-        ? "Only the host can control playback now"
-        : "Everyone can control playback now";
+        ? t("Only the host can control playback now")
+        : t("Everyone can control playback now");
     case "locked":
-      return "Only the host can control playback";
+      return t("Only the host can control playback");
     case "caught_up":
-      return "Back in step with the party";
+      return t("Back in step with the party");
     case "party_gone":
       // A party the Join page listed has ended (ADR-0067).
       return notice.media
-        ? `The watch party for ${mediaLabel(notice.media)} has ended`
-        : "A watch party has ended";
+        ? t("The watch party for {title} has ended", { title: mediaLabel(notice.media) })
+        : t("A watch party has ended");
   }
   return undefined;
 }
@@ -439,25 +450,40 @@ export function noticeText(notice: Notice): string | undefined {
 // chat shows that beside it). "You" for what this device did, and a name
 // that didn't come through reads as someone.
 export function activityText(entry: ActivityEntry): string {
-  const who = entry.mine ? "You" : entry.name || "Someone";
+  const { mine, rate, title } = entry;
+  // "You" takes its own verb form in most languages, so each has a sentence.
+  const name = entry.name || t("Someone");
+  const time = duration(entry.positionMs);
   switch (entry.kind) {
     case "paused":
-      return `${who} paused at ${duration(entry.positionMs)}`;
+      return mine
+        ? t("You paused at {time}", { time })
+        : t("{name} paused at {time}", { name, time });
     case "resumed":
-      return `${who} resumed at ${duration(entry.positionMs)}`;
+      return mine
+        ? t("You resumed at {time}", { time })
+        : t("{name} resumed at {time}", { name, time });
     case "seeked":
-      return `${who} skipped to ${duration(entry.positionMs)}`;
+      return mine
+        ? t("You skipped to {time}", { time })
+        : t("{name} skipped to {time}", { name, time });
     case "speed":
-      return `${who} changed the speed to ${entry.rate}×`;
+      return mine
+        ? t("You changed the speed to {rate}×", { rate })
+        : t("{name} changed the speed to {rate}×", { name, rate });
     case "joined":
-      return `${who} joined`;
+      return mine ? t("You joined") : t("{name} joined", { name });
     case "left":
-      return `${who} left`;
+      return mine ? t("You left") : t("{name} left", { name });
     case "media":
-      return entry.title ? `${who} started ${entry.title}` : `${who} started something new`;
+      if (!title)
+        return mine ? t("You started something new") : t("{name} started something new", { name });
+      return mine
+        ? t("You started {title}", { title })
+        : t("{name} started {title}", { name, title });
     default:
       // A kind this side doesn't know yet: Go may have added one.
-      return `${who} did something`;
+      return mine ? t("You did something") : t("{name} did something", { name });
   }
 }
 
@@ -707,7 +733,7 @@ export function sharedStream(source: Source, stream: Stream | undefined): Shared
 // What the host's shared link is called in buttons and switcher rows.
 export function sharedStreamLabel(shared: SharedStream): string {
   const by = shared.sharedBy.trim();
-  return by ? `${by}’s stream` : "Host’s stream";
+  return by ? t("{name}’s stream", { name: by }) : t("Host’s stream");
 }
 
 // Turns the host's shared link into the Source and Stream the player opens.
@@ -898,7 +924,9 @@ export function usePartyToasts(onPlayer: () => boolean, add: (toast: PartyToast)
       title,
       type: notice.kind === "removed" ? "warning" : "info",
       ...(notice.kind === "media" &&
-        media && { action: { label: "Watch with the party", run: () => watchWithParty(media) } }),
+        media && {
+          action: { label: t("Watch with the party"), run: () => watchWithParty(media) },
+        }),
     });
   });
 }

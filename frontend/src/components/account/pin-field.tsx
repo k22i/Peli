@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { PinKeypad } from "@/components/account/pin-keypad";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 const pinLength = 4;
@@ -62,7 +63,7 @@ export function PinField({
       }}
     >
       <Field name="pin" className="items-center">
-        <FieldLabel className="sr-only">PIN</FieldLabel>
+        <FieldLabel className="sr-only">{t("PIN")}</FieldLabel>
         <Input
           value={value}
           readOnly

@@ -6,6 +6,7 @@ import { LibraryGridSkeleton, LibraryNotice } from "@/components/library/notice"
 import { PosterCard } from "@/components/media/cards";
 import { PosterGrid } from "@/components/media/poster-grid";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { t } from "@/lib/i18n";
 import { useCompactShell } from "@/lib/shell-mode";
 import { connectedServices, trackingQuery, watchlistQuery } from "@/lib/tracking";
 import { useOpenTitle, type TitlePreview } from "@/lib/title";
@@ -31,11 +32,11 @@ export function Watchlist({ profile }: { profile: Profile }) {
     return (
       <LibraryNotice
         icon={Unplug}
-        title="Your watchlist"
-        description="Connect SIMKL or AniList in Settings."
+        title={t("Your watchlist")}
+        description={t("Connect SIMKL or AniList in Settings.")}
         action={
           <Link to="/settings" search={{ section: "tracking" }} className={buttonVariants()}>
-            Open Tracking settings
+            {t("Open Tracking settings")}
           </Link>
         }
       />
@@ -45,11 +46,13 @@ export function Watchlist({ profile }: { profile: Profile }) {
     return (
       <LibraryNotice
         icon={Unplug}
-        title="Connect SIMKL or AniList"
-        description="Your watchlist comes from the Plan to watch list on SIMKL and the Planning list on AniList. Connect one and what you planned shows up here."
+        title={t("Connect SIMKL or AniList")}
+        description={t(
+          "Your watchlist comes from the Plan to watch list on SIMKL and the Planning list on AniList. Connect one and what you planned shows up here.",
+        )}
         action={
           <Link to="/settings" search={{ section: "tracking" }} className={buttonVariants()}>
-            Open Tracking settings
+            {t("Open Tracking settings")}
           </Link>
         }
       />
@@ -60,9 +63,9 @@ export function Watchlist({ profile }: { profile: Profile }) {
     return (
       <LibraryNotice
         icon={Bookmark}
-        title="Couldn’t load your watchlist"
-        description="SIMKL or AniList didn’t answer. Check your connection and try again."
-        action={<Button onClick={() => void list.refetch()}>Try again</Button>}
+        title={t("Couldn’t load your watchlist")}
+        description={t("SIMKL or AniList didn’t answer. Check your connection and try again.")}
+        action={<Button onClick={() => void list.refetch()}>{t("Try again")}</Button>}
       />
     );
   }
@@ -70,14 +73,16 @@ export function Watchlist({ profile }: { profile: Profile }) {
     return (
       <LibraryNotice
         icon={Bookmark}
-        title="Your watchlist is empty"
-        description="Add a title to your watchlist from its page or its menu, or put it on Plan to watch in SIMKL or Planning in AniList."
+        title={t("Your watchlist is empty")}
+        description={t(
+          "Add a title to your watchlist from its page or its menu, or put it on Plan to watch in SIMKL or Planning in AniList.",
+        )}
       />
     );
   }
   return (
     <PosterGrid
-      label="Watchlist"
+      label={t("Watchlist")}
       dense={dense}
       items={list.data}
       getKey={(item) => `${item.type}:${item.id}`}
@@ -100,8 +105,8 @@ export function Watchlist({ profile }: { profile: Profile }) {
 // corner: SIMKL's "S" and AniList's "A" in their brand colours. The card's
 // name says nothing about it, so the marks carry their own label.
 const glyphs: Record<string, { letter: string; label: string; className: string }> = {
-  simkl: { letter: "S", label: "On SIMKL", className: "bg-black text-white" },
-  anilist: { letter: "A", label: "On AniList", className: "bg-[#02a9ff] text-white" },
+  simkl: { letter: "S", label: t("On SIMKL"), className: "bg-black text-white" },
+  anilist: { letter: "A", label: t("On AniList"), className: "bg-[#02a9ff] text-white" },
 };
 
 function SourceGlyphs({ services }: { services: readonly string[] }) {

@@ -18,6 +18,7 @@ import {
   type Support,
 } from "@/lib/cast";
 import { errorCode } from "@/lib/error-code";
+import { t } from "@/lib/i18n";
 import { useParty } from "@/lib/party";
 import { deviceName } from "@/lib/platform";
 import { useCompactShell } from "@/lib/shell-mode";
@@ -26,7 +27,7 @@ import { cn } from "@/lib/utils";
 // The player's way to a TV (ADR-0068): a popover on the desktop and the iPad,
 // a bottom sheet on the iPhone, listing the Chromecasts found and AirPlay.
 
-const label = "Play on a TV";
+const label = t("Play on a TV");
 
 export function CastButton({
   media,
@@ -91,9 +92,9 @@ export function CastButton({
 
   const casting = !["idle", "ended", "error"].includes(state.status);
   const reason = inParty
-    ? "You’re in a watch party, and a TV can’t stay in sync with it. Leave the party first."
+    ? t("You’re in a watch party, and a TV can’t stay in sync with it. Leave the party first.")
     : !opened.media
-      ? "There’s nothing to play on a TV yet."
+      ? t("There’s nothing to play on a TV yet.")
       : opened.media.torrent
         ? castProblem("torrent")
         : undefined;
@@ -132,7 +133,7 @@ export function CastButton({
     <div className="flex items-center gap-3 p-2">
       <Tv aria-hidden className="size-5 shrink-0 text-sun-ink" />
       <p className="min-w-0 flex-1 truncate font-semibold">
-        {state.device ? `Playing on ${state.device.name}` : "Playing on a TV"}
+        {state.device ? t("Playing on {tv}", { tv: state.device.name }) : t("Playing on a TV")}
       </p>
       <Button
         variant="secondary"
@@ -141,7 +142,7 @@ export function CastButton({
           change(false);
         }}
       >
-        Stop
+        {t("Stop")}
       </Button>
     </div>
   ) : reason ? (
@@ -149,14 +150,14 @@ export function CastButton({
   ) : (
     <div className="flex flex-col gap-1">
       {rows.length > 0 && (
-        <ul aria-label="TVs" className="flex flex-col">
+        <ul aria-label={t("TVs")} className="flex flex-col">
           {rows.map((device) => {
             const can = supportOf(device.kind);
             const no = can?.ok === false;
             const detail = no
               ? castProblem(can.reason)
               : can?.sure === false
-                ? "May not play on this TV"
+                ? t("May not play on this TV")
                 : device.model;
             const Icon = device.kind === "airplay" ? Airplay : Tv;
             const busy = picking.isPending && picking.variables.device.id === device.id;
@@ -190,12 +191,14 @@ export function CastButton({
         <div className="p-2 text-small text-muted-foreground">
           {(found.isPending || found.data?.looking) && (
             <p className="flex items-center gap-2 text-foreground">
-              <Spinner className="size-4" /> Looking for TVs…
+              <Spinner className="size-4" /> {t("Looking for TVs…")}
             </p>
           )}
           <p>
-            {!(found.isPending || found.data?.looking) && "No TVs found. "}
-            {`Check that the TV is on and on the same Wi-Fi as this ${deviceName()}.`}
+            {!(found.isPending || found.data?.looking) && <>{t("No TVs found.")} </>}
+            {t("Check that the TV is on and on the same Wi-Fi as this {device}.", {
+              device: deviceName(),
+            })}
           </p>
         </div>
       )}
@@ -207,7 +210,7 @@ export function CastButton({
     </div>
   );
 
-  const name = casting && state.device ? `Playing on ${state.device.name}` : label;
+  const name = casting && state.device ? t("Playing on {tv}", { tv: state.device.name }) : label;
   const trigger = touch ? (
     <GlassButton label={name} bare className={cn(casting && "bg-white/12")}>
       <CastIcon />

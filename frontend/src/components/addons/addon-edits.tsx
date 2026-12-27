@@ -3,6 +3,7 @@ import { host } from "@/components/addons/addon-row";
 import { toastManager } from "@/components/ui/toast";
 import { needsParentPin, profileProblem } from "@/lib/account";
 import { type AddonEdit, useEditAddons } from "@/lib/addons";
+import { t } from "@/lib/i18n";
 import type { Addon, Profile } from "@bindings/store";
 
 export const addonLabel = (addon: Addon) => addon.name || host(addon.url);
@@ -32,7 +33,11 @@ export function useAddonEdits(profile: Profile) {
   const install = (addon: Addon) =>
     void run({ kind: "install", addon }).then(
       (done) =>
-        done && toastManager.add({ type: "success", title: `Installed ${addonLabel(addon)}` }),
+        done &&
+        toastManager.add({
+          type: "success",
+          title: t("Installed {name}", { name: addonLabel(addon) }),
+        }),
     );
 
   return { run, install, dialog };

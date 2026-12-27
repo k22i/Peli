@@ -29,6 +29,7 @@ import {
 } from "@/lib/downloads";
 import { useEpisodeMap } from "@/lib/episode-map";
 import { useLoadedAddons } from "@/lib/home";
+import { t, tn } from "@/lib/i18n";
 import { settleAfter } from "@/lib/pre-resolve";
 import { titleContext, type Candidate, type RankedView } from "@/lib/ranking";
 import { deviceSettingsQuery, profileSettingsQuery } from "@/lib/settings";
@@ -94,10 +95,10 @@ export function topDownloadable(view: RankedView): Candidate | undefined {
 
 // --- What a control says ------------------------------------------------------
 
-export const findingText = "Finding a stream…";
+export const findingText = t("Finding a stream…");
 
 // What a control says when the ranking found nothing it can download.
-export const noStreamText = "No stream to download. Pick one in the stream list.";
+export const noStreamText = t("No stream to download. Pick one in the stream list.");
 
 // What pressing a download control does: start the download or resume a
 // stopped one. "remove" is a finished record (what the user keeps, so a caller
@@ -130,7 +131,7 @@ export function downloadControl(download: Download | undefined, finding: boolean
   }
   return finding
     ? { label: findingText, action: "none" }
-    : { label: "Download", action: "download" };
+    : { label: t("Download"), action: "download" };
 }
 
 // The rows a menu shows for one of a title's videos (#85): the way in, where
@@ -450,8 +451,8 @@ export function downloadSeason(
   );
   toastManager.add({
     type: "success",
-    title: `Downloading ${todo.length} ${todo.length === 1 ? "episode" : "episodes"}`,
-    actionProps: { children: "Stop", onClick: downloads.queue.stop },
+    title: tn(todo.length, "Downloading {count} episode", "Downloading {count} episodes"),
+    actionProps: { children: t("Stop"), onClick: downloads.queue.stop },
   });
   return todo.length;
 }

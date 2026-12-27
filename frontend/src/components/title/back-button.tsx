@@ -3,6 +3,7 @@ import { ChevronLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { t } from "@/lib/i18n";
 import { useCompactShell } from "@/lib/shell-mode";
 import { cn } from "@/lib/utils";
 
@@ -43,7 +44,7 @@ export function BackButton({ hero }: { hero: Element | null }) {
       ref={button}
       variant={overHero ? "media" : "ghost"}
       size="icon-lg"
-      aria-label="Back"
+      aria-label={t("Back")}
       data-over-hero={overHero || undefined}
       onClick={() => (canGoBack ? router.history.back() : void navigate({ to: "/" }))}
       className={cn(

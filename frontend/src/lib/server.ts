@@ -1,6 +1,7 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { Service as Account, type Server } from "@bindings/account";
+import { t } from "@/lib/i18n";
 
 // The backend Peli signs in to (#34): Nuvio's, or the user's own
 // Nuvio-compatible server, such as a self-hosted one. Go keeps the URL in the
@@ -78,46 +79,47 @@ export function serverProblem(error: Error): ServerProblem {
     case "invalid_server_url":
       return {
         field: "url",
-        title: "That isn’t a server address",
-        description: "Enter the full address, starting with https:// or http://.",
+        title: t("That isn’t a server address"),
+        description: t("Enter the full address, starting with https:// or http://."),
       };
     case "invalid_server_key":
       return {
         field: "key",
-        title: "That isn’t a key",
-        description: "A key has no spaces. Paste it again from your server’s settings.",
+        title: t("That isn’t a key"),
+        description: t("A key has no spaces. Paste it again from your server’s settings."),
       };
     case "server_key_refused":
       return {
         field: "key",
-        title: "The server refused the key",
-        description: "Use the server’s publishable (anon) key, or leave it empty.",
+        title: t("The server refused the key"),
+        description: t("Use the server’s publishable (anon) key, or leave it empty."),
       };
     case "not_nuvio_server":
       return {
-        title: "That isn’t a Nuvio server",
-        description:
+        title: t("That isn’t a Nuvio server"),
+        description: t(
           "It answered, but not as a Nuvio backend. Check the address. If the server doesn’t publish its key, enter it.",
+        ),
       };
     case "unreachable":
       return {
-        title: "Can’t reach the server",
-        description: "Check the address and your connection, and that the server is running.",
+        title: t("Can’t reach the server"),
+        description: t("Check the address and your connection, and that the server is running."),
       };
     case "unavailable":
     case "rate_limited":
       return {
-        title: "The server isn’t answering",
-        description: "It returned an error. Try again in a minute.",
+        title: t("The server isn’t answering"),
+        description: t("It returned an error. Try again in a minute."),
       };
     case "keychain_unavailable":
-      return { title: "A key needs a keychain", description: error.message };
+      return { title: t("A key needs a keychain"), description: error.message };
     case "parent_pin_required":
       return {
-        title: "A kids profile is in use",
-        description: "The parent PIN is needed to switch servers.",
+        title: t("A kids profile is in use"),
+        description: t("The parent PIN is needed to switch servers."),
       };
     default:
-      return { title: "Couldn’t switch server", description: error.message };
+      return { title: t("Couldn’t switch server"), description: error.message };
   }
 }

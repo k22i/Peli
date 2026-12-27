@@ -1,5 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
+import { t } from "@/lib/i18n";
 import { parseRelated, tmdbGet, tmdbKeyQuery, tmdbImage, type RelatedTitle } from "@/lib/tmdb";
 
 // A person's page from TMDB: who they are and what they've worked on. One
@@ -100,6 +101,35 @@ export function parseTmdbPerson(answer: unknown, known?: string): TmdbPerson | u
   };
 }
 
+// TMDB's departments as shown. The parsed person keeps TMDB's words, since
+// they are what gets ranked, compared and persisted: translated on the way out
+// (ADR-0074). One not listed shows as TMDB has it.
+const departmentNames: Partial<Record<string, string>> = {
+  Acting: t("Acting"),
+  Directing: t("Directing"),
+  Writing: t("Writing"),
+  Production: t("Production"),
+  Sound: t("Sound"),
+  Camera: t("Camera"),
+  Art: t("Art"),
+  Crew: t("Crew"),
+  Editing: t("Editing"),
+  "Costume & Make-Up": t("Costume & Make-Up"),
+  "Visual Effects": t("Visual Effects"),
+  Lighting: t("Lighting"),
+  Creator: t("Creator"),
+};
+const departmentName = (department: string) => departmentNames[department] ?? department;
+
+function shownPerson(person: TmdbPerson | null): TmdbPerson | null {
+  if (!person) return null;
+  return {
+    ...person,
+    ...(person.department && { department: departmentName(person.department) }),
+    groups: person.groups.map((group) => ({ ...group, label: departmentName(group.label) })),
+  };
+}
+
 export type CreditSort = "popular" | "newest";
 
 // Most popular first, or newest first with undated (announced) titles on top.
@@ -135,7 +165,11 @@ const tmdbPersonQuery = (key: string, id: number) =>
 // (the page says how to add one), `data: null` when TMDB doesn't know the id.
 export function useTmdbPerson(id: number) {
   const key = useQuery(tmdbKeyQuery).data;
-  const person = useQuery({ ...tmdbPersonQuery(key ?? "", id), enabled: Boolean(key) });
+  const person = useQuery({
+    ...tmdbPersonQuery(key ?? "", id),
+    enabled: Boolean(key),
+    select: shownPerson,
+  });
   return {
     key: key === undefined ? undefined : Boolean(key),
     person: key ? person.data : undefined,
@@ -155,6 +189,11 @@ export type PersonHit = {
 };
 
 const peopleLimit = 20;
+
+const shownHits = (hits: PersonHit[]): PersonHit[] =>
+  hits.map((hit) =>
+    hit.department ? { ...hit, department: departmentName(hit.department) } : hit,
+  );
 
 export function parseTmdbPeople(answer: unknown): PersonHit[] {
   return list(record(answer)["results"])
@@ -191,6 +230,7 @@ export function useTmdbPeople(term: string | undefined, enabled: boolean): Perso
   const found = useQuery({
     ...tmdbPeopleQuery(key ?? "", term ?? ""),
     enabled: Boolean(enabled && key && term),
+    select: shownHits,
   });
   return key && term && enabled ? found.data : undefined;
 }

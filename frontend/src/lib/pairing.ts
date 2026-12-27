@@ -9,6 +9,7 @@ import { Service as Pairing } from "@bindings/pairing";
 import type { Applied, ProfileMatch } from "@bindings/pairing";
 import { Service as Shell } from "@bindings/shell";
 
+import { locale, t } from "@/lib/i18n";
 import { deviceName, isIOS } from "@/lib/platform";
 
 export { Pairing, Shell };
@@ -73,121 +74,139 @@ export function pairingProblem(error: unknown, sending: boolean): PairingProblem
       return undefined;
     case "wrong_account":
       return {
-        title: "Sign in to the same Nuvio account on both devices",
-        description: "Profiles are matched through your Nuvio account.",
+        title: t("Sign in to the same Nuvio account on both devices"),
+        description: t("Profiles are matched through your Nuvio account."),
       };
     case "not_signed_in":
       return {
-        title: "Sign in to Nuvio first",
-        description: "Profiles are matched through your Nuvio account.",
+        title: t("Sign in to Nuvio first"),
+        description: t("Profiles are matched through your Nuvio account."),
       };
     case "expired":
-      return { title: "The code expired", description: "Show a new one on the other device." };
+      return {
+        title: t("The code expired"),
+        description: t("Show a new one on the other device."),
+      };
     case "used":
       return {
-        title: "This code was already used",
-        description: "A code works once. Show a new one on the other device.",
+        title: t("This code was already used"),
+        description: t("A code works once. Show a new one on the other device."),
       };
     case "too_many_tries":
-      return { title: "Too many wrong tries", description: "Show a new code on the other device." };
+      return {
+        title: t("Too many wrong tries"),
+        description: t("Show a new code on the other device."),
+      };
     case "refused":
       return {
-        title: "The other device didn’t accept the code",
-        description: "Check the words, or show a new code on the other device.",
+        title: t("The other device didn’t accept the code"),
+        description: t("Check the words, or show a new code on the other device."),
       };
     case "local_network":
       return {
-        title: "Peli can’t reach your other device",
-        description:
+        title: t("Peli can’t reach your other device"),
+        description: t(
           "Turn on Local Network for Peli in Settings, and check both are on the same Wi-Fi.",
+        ),
         settings: true,
       };
     case "unreachable":
       return {
-        title: "Peli can’t reach your other device",
+        title: t("Peli can’t reach your other device"),
         description: isIOS()
-          ? "Check both are on the same Wi-Fi, and that Local Network is on for Peli in Settings. Some networks keep devices apart: try your home Wi-Fi."
-          : "Check both are on the same Wi-Fi. Some networks keep devices apart: try your home Wi-Fi.",
+          ? t(
+              "Check both are on the same Wi-Fi, and that Local Network is on for Peli in Settings. Some networks keep devices apart: try your home Wi-Fi.",
+            )
+          : t(
+              "Check both are on the same Wi-Fi. Some networks keep devices apart: try your home Wi-Fi.",
+            ),
         settings: isIOS(),
       };
     case "no_network":
       return {
-        title: "Not on a Wi-Fi network",
-        description: "Connect both devices to the same Wi-Fi.",
+        title: t("Not on a Wi-Fi network"),
+        description: t("Connect both devices to the same Wi-Fi."),
       };
     case "no_sender":
       return {
-        title: "No Mac is showing that phrase",
-        description:
+        title: t("No Mac is showing that phrase"),
+        description: t(
           "Check the words, and that the other Mac is on this Wi-Fi with its code still showing.",
+        ),
       };
     case "nothing_to_send":
       return {
-        title: "Nothing to send",
-        description: "Connect SIMKL or AniList on a profile here first, or include the TMDB key.",
+        title: t("Nothing to send"),
+        description: t(
+          "Connect SIMKL or AniList on a profile here first, or include the TMDB key.",
+        ),
       };
     case "bad_code":
-      return { title: "That isn’t a Peli pairing code" };
+      return { title: t("That isn’t a Peli pairing code") };
     case "bad_phrase":
       return {
-        title: "That isn’t a pairing phrase",
-        description: "It’s the six words the other Mac shows.",
+        title: t("That isn’t a pairing phrase"),
+        description: t("It’s the six words the other Mac shows."),
       };
     case "wrong_way":
       return sending
         ? {
-            title: "That device is offering its connections",
-            description: "To copy them here, choose Copy from another device instead.",
+            title: t("That device is offering its connections"),
+            description: t("To copy them here, choose Copy from another device instead."),
           }
         : {
-            title: "That device is waiting to receive",
-            description: "To send to it, choose Add to another device here instead.",
+            title: t("That device is waiting to receive"),
+            description: t("To send to it, choose Add to another device here instead."),
           };
     case "bad_bundle":
       return {
-        title: "The other device sent something Peli can’t read",
-        description: "Update Peli on both devices.",
+        title: t("The other device sent something Peli can’t read"),
+        description: t("Update Peli on both devices."),
       };
     case "kids_profile":
-      return { title: "Kids profiles don’t connect to trackers" };
+      return { title: t("Kids profiles don’t connect to trackers") };
     case "camera_denied":
       return {
-        title: "Camera access is off for Peli",
-        description: "Turn it on in Settings to scan the code.",
+        title: t("Camera access is off for Peli"),
+        description: t("Turn it on in Settings to scan the code."),
         settings: true,
       };
     case "no_scanner":
-      return { title: "This device has no camera to scan with" };
+      return { title: t("This device has no camera to scan with") };
     case "nothing_held":
-      return { title: "Nothing was received", description: "Start again." };
+      return { title: t("Nothing was received"), description: t("Start again.") };
     default:
       return {
-        title: "Couldn’t pair",
+        title: t("Couldn’t pair"),
         description: error instanceof Error ? error.message : undefined,
       };
   }
 }
 
-// "SIMKL and AniList", "SIMKL", "AniList", or "".
-function services(simkl: boolean, anilist: boolean) {
-  return [simkl && "SIMKL", anilist && "AniList"].filter(Boolean).join(" and ");
+// "SIMKL and AniList" in the app's language, leaving out what isn't there.
+function listed(names: (string | false | undefined)[]) {
+  return new Intl.ListFormat(locale(), { type: "conjunction" }).format(
+    names.filter((name): name is string => typeof name === "string" && name !== ""),
+  );
 }
 
 // The toast after keeping: "Connected SIMKL and AniList from Kevin's Mac".
 export function appliedMessage(applied: Applied): string {
-  const from = applied.sender.deviceName || "your other device";
-  const what = services(applied.simkl, applied.anilist);
-  if (what && applied.tmdbKey) return `Connected ${what} and the TMDB key from ${from}`;
-  if (what) return `Connected ${what} from ${from}`;
-  if (applied.tmdbKey) return `Added the TMDB key from ${from}`;
-  return `Nothing was kept from ${from}`;
+  const device = applied.sender.deviceName || t("your other device");
+  const what = listed([applied.simkl && "SIMKL", applied.anilist && "AniList"]);
+  if (what && applied.tmdbKey)
+    return t("Connected {services} and the TMDB key from {device}", { services: what, device });
+  if (what) return t("Connected {services} from {device}", { services: what, device });
+  if (applied.tmdbKey) return t("Added the TMDB key from {device}", { device });
+  return t("Nothing was kept from {device}", { device });
 }
 
 // One summary line for a sent profile: "SIMKL (kevin) and AniList (kev)".
 export function profileServices(p: ProfileMatch) {
-  return [p.simklUser && `SIMKL (${p.simklUser})`, p.anilistUser && `AniList (${p.anilistUser})`]
-    .filter(Boolean)
-    .join(" and ");
+  return listed([
+    p.simklUser && `SIMKL (${p.simklUser})`,
+    p.anilistUser && `AniList (${p.anilistUser})`,
+  ]);
 }
 
 // The QR code's modules as an SVG image, black on transparent (as the

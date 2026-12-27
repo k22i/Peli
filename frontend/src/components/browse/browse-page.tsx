@@ -39,6 +39,7 @@ import {
 } from "@/lib/browse";
 import { menuTitle } from "@/lib/title-actions";
 import { useLeaveOutAnime } from "@/lib/anime";
+import { t } from "@/lib/i18n";
 import { busyRetry, isBusy } from "@/lib/busy";
 import { trimWebCache } from "@/lib/diagnostics";
 import { useAnimePosterAddon, useFollowAnime } from "@/lib/anime-titles";
@@ -199,7 +200,7 @@ function Browse({ kind, profile }: { kind: BrowseKind; profile: Profile }) {
       }
       rail={
         <ChipRail
-          aria-label="Catalogs"
+          aria-label={t("Catalogs")}
           value={[selected.ref]}
           onValueChange={(value: string[]) => {
             const [ref] = value;
@@ -238,8 +239,10 @@ function FilterSelect({
   value: string;
   onChange: (value: string) => void;
 }) {
+  // filter.label is a code; these are what's shown for it.
+  const year = filter.label === "Year";
   const items = [
-    ...(filter.required ? [] : [{ value: "", label: `All ${filter.label.toLowerCase()}s` }]),
+    ...(filter.required ? [] : [{ value: "", label: year ? t("All years") : t("All genres") }]),
     ...filter.options.map((option) => ({ value: option, label: option })),
   ];
   return (
@@ -247,7 +250,7 @@ function FilterSelect({
       items={items}
       value={value}
       onValueChange={(next) => onChange(next ?? "")}
-      aria-label={filter.label}
+      aria-label={year ? t("Year") : t("Genre")}
       className="w-44"
     />
   );
@@ -342,9 +345,9 @@ function CatalogGrid({
   if (!pages.data) {
     return (
       <Notice
-        title={`Couldn’t load ${label}`}
-        description="The addon didn’t answer. It may be down, or you may be offline."
-        action={<Button onClick={() => void pages.refetch()}>Try again</Button>}
+        title={t("Couldn’t load {name}", { name: label })}
+        description={t("The addon didn’t answer. It may be down, or you may be offline.")}
+        action={<Button onClick={() => void pages.refetch()}>{t("Try again")}</Button>}
       />
     );
   }
@@ -352,8 +355,12 @@ function CatalogGrid({
   if (metas.length === 0 && !hasNextPage) {
     return (
       <Notice
-        title="Nothing here"
-        description={genre ? `${label} has nothing for ${genre}.` : `${label} is empty.`}
+        title={t("Nothing here")}
+        description={
+          genre
+            ? t("{name} has nothing for {genre}.", { name: label, genre })
+            : t("{name} is empty.", { name: label })
+        }
       />
     );
   }
@@ -383,11 +390,11 @@ function CatalogGrid({
         {(isFetchingNextPage || held) && busy ? (
           <BusyLine />
         ) : isFetchingNextPage || held ? (
-          <Spinner aria-label="Loading more" />
+          <Spinner aria-label={t("Loading more")} />
         ) : (
           pages.isFetchNextPageError && (
             <Button variant="outline" onClick={() => void fetchNextPage()}>
-              Couldn’t load more. Try again
+              {t("Couldn’t load more. Try again")}
             </Button>
           )
         )}
@@ -396,7 +403,7 @@ function CatalogGrid({
   );
 }
 
-const busyText = "AniList is busy, trying again…";
+const busyText = t("AniList is busy, trying again…");
 
 // The grid while AniList's rate limit runs (#128): it fills in by itself.
 function BusyNotice() {
@@ -417,15 +424,28 @@ function BusyLine() {
   );
 }
 
+const noCatalogs: Record<BrowseKind, { title: string; description: string }> = {
+  movie: {
+    title: t("No movies to browse"),
+    description: t("None of your addons lists movies. Install or turn on one that does."),
+  },
+  series: {
+    title: t("No shows to browse"),
+    description: t("None of your addons lists shows. Install or turn on one that does."),
+  },
+  anime: {
+    title: t("No anime to browse"),
+    description: t("None of your addons lists anime. Install or turn on one that does."),
+  },
+};
+
 function NoCatalogs({ kind }: { kind: BrowseKind }) {
-  const title = browseTitle(kind).toLowerCase();
   return (
     <Notice
-      title={`No ${title} to browse`}
-      description={`None of your addons lists ${title}. Install or turn on one that does.`}
+      {...noCatalogs[kind]}
       action={
         <Link to="/addons" className={buttonVariants({ variant: "outline" })}>
-          Manage addons
+          {t("Manage addons")}
         </Link>
       }
     />

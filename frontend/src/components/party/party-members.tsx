@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { toastManager } from "@/components/ui/toast";
+import { t, tn } from "@/lib/i18n";
 import { errorCode, memberStatus, Party, partyProblem, type Member } from "@/lib/party";
 import { cn } from "@/lib/utils";
 
@@ -33,15 +34,17 @@ export function PartyMembers({
     Party.RemoveMember(member.id).catch((error: unknown) =>
       toastManager.add({
         type: "error",
-        title: `Couldn’t remove ${member.name}`,
+        title: t("Couldn’t remove {name}", { name: member.name }),
         description: partyProblem(errorCode(error)),
       }),
     );
   };
   return (
-    <section aria-label="People" className="flex flex-col gap-1">
+    <section aria-label={t("People")} className="flex flex-col gap-1">
       <p className="px-1 pb-1 text-small text-muted-foreground tnum">
-        {members.length} of {maxMembers} seats
+        {tn(maxMembers, "{members} of {count} seat", "{members} of {count} seats", {
+          members: members.length,
+        })}
       </p>
       <ul className="flex flex-col">
         {members.map((member) => (
@@ -57,11 +60,13 @@ export function PartyMembers({
             <div className="flex min-w-0 flex-1 flex-col">
               <p className="flex items-center gap-1.5 truncate text-body font-[590]">
                 {member.name}
-                {member.you && <span className="font-normal text-muted-foreground">(you)</span>}
+                {member.you && (
+                  <span className="font-normal text-muted-foreground">{t("(you)")}</span>
+                )}
                 {member.host && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-sun/15 px-1.5 py-0.5 text-[0.6875rem] font-[650] text-sun-ink">
                     <Crown aria-hidden className="size-3" />
-                    Host
+                    {t("Host")}
                   </span>
                 )}
               </p>
@@ -81,7 +86,7 @@ export function PartyMembers({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label={`Remove ${member.name}`}
+                aria-label={t("Remove {name}", { name: member.name })}
                 // 44 pt for a finger (ADR-0063).
                 className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                 onClick={() => setRemoving(member)}
@@ -98,15 +103,17 @@ export function PartyMembers({
       >
         <AlertDialogPopup>
           <AlertDialogHeader>
-            <AlertDialogTitle>Remove {removing?.name}?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {t("Remove {name}?", { name: removing?.name ?? "" })}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              They won’t be able to join this party again.
+              {t("They won’t be able to join this party again.")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
+            <AlertDialogClose render={<Button variant="ghost" />}>{t("Cancel")}</AlertDialogClose>
             <Button variant="destructive" onClick={() => removing && remove(removing)}>
-              Remove
+              {t("Remove")}
             </Button>
           </AlertDialogFooter>
         </AlertDialogPopup>

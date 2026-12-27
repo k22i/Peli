@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { FocusScreen, glassButton, pillButton } from "@/components/account/focus-screen";
 import { Button } from "@/components/ui/button";
 import { reportError } from "@/lib/diagnostics";
+import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 // What a page that failed to render shows instead of nothing (#127): the
@@ -28,10 +29,10 @@ export function ErrorScreen({ error, reset }: ErrorComponentProps) {
       <header className="flex flex-col items-center gap-4">
         <TriangleAlert className="size-10 text-sun" aria-hidden />
         <h1 className="font-display text-[2.5rem] leading-none tracking-[-0.01em]">
-          Something went wrong
+          {t("Something went wrong")}
         </h1>
         <p className="max-w-sm text-[0.9375rem] text-pretty text-muted-foreground">
-          Peli couldn’t show this page. Reloading usually fixes it.
+          {t("Peli couldn’t show this page. Reloading usually fixes it.")}
         </p>
       </header>
 
@@ -43,17 +44,17 @@ export function ErrorScreen({ error, reset }: ErrorComponentProps) {
           onClick={() => window.location.reload()}
         >
           <RotateCw />
-          Reload
+          {t("Reload")}
         </Button>
         <Button size="lg" variant="ghost" className={cn(pillButton, glassButton)} onClick={goHome}>
           <House />
-          Go Home
+          {t("Go Home")}
         </Button>
       </div>
 
       {message && (
         <details className="w-full rounded-xl bg-foreground/5 px-4 py-3 text-start text-small text-muted-foreground">
-          <summary className="cursor-default font-medium text-foreground">Details</summary>
+          <summary className="cursor-default font-medium text-foreground">{t("Details")}</summary>
           <p className="mt-2 font-mono text-xs break-words">{message}</p>
         </details>
       )}

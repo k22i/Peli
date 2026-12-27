@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { useHasAddonChannels } from "@/lib/addon-channels";
+import { t } from "@/lib/i18n";
 import {
   channelsIn,
   favouritesGroup,
@@ -68,11 +69,11 @@ export function LivePage() {
       <LiveFrame field={field}>
         <Notice
           icon={RadioTower}
-          title="No Live TV yet"
-          description="Add a playlist or an Xtream login in Settings › Live TV."
+          title={t("No Live TV yet")}
+          description={t("Add a playlist or an Xtream login in Settings › Live TV.")}
           action={
             <Link to="/settings" search={{ section: "livetv" }} className={buttonVariants()}>
-              Open Settings
+              {t("Open Settings")}
             </Link>
           }
         />
@@ -83,7 +84,7 @@ export function LivePage() {
   const chips = (
     <ChipRail
       railClassName="min-w-0 flex-1"
-      aria-label="Group"
+      aria-label={t("Group")}
       value={[group || allChip]}
       onValueChange={(value: string[]) => {
         const [next] = value;
@@ -98,8 +99,8 @@ export function LivePage() {
         });
       }}
     >
-      <Chip value={allChip}>All</Chip>
-      {favourites.length > 0 && <Chip value={favouritesGroup}>Favourites</Chip>}
+      <Chip value={allChip}>{t("All")}</Chip>
+      {favourites.length > 0 && <Chip value={favouritesGroup}>{t("Favourites")}</Chip>}
       {groupsOf(channels).map((value) => (
         <Chip key={value} value={value}>
           {groupLabel(value)}
@@ -125,7 +126,7 @@ export function LivePage() {
           ))}
         </div>
       ) : shown.length === 0 && channels.length > 0 ? (
-        <Notice title="No channels match" description="Try another group or filter." />
+        <Notice title={t("No channels match")} description={t("Try another group or filter.")} />
       ) : search.view === "guide" ? (
         <GuideGrid channels={shown} group={group} />
       ) : (
@@ -153,7 +154,7 @@ function LiveFrame({
   if (compact) {
     return (
       <CompactLibraryFrame
-        title="Live TV"
+        title={t("Live TV")}
         switcher={field ? <ViewSwitch compact /> : undefined}
         rail={chips}
       >
@@ -164,7 +165,7 @@ function LiveFrame({
   }
   return (
     <BrowseFrame
-      title="Live TV"
+      title={t("Live TV")}
       filter={
         field ? (
           <>
@@ -205,27 +206,27 @@ function ViewSwitch({ compact = false }: { compact?: boolean }) {
     >
       {compact ? (
         <TabsList
-          aria-label="View"
+          aria-label={t("View")}
           className="grid h-9 w-full grid-cols-2 gap-0 rounded-[9px] bg-foreground/7 p-0.5 text-muted-foreground *:data-[slot=tab-indicator]:rounded-[7px] *:data-[slot=tab-indicator]:bg-background *:data-[slot=tab-indicator]:shadow-card dark:*:data-[slot=tab-indicator]:bg-foreground/16 dark:*:data-[slot=tab-indicator]:shadow-none"
         >
           <TabsTab value="channels" className={segment}>
-            Channels
+            {t("Channels")}
           </TabsTab>
           <TabsTab value="guide" className={segment}>
-            Guide
+            {t("Guide")}
           </TabsTab>
         </TabsList>
       ) : (
         <span className="inline-flex rounded-full bg-foreground/7 p-1">
           <TabsList
-            aria-label="View"
+            aria-label={t("View")}
             className="gap-x-1 rounded-full bg-transparent p-0 text-muted-foreground *:data-[slot=tab-indicator]:rounded-full *:data-[slot=tab-indicator]:bg-background *:data-[slot=tab-indicator]:shadow-card dark:*:data-[slot=tab-indicator]:bg-foreground/16 dark:*:data-[slot=tab-indicator]:shadow-none"
           >
             <TabsTab value="channels" className="rounded-full px-4">
-              Channels
+              {t("Channels")}
             </TabsTab>
             <TabsTab value="guide" className="rounded-full px-4">
-              Guide
+              {t("Guide")}
             </TabsTab>
           </TabsList>
         </span>
@@ -242,8 +243,8 @@ function FilterField({ value, onChange }: { value: string; onChange: (value: str
   return (
     <Input
       type="search"
-      aria-label="Filter channels"
-      placeholder="Filter channels"
+      aria-label={t("Filter channels")}
+      placeholder={t("Filter channels")}
       value={value}
       onChange={(event) => onChange(event.target.value)}
       className="w-56 max-md:w-full"

@@ -13,6 +13,7 @@ import { BackButton } from "@/components/title/back-button";
 import { useOpenRelated } from "@/components/title/related-rows";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { locale, t } from "@/lib/i18n";
 import { currentProfileQuery } from "@/lib/profile";
 import {
   sortCredits,
@@ -46,7 +47,7 @@ export function PersonPage() {
               // checked against them, so nothing is listed (fail closed). The
               // same while the profile is still loading.
               <p className="px-page text-muted-foreground">
-                Films and series aren’t shown on a kids profile.
+                {t("Films and series aren’t shown on a kids profile.")}
               </p>
             ) : (
               <Filmography groups={person.groups} />
@@ -58,9 +59,9 @@ export function PersonPage() {
         <div className="pt-16">
           <Notice
             icon={UserRound}
-            title="Couldn’t load this person"
-            description="TMDB didn’t answer. It may be down, or you may be offline."
-            action={<Button onClick={refetch}>Try again</Button>}
+            title={t("Couldn’t load this person")}
+            description={t("TMDB didn’t answer. It may be down, or you may be offline.")}
+            action={<Button onClick={refetch}>{t("Try again")}</Button>}
           />
         </div>
       ) : (
@@ -75,11 +76,13 @@ function NoKey() {
     <div className="pt-16">
       <Notice
         icon={KeyRound}
-        title="People come from TMDB"
-        description="Add your own TMDB key to see biographies and filmographies. It’s free and optional."
+        title={t("People come from TMDB")}
+        description={t(
+          "Add your own TMDB key to see biographies and filmographies. It’s free and optional.",
+        )}
         action={
           <Link to="/settings" search={{ section: "content" }} className={buttonVariants()}>
-            Open settings
+            {t("Open settings")}
           </Link>
         }
       />
@@ -92,8 +95,8 @@ function Missing() {
     <div className="pt-16">
       <Notice
         icon={UserRound}
-        title="TMDB doesn’t know this person"
-        description="There’s nothing to show for them."
+        title={t("TMDB doesn’t know this person")}
+        description={t("There’s nothing to show for them.")}
       />
     </div>
   );
@@ -114,7 +117,10 @@ function HeaderSkeleton() {
   );
 }
 
-const dateFormat = new Intl.DateTimeFormat(undefined, {
+// The two kinds of work Peli words itself; TMDB's departments stay as sent.
+const kinds: Partial<Record<string, string>> = { Acting: t("Acting"), Crew: t("Crew") };
+
+const dateFormat = new Intl.DateTimeFormat(locale(), {
   day: "numeric",
   month: "long",
   year: "numeric",
@@ -130,13 +136,16 @@ const formatDay = (day: string) => {
 function facts(person: TmdbPerson): string[] {
   const out: string[] = [];
   if (person.born) {
+    const date = formatDay(person.born);
     out.push(
-      `Born ${formatDay(person.born)}${person.birthplace ? ` in ${person.birthplace}` : ""}`,
+      person.birthplace
+        ? t("Born {date} in {place}", { date, place: person.birthplace })
+        : t("Born {date}", { date }),
     );
   } else if (person.birthplace) {
-    out.push(`Born in ${person.birthplace}`);
+    out.push(t("Born in {place}", { place: person.birthplace }));
   }
-  if (person.died) out.push(`Died ${formatDay(person.died)}`);
+  if (person.died) out.push(t("Died {date}", { date: formatDay(person.died) }));
   return out;
 }
 
@@ -155,7 +164,11 @@ function Header({ person }: { person: TmdbPerson }) {
         <Artwork src={person.photo} use="avatar" title={person.name} />
       </div>
       <div className="flex min-w-0 max-w-prose flex-col gap-3 pb-2">
-        {person.department && <p className="type-eyebrow text-sun-ink">{person.department}</p>}
+        {person.department && (
+          <p className="type-eyebrow text-sun-ink">
+            {kinds[person.department] ?? person.department}
+          </p>
+        )}
         <h1 className="type-display text-balance">{person.name}</h1>
         {lines.length > 0 && (
           <ul className="flex flex-col text-small text-muted-foreground tnum">
@@ -178,7 +191,7 @@ function Header({ person }: { person: TmdbPerson }) {
                 aria-expanded={more}
                 onClick={() => setMore((value) => !value)}
               >
-                {more ? "Show less" : "Read more"}
+                {more ? t("Show less") : t("Read more")}
               </Button>
             )}
           </div>
@@ -206,7 +219,7 @@ function Filmography({ groups }: { groups: CreditGroup[] }) {
   return (
     <div className="flex flex-col gap-10">
       <ChipGroup
-        aria-label="Sort"
+        aria-label={t("Sort")}
         className="px-page"
         value={[sort]}
         onValueChange={(value: string[]) => {
@@ -214,23 +227,20 @@ function Filmography({ groups }: { groups: CreditGroup[] }) {
           if (next === "popular" || next === "newest") setSort(next);
         }}
       >
-        <Chip value="popular">Popular</Chip>
-        <Chip value="newest">Newest</Chip>
+        <Chip value="popular">{t("Popular")}</Chip>
+        <Chip value="newest">{t("Newest")}</Chip>
       </ChipGroup>
-      {groups.map((group) => (
+      {groups.map((group, index) => (
         <section
           key={group.label}
-          aria-labelledby={`credits-${group.label}`}
+          aria-labelledby={`credits-${index}`}
           className="flex flex-col gap-4"
         >
-          <h2
-            id={`credits-${group.label}`}
-            className="px-page font-display text-[2.25rem] leading-none"
-          >
-            {group.label}
+          <h2 id={`credits-${index}`} className="px-page font-display text-[2.25rem] leading-none">
+            {kinds[group.label] ?? group.label}
           </h2>
           <PosterGrid
-            label={group.label}
+            label={kinds[group.label] ?? group.label}
             items={sortCredits(group.credits, sort)}
             getKey={(credit) => `${credit.media}:${credit.tmdb}`}
             renderItem={(credit) => (

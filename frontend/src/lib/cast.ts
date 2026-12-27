@@ -15,6 +15,7 @@ import type { Source } from "@bindings/streams";
 import { toastManager } from "@/components/ui/toast";
 import type { Stream } from "@/lib/addon-protocol";
 import { errorCode } from "@/lib/error-code";
+import { t } from "@/lib/i18n";
 import { isDownloadSource } from "@/lib/playback";
 import type { PlayerState } from "@/lib/player";
 import {
@@ -87,23 +88,23 @@ export function useCast(): CastState {
 export function castProblem(code: string | undefined): string {
   switch (code) {
     case "unreachable":
-      return "The TV doesn’t answer. Check that it’s on and on the same Wi-Fi.";
+      return t("The TV doesn’t answer. Check that it’s on and on the same Wi-Fi.");
     case "format":
-      return "This TV can’t play this file’s format.";
+      return t("This TV can’t play this file’s format.");
     case "refused":
-      return "The TV wouldn’t play this. Try another stream.";
+      return t("The TV wouldn’t play this. Try another stream.");
     case "lost":
-      return "The connection to the TV dropped.";
+      return t("The connection to the TV dropped.");
     case "not_found":
-      return "That TV isn’t on the network any more.";
+      return t("That TV isn’t on the network any more.");
     case "torrent":
-      return "Torrent streams can’t play on a TV.";
+      return t("Torrent streams can’t play on a TV.");
     case "unsupported":
-      return "Playing on a TV isn’t available on this device.";
+      return t("Playing on a TV isn’t available on this device.");
     case "invalid":
-      return "Peli couldn’t send this to the TV.";
+      return t("Peli couldn’t send this to the TV.");
     default:
-      return "Casting didn’t work. Try again.";
+      return t("Casting didn’t work. Try again.");
   }
 }
 

@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { skip, type PlaybackControls } from "@/components/player/use-playback-controls";
 import { haptic } from "@/lib/haptics";
+import { t } from "@/lib/i18n";
 import { segmentAt, type Segment } from "@/lib/markers";
 
 // How long "Start over" is offered once a resumed file plays.
@@ -60,7 +61,9 @@ export function useSegmentSkip({
   const autoSkip = skipIntros && !dragging;
   const skipNow = useEffectEvent((skipping: Segment) => {
     skipSegment(skipping);
-    setNotice({ text: skipping.kind === "recap" ? "Skipped the recap" : "Skipped the intro" });
+    setNotice({
+      text: skipping.kind === "recap" ? t("Skipped the recap") : t("Skipped the intro"),
+    });
   });
   const autoSkipping = segment && autoSkip && segment.kind !== "credits" ? segment : undefined;
   const autoKey = autoSkipping && `${autoSkipping.kind}:${autoSkipping.start}`;
@@ -165,7 +168,7 @@ export function useTapSkip({
         return;
       }
       seek(position + side * skip);
-      setNotice({ text: side < 0 ? "−10 s" : "+10 s" });
+      setNotice({ text: side < 0 ? t("−10 s") : t("+10 s") });
       return;
     }
     clearTimeout(last?.timer);

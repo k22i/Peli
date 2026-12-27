@@ -33,6 +33,7 @@ import type { SleepControls } from "@/components/player/use-sleep-timer";
 import type { SubtitleTracks } from "@/components/player/use-subtitle-tracks";
 import { chapterAt } from "@/lib/chapters";
 import { feature } from "@/lib/features";
+import { t } from "@/lib/i18n";
 import { formatTime, type PlayerState } from "@/lib/player";
 import type { useSeekPreviews } from "@/lib/previews";
 import { sleepChoiceOf, sleepHint } from "@/lib/sleep-timer";
@@ -131,7 +132,7 @@ export function DesktopControls({
 
   const playButton = (
     <ControlButton
-      label={paused ? "Play" : "Pause"}
+      label={paused ? t("Play") : t("Pause")}
       icon={paused ? Play : Pause}
       onClick={togglePause}
       aria-keyshortcuts="Space K"
@@ -152,7 +153,7 @@ export function DesktopControls({
   );
   const miniButton = feature("miniPlayer") && (
     <ControlButton
-      label={mini ? "Exit mini player" : "Mini player"}
+      label={mini ? t("Exit mini player") : t("Mini player")}
       icon={PictureInPicture2}
       onClick={toggleMini}
       aria-keyshortcuts="I"
@@ -192,7 +193,7 @@ export function DesktopControls({
               : "pt-3 pr-5 pl-[5.75rem]",
         )}
       >
-        <ControlButton label="Back" icon={ChevronLeft} onClick={leave} raised />
+        <ControlButton label={t("Back")} icon={ChevronLeft} onClick={leave} raised />
         {playing?.title && (
           <div
             className={cn(
@@ -232,7 +233,7 @@ export function DesktopControls({
           <div className="ms-auto flex shrink-0 items-center gap-1">
             {torrentStatus?.active && (
               <p
-                aria-label="Torrent status"
+                aria-label={t("Torrent status")}
                 className="me-2 rounded-full bg-black/45 px-3 py-1.5 text-small text-white/85 tnum backdrop-blur-md"
               >
                 {torrentStatusText(torrentStatus)}
@@ -240,7 +241,7 @@ export function DesktopControls({
             )}
             {feature("party") && (watching || party) && (
               <ControlButton
-                label={party ? "Watch party" : "Start a watch party"}
+                label={party ? t("Watch party") : t("Start a watch party")}
                 icon={Users}
                 onClick={openParty}
                 aria-keyshortcuts="W"
@@ -254,7 +255,7 @@ export function DesktopControls({
             )}
             {episodeList.length > 0 && (
               <ControlButton
-                label="Episodes"
+                label={t("Episodes")}
                 icon={Layers}
                 onClick={openEpisodes}
                 aria-keyshortcuts="E"
@@ -263,7 +264,7 @@ export function DesktopControls({
             )}
             {watching && feature("streamSwitcher") && (
               <ControlButton
-                label="Streams"
+                label={t("Streams")}
                 icon={ListVideo}
                 onClick={openSwitcher}
                 aria-keyshortcuts="S"
@@ -272,7 +273,7 @@ export function DesktopControls({
             )}
             {desktopControls && (
               <ControlButton
-                label="Keyboard shortcuts"
+                label={t("Keyboard shortcuts")}
                 icon={Keyboard}
                 onClick={() => {
                   setPanel(undefined);
@@ -286,7 +287,7 @@ export function DesktopControls({
             {miniButton}
             {desktopControls && (
               <ControlButton
-                label={fullscreen ? "Exit full screen" : "Full screen"}
+                label={fullscreen ? t("Exit full screen") : t("Full screen")}
                 icon={fullscreen ? Minimize : Maximize}
                 onClick={toggleFullscreen}
                 aria-keyshortcuts="F"
@@ -380,7 +381,7 @@ export function DesktopControls({
             {!touch && <div className="flex items-center gap-1">{volumeControl}</div>}
             <div className="flex items-center gap-4">
               <ControlButton
-                label="Back 10 seconds"
+                label={t("Back 10 seconds")}
                 icon={RotateCcw}
                 aria-keyshortcuts="ArrowLeft"
                 onClick={() => seek(position - skip)}
@@ -389,7 +390,7 @@ export function DesktopControls({
               />
               {playButton}
               <ControlButton
-                label="Forward 10 seconds"
+                label={t("Forward 10 seconds")}
                 icon={RotateCw}
                 aria-keyshortcuts="ArrowRight"
                 onClick={() => seek(position + skip)}
@@ -414,7 +415,7 @@ export function DesktopControls({
               )}
               {ready && subtitlesMenu && (
                 <PanelButton
-                  label="Subtitles"
+                  label={t("Subtitles")}
                   icon={Captions}
                   active={panel !== undefined && panel !== "audio"}
                   on={subtitleId > 0}
@@ -424,7 +425,7 @@ export function DesktopControls({
               )}
               {ready && audioTracks.length > 1 && (
                 <PanelButton
-                  label="Audio"
+                  label={t("Audio")}
                   icon={AudioLines}
                   active={panel === "audio"}
                   onClick={() => openPanel("audio")}
@@ -432,7 +433,7 @@ export function DesktopControls({
               )}
               {ready && feature("playerPanels") && (
                 <PanelButton
-                  label="Picture and sound"
+                  label={t("Picture and sound")}
                   icon={SlidersHorizontal}
                   active={pictureOpen}
                   on={picture.changed}
@@ -453,7 +454,7 @@ export function DesktopControls({
                   loop={{
                     loop,
                     onNext: stepLoop,
-                    onClear: () => changeLoop({}, "A–B loop off"),
+                    onClear: () => changeLoop({}, t("A–B loop off")),
                   }}
                   onScreenshot={takeScreenshot}
                   stats={{ open: statsOpen, onToggle: () => setStatsOpen(!statsOpen) }}

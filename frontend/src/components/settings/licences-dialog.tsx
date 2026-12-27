@@ -11,13 +11,14 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { t } from "@/lib/i18n";
 import { noticesQuery } from "@/lib/licences";
 import type { Component } from "@bindings/licences";
 
 const kindLabel: Record<string, string> = {
-  native: "Playback engine",
+  native: t("Playback engine"),
   go: "Go",
-  npm: "Interface",
+  npm: t("Interface"),
 };
 
 // Peli's own licence and the notices of everything it includes (#18). The
@@ -26,13 +27,15 @@ export function LicencesDialog({ labelledBy }: { labelledBy: string }) {
   return (
     <Dialog>
       <DialogTrigger aria-labelledby={labelledBy} render={<Button variant="outline" size="sm" />}>
-        View
+        {t("View")}
       </DialogTrigger>
       <DialogPopup className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Licences</DialogTitle>
+          <DialogTitle>{t("Licences")}</DialogTitle>
           <DialogDescription>
-            Peli is free software under the MIT licence. It includes the open-source software below.
+            {t(
+              "Peli is free software under the MIT licence. It includes the open-source software below.",
+            )}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
@@ -48,7 +51,11 @@ function Notices() {
 
   if (notices.isPending) return <Skeleton className="h-40 w-full" />;
   if (notices.isError) {
-    return <p className="text-sm text-destructive-foreground">The licences could not be loaded.</p>;
+    return (
+      <p className="text-sm text-destructive-foreground">
+        {t("The licences could not be loaded.")}
+      </p>
+    );
   }
 
   const { app, components } = notices.data;

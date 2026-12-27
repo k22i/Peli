@@ -16,6 +16,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { toastManager } from "@/components/ui/toast";
+import { t } from "@/lib/i18n";
 import {
   duration,
   errorCode,
@@ -61,18 +62,20 @@ export function PartySheet({
   const party = state?.party ?? undefined;
   const description = party
     ? party.isHost
-      ? "You’re hosting. Everyone plays from their own sources, in step with you."
-      : "Everyone plays from their own sources, in step with the host."
-    : "Invite friends on Peli or Nuvio. Everyone plays from their own sources and stays in step.";
+      ? t("You’re hosting. Everyone plays from their own sources, in step with you.")
+      : t("Everyone plays from their own sources, in step with the host.")
+    : t(
+        "Invite friends on Peli or Nuvio. Everyone plays from their own sources and stays in step.",
+      );
   if (compact) {
     return (
       <BottomSheet
         open={open}
         onOpenChange={onOpenChange}
-        label="Watch party"
+        label={t("Watch party")}
         header={
           <>
-            <BottomSheetTitle>Watch party</BottomSheetTitle>
+            <BottomSheetTitle>{t("Watch party")}</BottomSheetTitle>
             <p className="px-5 pb-3 text-center text-small text-muted-foreground">{description}</p>
           </>
         }
@@ -110,7 +113,7 @@ export function PartySheet({
               which is absolute at the top end. */}
           <div className="flex items-start gap-2 pe-8">
             <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <SheetTitle>Watch party</SheetTitle>
+              <SheetTitle>{t("Watch party")}</SheetTitle>
               <SheetDescription>{description}</SheetDescription>
             </div>
             {/* The dock (party-dock.tsx): the party stays open beside the
@@ -120,9 +123,9 @@ export function PartySheet({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Keep open beside the video"
+                aria-label={t("Keep open beside the video")}
                 aria-pressed={docked}
-                title="Keep open beside the video"
+                title={t("Keep open beside the video")}
                 onClick={() => setDocked(true)}
               >
                 <Pin />
@@ -176,10 +179,10 @@ function InParty({
     >
       <TabsList className={cn("w-full", compact && "shrink-0")}>
         <TabsTab value="party" className={tabClass}>
-          Party
+          {t("Party")}
         </TabsTab>
         <TabsTab value="chat" className={tabClass}>
-          Chat
+          {t("Chat")}
           {chat.unread > 0 && tab !== "chat" && (
             <span className="ms-1.5 grid min-w-4.5 place-items-center rounded-full bg-sun px-1 text-[0.625rem] font-[700] text-sun-foreground tnum">
               {chat.unread}
@@ -244,7 +247,7 @@ function NotInParty({
         setStarting(false);
         toastManager.add({
           type: "error",
-          title: "Couldn’t start the watch party",
+          title: t("Couldn’t start the watch party"),
           description: partyProblem(errorCode(error)),
         });
       },
@@ -262,16 +265,18 @@ function NotInParty({
             disabled={starting || state?.busy}
           >
             {starting ? <Spinner /> : <PartyPopper />}
-            Start a watch party
+            {t("Start a watch party")}
           </Button>
           <p className="text-small text-muted-foreground">
-            You’ll get a code to share. Friends join it from Peli, or from Nuvio on any device.
+            {t(
+              "You’ll get a code to share. Friends join it from Peli, or from Nuvio on any device.",
+            )}
           </p>
         </div>
       )}
       <div className="flex flex-col gap-3">
         <p className="type-eyebrow text-muted-foreground">
-          {media ? "Or join one" : "Join a watch party"}
+          {media ? t("Or join one") : t("Join a watch party")}
         </p>
         <JoinParty onJoined={onJoined} />
       </div>
@@ -299,15 +304,15 @@ export function PartyPill({
   let text: string | undefined = notice;
   let catchUp = false;
   if (!text && party.watching) {
-    if (!party.connected) text = "Reconnecting to the party…";
+    if (!party.connected) text = t("Reconnecting to the party…");
     else if (party.behind) {
-      text = `You’re ${duration(party.behindMs)} behind the party`;
+      text = t("You’re {time} behind the party", { time: duration(party.behindMs) });
       catchUp = true;
     } else if (party.waiting)
       text =
         party.waitingFor && party.waitingFor.length === 1
-          ? `Waiting for ${party.waitingFor[0]}`
-          : "Waiting for everyone";
+          ? t("Waiting for {name}", { name: party.waitingFor[0] ?? "" })
+          : t("Waiting for everyone");
   }
   if (!text) return null;
   return (
@@ -325,7 +330,7 @@ export function PartyPill({
         <span className="tnum">{text}</span>
         {catchUp && (
           <Button size="xs" variant="light" className="rounded-full" onClick={onCatchUp}>
-            Catch up
+            {t("Catch up")}
           </Button>
         )}
       </p>

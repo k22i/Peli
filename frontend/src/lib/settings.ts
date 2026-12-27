@@ -1,6 +1,7 @@
 import { queryOptions, useMutation, useQueryClient, type QueryKey } from "@tanstack/react-query";
 
 import { toastManager } from "@/components/ui/toast";
+import { locale as appLocale, t } from "@/lib/i18n";
 import { Service as Store, type DeviceSettings, type ProfileSettings } from "@bindings/store";
 
 // Settings live in the Go store (#17): a profile's follow the person
@@ -111,7 +112,7 @@ function useSaveSettings<T>(queryKey: QueryKey, save: (settings: T) => Promise<v
     },
     onError: (_error, _settings, context) => {
       queryClient.setQueryData(queryKey, context?.previous);
-      toastManager.add({ type: "error", title: "Couldn’t save that setting" });
+      toastManager.add({ type: "error", title: t("Couldn’t save that setting") });
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey }),
   });
@@ -132,7 +133,7 @@ export function useSaveDeviceSettings() {
 // "en" or "eng" → "English", in the UI's language. Some locales write
 // language names in lower case ("anglais", "inglés"); a name read from a code
 // starts each word with a capital. A track's own title is not passed through here.
-export function languageName(code: string, locale = navigator.language): string {
+export function languageName(code: string, locale = appLocale()): string {
   try {
     const names = new Intl.DisplayNames([locale], { type: "language" });
     let name = names.of(code);

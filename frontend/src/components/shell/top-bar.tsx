@@ -19,6 +19,7 @@ import { useNavSections } from "@/lib/nav-sections";
 import type { Platform } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { sections, type Section } from "@/sections";
+import { t } from "@/lib/i18n";
 
 // On screen the browse sections and Library sit together in the middle, and
 // Search closes the row as a round button. ⌘1–6 keep sections.ts's order.
@@ -61,7 +62,7 @@ function BackLink({ overArt, fallback = "/" }: { overArt: boolean; fallback?: "/
     <Button
       variant={overArt ? "media" : "ghost"}
       size="icon-lg"
-      aria-label="Back"
+      aria-label={t("Back")}
       data-over-art={overArt || undefined}
       onClick={() => (canGoBack ? router.history.back() : void navigate({ to: fallback }))}
       className={cn(
@@ -159,7 +160,7 @@ export function TopBar({
               {active && <SunDot />}
             </TooltipTrigger>
             <TooltipPopup side="bottom">
-              Search{" "}
+              {t("Search")}{" "}
               {(platform !== "ios" || keyboard) && (
                 <span className="text-muted-foreground">
                   {platform === "mac" ? "⌘F" : "Ctrl+F"}
@@ -235,7 +236,7 @@ export function TopBar({
         {/* The iPad's sections are in the bottom bar or the sidebar. */}
         {!compact && !ipad && (
           <nav
-            aria-label="Main"
+            aria-label={t("Main")}
             className="pointer-events-none absolute inset-0 flex justify-center"
           >
             <ul

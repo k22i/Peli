@@ -28,6 +28,7 @@ import { ResponsiveSelect } from "@/components/ui/responsive-select";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { useContinueWatching } from "@/lib/continue-watching";
 import { useLoadedAddons } from "@/lib/home";
+import { t, tn } from "@/lib/i18n";
 import {
   denseLibraryMeta,
   episodeLabels,
@@ -99,7 +100,7 @@ function LibraryFrame({
   if (compact) {
     return (
       <CompactLibraryFrame
-        title="Library"
+        title={t("Library")}
         switcher={<ViewSwitch compact />}
         sort={sort}
         rail={chips}
@@ -110,7 +111,7 @@ function LibraryFrame({
     );
   }
   return (
-    <BrowseFrame title="Library" filter={<ViewSwitch />} rail={rail}>
+    <BrowseFrame title={t("Library")} filter={<ViewSwitch />} rail={rail}>
       {children}
     </BrowseFrame>
   );
@@ -148,46 +149,46 @@ function ViewSwitch({ compact = false }: { compact?: boolean }) {
     >
       {compact ? (
         <TabsList
-          aria-label="View"
+          aria-label={t("View")}
           className={cn(
             "grid h-9 w-full gap-0 rounded-[9px] bg-foreground/7 p-0.5 text-muted-foreground *:data-[slot=tab-indicator]:rounded-[7px] *:data-[slot=tab-indicator]:bg-background *:data-[slot=tab-indicator]:shadow-card dark:*:data-[slot=tab-indicator]:bg-foreground/16 dark:*:data-[slot=tab-indicator]:shadow-none",
             kids ? "grid-cols-3" : "grid-cols-4",
           )}
         >
           <TabsTab value="titles" className={segment}>
-            Titles
+            {t("Titles")}
           </TabsTab>
           <TabsTab value="upcoming" className={segment}>
-            Upcoming
+            {t("Upcoming")}
           </TabsTab>
           {!kids && (
             <TabsTab value="watchlist" className={segment}>
-              Watchlist
+              {t("Watchlist")}
             </TabsTab>
           )}
           <TabsTab value="downloads" className={segment}>
-            Downloads
+            {t("Downloads")}
           </TabsTab>
         </TabsList>
       ) : (
         <span className="inline-flex rounded-full bg-foreground/7 p-1">
           <TabsList
-            aria-label="View"
+            aria-label={t("View")}
             className="gap-x-1 rounded-full bg-transparent p-0 text-muted-foreground *:data-[slot=tab-indicator]:rounded-full *:data-[slot=tab-indicator]:bg-background *:data-[slot=tab-indicator]:shadow-card dark:*:data-[slot=tab-indicator]:bg-foreground/16 dark:*:data-[slot=tab-indicator]:shadow-none"
           >
             <TabsTab value="titles" className="rounded-full px-4">
-              Titles
+              {t("Titles")}
             </TabsTab>
             <TabsTab value="upcoming" className="rounded-full px-4">
-              Upcoming
+              {t("Upcoming")}
             </TabsTab>
             {!kids && (
               <TabsTab value="watchlist" className="rounded-full px-4">
-                Watchlist
+                {t("Watchlist")}
               </TabsTab>
             )}
             <TabsTab value="downloads" className="rounded-full px-4">
-              Downloads
+              {t("Downloads")}
             </TabsTab>
           </TabsList>
         </span>
@@ -252,9 +253,9 @@ function Library({ profile }: { profile: Profile }) {
       <LibraryFrame>
         <LibraryNotice
           icon={LibraryIcon}
-          title="Couldn’t load your library"
-          description="Something went wrong reading it from this device."
-          action={<Button onClick={() => void library.refetch()}>Try again</Button>}
+          title={t("Couldn’t load your library")}
+          description={t("Something went wrong reading it from this device.")}
+          action={<Button onClick={() => void library.refetch()}>{t("Try again")}</Button>}
         />
       </LibraryFrame>
     );
@@ -264,11 +265,13 @@ function Library({ profile }: { profile: Profile }) {
       <LibraryFrame>
         <LibraryNotice
           icon={LibraryIcon}
-          title="Your library is empty"
-          description="Add a title from its page and it shows up here, on every device signed in to Nuvio."
+          title={t("Your library is empty")}
+          description={t(
+            "Add a title from its page and it shows up here, on every device signed in to Nuvio.",
+          )}
           action={
             <Link to="/movies" className={buttonVariants()}>
-              Browse movies
+              {t("Browse movies")}
             </Link>
           }
         />
@@ -295,14 +298,14 @@ function Library({ profile }: { profile: Profile }) {
     types.length > 1 ? (
       <ChipRail
         railClassName="min-w-0 flex-1"
-        aria-label="Type"
+        aria-label={t("Type")}
         value={[type ?? allTypes]}
         onValueChange={(value: string[]) => {
           const [next] = value;
           if (next) choose({ type: next === allTypes ? undefined : next, sort });
         }}
       >
-        <Chip value={allTypes}>All</Chip>
+        <Chip value={allTypes}>{t("All")}</Chip>
         {types.map((option) => (
           <Chip key={option.type} value={option.type}>
             {option.label}
@@ -326,7 +329,7 @@ function Library({ profile }: { profile: Profile }) {
         aria-pressed={selectActive}
         onClick={() => (selectActive ? clearSelection() : setSelectingMode(true))}
       >
-        {selectActive ? "Done" : "Select"}
+        {selectActive ? t("Done") : t("Select")}
       </Button>
     ) : null;
 
@@ -350,8 +353,8 @@ function Library({ profile }: { profile: Profile }) {
             items={librarySorts}
             value={sort}
             onValueChange={(next) => next && choose({ type, sort: next })}
-            aria-label="Sort"
-            title="Sort"
+            aria-label={t("Sort")}
+            title={t("Sort")}
             className="me-page w-48 shrink-0"
           />
         </div>
@@ -386,11 +389,11 @@ function SortMenu({
 }) {
   return (
     <ResponsiveMenu
-      label="Sort"
-      header="Sort"
+      label={t("Sort")}
+      header={t("Sort")}
       align="end"
       trigger={{
-        "aria-label": "Sort",
+        "aria-label": t("Sort"),
         className: cn(
           buttonVariants({ variant: "ghost", size: "icon" }),
           "size-11 rounded-full [&_svg:not([class*='size-'])]:size-5",
@@ -517,7 +520,7 @@ function LibraryGrid({
   return (
     <>
       <PosterGrid
-        label="Library"
+        label={t("Library")}
         dense={dense}
         items={items}
         getKey={itemKey}
@@ -626,20 +629,22 @@ function SelectionItems({
   return (
     <>
       <ResponsiveMenuGroup>
-        <ResponsiveMenuGroupLabel>{count} selected</ResponsiveMenuGroupLabel>
+        <ResponsiveMenuGroupLabel>
+          {tn(count, "{count} selected", "{count} selected")}
+        </ResponsiveMenuGroupLabel>
         <ResponsiveMenuItem onClick={onMarkWatched}>
           <Eye aria-hidden />
-          Mark watched
+          {t("Mark watched")}
         </ResponsiveMenuItem>
         <ResponsiveMenuItem onClick={onMarkUnwatched}>
           <EyeOff aria-hidden />
-          Mark unwatched
+          {t("Mark unwatched")}
         </ResponsiveMenuItem>
       </ResponsiveMenuGroup>
       <ResponsiveMenuSeparator />
       <ResponsiveMenuItem onClick={onRemove}>
         <Trash2 aria-hidden />
-        Remove from Library
+        {t("Remove from Library")}
       </ResponsiveMenuItem>
     </>
   );

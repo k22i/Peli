@@ -4,6 +4,7 @@ import { useEffect } from "react";
 
 import { toastManager } from "@/components/ui/toast";
 import { feature } from "@/lib/features";
+import { t } from "@/lib/i18n";
 import { currentPlatform } from "@/lib/platform";
 import { Reason, Service as Updates, State, type Status } from "@bindings/updates";
 
@@ -79,8 +80,8 @@ export function useDownloadUpdate() {
     onError: () => {
       toastManager.add({
         type: "error",
-        title: "Couldn’t download the update",
-        description: "Try again, or check for updates later.",
+        title: t("Couldn’t download the update"),
+        description: t("Try again, or check for updates later."),
       });
     },
   });
@@ -94,11 +95,11 @@ export function useRestartToUpdate() {
     onError: (error) => {
       toastManager.add({
         type: "error",
-        title: "Couldn’t restart Peli",
+        title: t("Couldn’t restart Peli"),
         description:
           updateErrorCode(error) === "playing"
-            ? "Stop what’s playing first."
-            : "Try again, or quit Peli and open it again.",
+            ? t("Stop what’s playing first.")
+            : t("Try again, or quit Peli and open it again."),
       });
     },
   });
@@ -111,33 +112,42 @@ export function updateSummary(status: Status | undefined): string {
     case State.Off:
       switch (status.reason) {
         case Reason.Development:
-          return "Development builds don’t update.";
+          return t("Development builds don’t update.");
         case Reason.NotInstalled:
           return currentPlatform() === "windows"
-            ? "Install Peli with its installer to get updates."
-            : "Move Peli to your Applications folder to get updates.";
+            ? t("Install Peli with its installer to get updates.")
+            : t("Move Peli to your Applications folder to get updates.");
         case Reason.ReadOnly:
-          return "Peli can’t replace itself in the folder it’s in. Download new versions instead.";
+          return t(
+            "Peli can’t replace itself in the folder it’s in. Download new versions instead.",
+          );
         default:
-          return "Updates aren’t available on this computer yet.";
+          return t("Updates aren’t available on this computer yet.");
       }
     case State.Checking:
-      return "Checking for updates…";
+      return t("Checking for updates…");
     case State.UpToDate:
-      return "Peli is up to date.";
+      return t("Peli is up to date.");
     case State.Available:
-      return `Peli ${status.version ?? ""} is available. It downloads when you say so.`;
+      return t("Peli {version} is available. It downloads when you say so.", {
+        version: status.version ?? "",
+      });
     case State.Downloading: {
       const total = status.total ?? 0;
       const percent = total > 0 ? Math.floor(((status.written ?? 0) / total) * 100) : 0;
-      return `Downloading Peli ${status.version ?? ""}… ${percent} %`;
+      return t("Downloading Peli {version}… {percent} %", {
+        version: status.version ?? "",
+        percent,
+      });
     }
     case State.Ready:
-      return `Peli ${status.version ?? ""} is ready. It installs when you restart Peli.`;
+      return t("Peli {version} is ready. It installs when you restart Peli.", {
+        version: status.version ?? "",
+      });
     case State.Failed:
-      return status.problem ?? "The last check didn’t work. Peli tries again later.";
+      return status.problem ?? t("The last check didn’t work. Peli tries again later.");
     default:
-      return "Peli checks for updates in the background.";
+      return t("Peli checks for updates in the background.");
   }
 }
 
@@ -172,10 +182,10 @@ export function useUpdateToast(playing: boolean) {
         toastManager.add({
           id: updateToastId,
           type: "info",
-          title: `Peli ${ready} is ready`,
-          description: "It installs when you restart Peli.",
+          title: t("Peli {version} is ready", { version: ready }),
+          description: t("It installs when you restart Peli."),
           timeout: 0,
-          actionProps: { children: "Restart", onClick: () => restart() },
+          actionProps: { children: t("Restart"), onClick: () => restart() },
         });
         return;
       }
@@ -183,8 +193,10 @@ export function useUpdateToast(playing: boolean) {
         toastManager.add({
           id: updateToastId,
           type: "loading",
-          title: `Peli ${available} is available`,
-          description: "Downloading it in the background. You can restart into it when it’s ready.",
+          title: t("Peli {version} is available", { version: available }),
+          description: t(
+            "Downloading it in the background. You can restart into it when it’s ready.",
+          ),
           timeout: 0,
         });
         return;

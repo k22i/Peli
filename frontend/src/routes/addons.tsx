@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { toastManager } from "@/components/ui/toast";
 import type { Manifest } from "@/lib/addon-protocol";
 import { addonsQuery } from "@/lib/addons";
+import { t } from "@/lib/i18n";
 import { currentProfileQuery } from "@/lib/profile";
 import { thisDevice } from "@/lib/platform";
 import type { Addon, Profile } from "@bindings/store";
@@ -34,7 +35,7 @@ function Addons() {
       ) : (
         <>
           <h1 className="font-display text-[clamp(2.75rem,1.9rem+2.6vw,4.5rem)] leading-[0.95] tracking-[-0.01em]">
-            Addons
+            {t("Addons")}
           </h1>
           <Skeleton className="h-40 rounded-2xl" />
         </>
@@ -45,11 +46,11 @@ function Addons() {
 
 function syncNote(profile: Profile): string {
   if (profile.nuvioIndex === undefined || profile.nuvioIndex === null) {
-    return `On ${thisDevice()} only.`;
+    return t("On {device} only.", { device: thisDevice() });
   }
   return profile.usesPrimaryAddons
-    ? "Shared with your first Nuvio profile, and the same on every device."
-    : "The same on every device signed in to Nuvio.";
+    ? t("Shared with your first Nuvio profile, and the same on every device.")
+    : t("The same on every device signed in to Nuvio.");
 }
 
 function Manager({ profile }: { profile: Profile }) {
@@ -63,7 +64,13 @@ function Manager({ profile }: { profile: Profile }) {
   const list = addons.data ?? [];
 
   const move = (addon: Addon, to: number) => {
-    setAnnouncement(`${label(addon)} moved to position ${to + 1} of ${list.length}.`);
+    setAnnouncement(
+      t("{name} moved to position {position} of {total}.", {
+        name: label(addon),
+        position: to + 1,
+        total: list.length,
+      }),
+    );
     void run({ kind: "move", url: addon.url, to });
   };
 
@@ -72,9 +79,9 @@ function Manager({ profile }: { profile: Profile }) {
       if (!removed) return;
       toastManager.add({
         type: "success",
-        title: `Removed ${label(addon)}`,
+        title: t("Removed {name}", { name: label(addon) }),
         actionProps: {
-          children: "Undo",
+          children: t("Undo"),
           onClick: () => void run({ kind: "insert", addon, at }),
         },
       });
@@ -89,7 +96,9 @@ function Manager({ profile }: { profile: Profile }) {
   const reconfigure = (url: string, addon: Addon) => {
     setConfiguring(undefined);
     void run({ kind: "reconfigure", url, addon }).then(
-      (done) => done && toastManager.add({ type: "success", title: `Saved ${label(addon)}` }),
+      (done) =>
+        done &&
+        toastManager.add({ type: "success", title: t("Saved {name}", { name: label(addon) }) }),
     );
   };
 
@@ -112,7 +121,7 @@ function Manager({ profile }: { profile: Profile }) {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-3">
           <h1 className="font-display text-[clamp(2.75rem,1.9rem+2.6vw,4.5rem)] leading-[0.95] tracking-[-0.01em]">
-            Addons
+            {t("Addons")}
           </h1>
           <p className="text-body text-muted-foreground">{syncNote(profile)}</p>
         </div>
@@ -123,26 +132,29 @@ function Manager({ profile }: { profile: Profile }) {
           disabled={addons.isPending}
         >
           <Plus aria-hidden />
-          Install addon
+          {t("Install addon")}
         </Button>
       </header>
 
       {addons.isPending ? (
         <Skeleton className="h-40 rounded-2xl" />
       ) : addons.isError ? (
-        <p className="text-body text-destructive-foreground">The addons could not be read.</p>
+        <p className="text-body text-destructive-foreground">
+          {t("The addons could not be read.")}
+        </p>
       ) : list.length === 0 ? (
-        <p className="text-body text-muted-foreground">No addons installed.</p>
+        <p className="text-body text-muted-foreground">{t("No addons installed.")}</p>
       ) : (
         <section className="flex flex-col gap-3">
           <p id="addon-reorder-help" className="text-body text-muted-foreground">
-            Catalogs and streams come from addons in this order. Drag to reorder, or use the arrow
-            keys on an addon’s handle.
+            {t(
+              "Catalogs and streams come from addons in this order. Drag to reorder, or use the arrow keys on an addon’s handle.",
+            )}
           </p>
           {/* Dropping is the pointer's way; the handles' arrow keys do the same. */}
           {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
           <ul
-            aria-label="Installed addons"
+            aria-label={t("Installed addons")}
             className="flex flex-col divide-y divide-border rounded-2xl bg-card hairline"
             onDragLeave={(event) => {
               const to = event.relatedTarget;

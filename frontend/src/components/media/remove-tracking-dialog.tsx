@@ -8,6 +8,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { t } from "@/lib/i18n";
 
 // Asked before a title is taken off the lists while SIMKL is one of the
 // services that gets the change: SIMKL has no call that only removes it from
@@ -29,13 +30,15 @@ export function RemoveTrackingDialog({
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogPopup {...(finalFocus ? { finalFocus } : {})}>
         <AlertDialogHeader>
-          <AlertDialogTitle>Remove from your SIMKL lists?</AlertDialogTitle>
+          <AlertDialogTitle>{t("Remove from your SIMKL lists?")}</AlertDialogTitle>
           <AlertDialogDescription>
-            SIMKL removes its watch history for this title too. Peli’s own watched marks stay.
+            {t(
+              "SIMKL removes its watch history for this title too. Peli’s own watched marks stay.",
+            )}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
+          <AlertDialogClose render={<Button variant="ghost" />}>{t("Cancel")}</AlertDialogClose>
           <Button
             variant="destructive"
             onClick={() => {
@@ -43,7 +46,7 @@ export function RemoveTrackingDialog({
               onOpenChange(false);
             }}
           >
-            Remove
+            {t("Remove")}
           </Button>
         </AlertDialogFooter>
       </AlertDialogPopup>

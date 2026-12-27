@@ -14,6 +14,7 @@ import {
 } from "@bindings/tracking";
 
 import type { Meta } from "./addon-protocol";
+import { t } from "./i18n";
 import { invalidateWatching } from "./sync";
 import { trackingNames } from "./title";
 
@@ -64,38 +65,53 @@ export function trackingErrorCode(error: unknown): TrackingErrorCode | undefined
 export function trackingProblem(error: unknown, service: "SIMKL" | "AniList") {
   switch (trackingErrorCode(error)) {
     case "sign_in_expired":
-      return { title: "The sign-in timed out", description: "Start again to get a new code." };
+      return {
+        title: t("The sign-in timed out"),
+        description: t("Start again to get a new code."),
+      };
     case "unreachable":
       return {
-        title: `Can’t reach ${service}`,
-        description: "Check your connection and try again.",
+        title: t("Can’t reach {service}", { service }),
+        description: t("Check your connection and try again."),
       };
     case "unavailable":
     case "rate_limited":
-      return { title: `${service} isn’t answering`, description: "Try again in a minute." };
+      return {
+        title: t("{service} isn’t answering", { service }),
+        description: t("Try again in a minute."),
+      };
     case "read_only":
       return {
-        title: `${service} gave read-only access`,
-        description: "Peli needs to write to scrobble. Connect again and allow it.",
+        title: t("{service} gave read-only access", { service }),
+        description: t("Peli needs to write to scrobble. Connect again and allow it."),
       };
     case "refused":
-      return { title: `${service} refused the sign-in`, description: "Connect again." };
+      return {
+        title: t("{service} refused the sign-in", { service }),
+        description: t("Connect again."),
+      };
     case "port_in_use":
       return {
-        title: "Another app is using Peli’s sign-in port",
-        description: "Close other copies of Peli and try again.",
+        title: t("Another app is using Peli’s sign-in port"),
+        description: t("Close other copies of Peli and try again."),
       };
     case "keychain_unavailable":
       return {
-        title: "Couldn’t keep the sign-in in the keychain",
+        title: t("Couldn’t keep the sign-in in the keychain"),
         description: error instanceof Error ? error.message : undefined,
       };
     case "kids_profile":
-      return { title: "Kids profiles can’t connect", description: undefined };
+      return { title: t("Kids profiles can’t connect"), description: undefined };
     case "unavailable_here":
-      return { title: `${service} isn’t available in this build`, description: undefined };
+      return {
+        title: t("{service} isn’t available in this build", { service }),
+        description: undefined,
+      };
     default:
-      return { title: `Couldn’t connect to ${service}`, description: "Try again." };
+      return {
+        title: t("Couldn’t connect to {service}", { service }),
+        description: t("Try again."),
+      };
   }
 }
 
@@ -130,7 +146,7 @@ export function useForgetSimkl(profileId: number) {
 export function sharedWith(names: readonly string[] | null | undefined): string | undefined {
   if (!names?.length) return undefined;
   if (names.length === 1) return names[0];
-  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return t("{names} and {last}", { names: names.slice(0, -1).join(", "), last: names.at(-1)! });
 }
 
 export function useDisconnectAniList(profileId: number) {
@@ -206,12 +222,12 @@ export const ratingValues = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
 // Labels for menus and buttons. "none" takes the title off the lists.
 export const trackingStatusLabels: Record<TrackingStatus, string> = {
-  planned: "Plan to watch",
-  watching: "Watching",
-  completed: "Completed",
-  paused: "On hold",
-  dropped: "Dropped",
-  none: "Remove from lists",
+  planned: t("Plan to watch"),
+  watching: t("Watching"),
+  completed: t("Completed"),
+  paused: t("On hold"),
+  dropped: t("Dropped"),
+  none: t("Remove from lists"),
 };
 
 export type TrackingService = "simkl" | "anilist";
@@ -371,24 +387,27 @@ export function useSetTrackingRating(profileId: number, ref: TitleRef) {
 export function trackingActionProblem(error: unknown) {
   switch (trackingErrorCode(error)) {
     case "not_connected":
-      return { title: "Connect SIMKL or AniList first", description: "Do it in Settings." };
+      return { title: t("Connect SIMKL or AniList first"), description: t("Do it in Settings.") };
     case "not_trackable":
       return {
-        title: "Neither service can keep this",
-        description: "It has no id they know, or they don’t keep that status for it.",
+        title: t("Neither service can keep this"),
+        description: t("It has no id they know, or they don’t keep that status for it."),
       };
     case "unreachable":
-      return { title: "Can’t reach your lists", description: "Check your connection." };
+      return { title: t("Can’t reach your lists"), description: t("Check your connection.") };
     case "unavailable":
     case "rate_limited":
-      return { title: "Your lists aren’t answering", description: "Try again in a minute." };
+      return { title: t("Your lists aren’t answering"), description: t("Try again in a minute.") };
     case "read_only":
     case "refused":
-      return { title: "Your lists refused the change", description: "Connect again in Settings." };
+      return {
+        title: t("Your lists refused the change"),
+        description: t("Connect again in Settings."),
+      };
     case "kids_profile":
-      return { title: "Kids profiles don’t keep lists", description: undefined };
+      return { title: t("Kids profiles don’t keep lists"), description: undefined };
     default:
-      return { title: "Couldn’t update your lists", description: "Try again." };
+      return { title: t("Couldn’t update your lists"), description: t("Try again.") };
   }
 }
 

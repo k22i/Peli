@@ -2,6 +2,7 @@ import { PosterCard } from "@/components/media/cards";
 import { Row } from "@/components/media/row";
 import { toastManager } from "@/components/ui/toast";
 import { useQueryClient } from "@tanstack/react-query";
+import { t } from "@/lib/i18n";
 import { useCompactShell } from "@/lib/shell-mode";
 import { useOpenTitle } from "@/lib/title";
 import {
@@ -25,7 +26,7 @@ export function useOpenRelated() {
       ? await client.fetchQuery(tmdbImdbQuery(key, item.media, item.tmdb)).catch(() => null)
       : null;
     if (!imdb) {
-      toastManager.add({ type: "error", title: "Couldn’t open this title" });
+      toastManager.add({ type: "error", title: t("Couldn’t open this title") });
       return;
     }
     open({
@@ -58,7 +59,7 @@ function RelatedRow({
       renderItem={(item) => (
         <PosterCard
           title={item.title}
-          meta={item.tmdb === current ? "This film" : item.year}
+          meta={item.tmdb === current ? t("This film") : item.year}
           src={item.poster}
           dense={dense}
           className={dense ? "w-[7.5rem]" : undefined}
@@ -71,7 +72,7 @@ function RelatedRow({
 }
 
 const collectionTitle = (name: string) =>
-  `Part of the ${name.replace(/\s+Collection$/i, "")} Collection`;
+  t("Part of the {name} Collection", { name: name.replace(/\s+Collection$/i, "") });
 
 // The page's last rows. Kids profiles get neither: TMDB's suggestions don't
 // follow the profile's addon allow-list.
@@ -82,7 +83,7 @@ export function RelatedRows({ art }: { art: TmdbArt }) {
       {art.collection && films && films.length > 1 && (
         <RelatedRow title={collectionTitle(art.collection.name)} items={films} current={art.id} />
       )}
-      {art.related.length > 0 && <RelatedRow title="More Like This" items={art.related} />}
+      {art.related.length > 0 && <RelatedRow title={t("More Like This")} items={art.related} />}
     </>
   );
 }

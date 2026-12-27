@@ -1,5 +1,6 @@
 import type { LibraryItem, Progress, WatchedItem } from "@bindings/store";
 import type { Meta } from "@/lib/addon-protocol";
+import { locale, t } from "@/lib/i18n";
 import { episodeCode, episodes, type Episode } from "@/lib/title";
 
 // The library's upcoming episodes (#48), on the Library page's Upcoming
@@ -193,16 +194,16 @@ export function recentEpisodes(
   return out.toSorted((a, b) => b.airs - a.airs || collator.compare(a.item.name, b.item.name));
 }
 
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+const collator = new Intl.Collator(locale(), { numeric: true, sensitivity: "base" });
 
-const weekday = new Intl.DateTimeFormat(undefined, { weekday: "long" });
-const dayMonth = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
-const thisYear = new Intl.DateTimeFormat(undefined, {
+const weekday = new Intl.DateTimeFormat(locale(), { weekday: "long" });
+const dayMonth = new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short" });
+const thisYear = new Intl.DateTimeFormat(locale(), {
   weekday: "long",
   day: "numeric",
   month: "long",
 });
-const otherYear = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
+const otherYear = new Intl.DateTimeFormat(locale(), { dateStyle: "long" });
 
 // A day's heading: Today, Tomorrow or the weekday within the week, with the
 // date beside it ("30 Oct"); any other day the date itself ("Monday 16
@@ -212,8 +213,8 @@ export function dayLabel(day: string, now = Date.now()): { title: string; date?:
   const [year = 0, month = 1, date = 1] = day.split("-").map(Number);
   const time = new Date(year, month - 1, date).getTime();
   const near = (title: string) => ({ title, date: dayMonth.format(time) });
-  if (day === dayKey(now)) return near("Today");
-  if (day === dayKey(startOfDay(now, 1))) return near("Tomorrow");
+  if (day === dayKey(now)) return near(t("Today"));
+  if (day === dayKey(startOfDay(now, 1))) return near(t("Tomorrow"));
   if (time > startOfDay(now) && time < startOfDay(now, 7)) return near(weekday.format(time));
   return { title: (year === new Date(now).getFullYear() ? thisYear : otherYear).format(time) };
 }
@@ -222,8 +223,8 @@ export function dayLabel(day: string, now = Date.now()): { title: string; date?:
 // "Today", "Yesterday", or the weekday within the past week.
 export function recentDayLabel(time: number, now = Date.now()): string {
   const day = dayKey(time);
-  if (day === dayKey(now)) return "Today";
-  if (day === dayKey(startOfDay(now, -1))) return "Yesterday";
+  if (day === dayKey(now)) return t("Today");
+  if (day === dayKey(startOfDay(now, -1))) return t("Yesterday");
   return weekday.format(time);
 }
 
@@ -249,9 +250,9 @@ type LocaleWeekInfo = Intl.Locale & {
 // Saturday. Their locale decides it (en-US starts on Sunday, en-GB on
 // Monday). Monday is the guess when it can't be read, since most of the world
 // starts there and Node may have no week info at all.
-export function firstWeekday(locale?: string): number {
+export function firstWeekday(tag?: string): number {
   try {
-    const language = locale ?? (typeof navigator === "undefined" ? undefined : navigator.language);
+    const language = tag ?? (typeof navigator === "undefined" ? undefined : navigator.language);
     if (language) {
       const extended: LocaleWeekInfo = new Intl.Locale(language);
       const firstDay = (extended.getWeekInfo?.() ?? extended.weekInfo)?.firstDay;
@@ -296,8 +297,8 @@ export function monthGrid(month: string, now = Date.now(), weekStart = 1): Month
 }
 
 const weekdayFormats: Record<"short" | "narrow", Intl.DateTimeFormat> = {
-  short: new Intl.DateTimeFormat(undefined, { weekday: "short" }),
-  narrow: new Intl.DateTimeFormat(undefined, { weekday: "narrow" }),
+  short: new Intl.DateTimeFormat(locale(), { weekday: "short" }),
+  narrow: new Intl.DateTimeFormat(locale(), { weekday: "narrow" }),
 };
 
 // The grid's weekday headings, in its order: "Mon", "Tue", … or "M", "T", ….
@@ -314,14 +315,16 @@ export function weekdayNames(weekStart: number, width: "short" | "narrow"): stri
   });
 }
 
-const monthName = new Intl.DateTimeFormat(undefined, { month: "long" });
+const monthName = new Intl.DateTimeFormat(locale(), { month: "long" });
+// Intl orders month and year itself, as languages differ.
+const monthAndYear = new Intl.DateTimeFormat(locale(), { month: "long", year: "numeric" });
 
 // The grid's heading: "November", or "November 2027" when it isn't this year,
 // as `dayLabel` dates the days it can't name.
 export function monthLabel(month: string, now = Date.now()): string {
   const [year = 1970, monthNumber = 1] = month.split("-").map(Number);
-  const name = monthName.format(new Date(year, monthNumber - 1, 1));
-  return year === new Date(now).getFullYear() ? name : `${name} ${year}`;
+  const format = year === new Date(now).getFullYear() ? monthName : monthAndYear;
+  return format.format(new Date(year, monthNumber - 1, 1));
 }
 
 // An entry's episodes: "S3 · E1–E4" for a run in one season, otherwise the
@@ -339,12 +342,12 @@ export function entryCode(entry: CalendarEntry): string {
     : `${episodeCode(first)} +${list.length - 1}`;
 }
 
-const short = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+const short = new Intl.DateTimeFormat(locale(), { dateStyle: "medium" });
 
 // When a Later episode airs: "16 Jan 2027".
 export const airDate = (time: number) => short.format(time);
 
-const clock = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
+const clock = new Intl.DateTimeFormat(locale(), { timeStyle: "short" });
 
 // When an entry's first episode airs that day, in the viewer's time zone
 // ("9:00 PM"). Addons mostly give a date, which parses as midnight UTC and is

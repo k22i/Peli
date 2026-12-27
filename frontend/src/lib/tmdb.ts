@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 
 import type { ContentType, Meta } from "@/lib/addon-protocol";
+import { t } from "@/lib/i18n";
 import { secrets } from "@/lib/secrets";
 
 // The optional TMDB key (#47, ADR-0031): with one, title pages get TMDB's
@@ -58,9 +59,9 @@ export class TmdbError extends Error {
 // as `api_key`, and a v4 read access token (a JWT), sent as a bearer token.
 // Both work on the v3 API.
 export function tmdbKeyProblem(key: string): string | undefined {
-  if (key === "") return "Enter a key.";
+  if (key === "") return t("Enter a key.");
   if (/[^\x21-\x7e]/.test(key) || key.length > 2560) {
-    return "A key has no spaces. Paste it again from TMDB’s API settings.";
+    return t("A key has no spaces. Paste it again from TMDB’s API settings.");
   }
   return undefined;
 }

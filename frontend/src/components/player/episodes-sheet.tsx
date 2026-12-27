@@ -13,6 +13,7 @@ import type { Meta } from "@/lib/addon-protocol";
 import { sharper, viaProxy } from "@/lib/artwork-url";
 import { downloadsQuery, playableQuery, statusOf, type Playable } from "@/lib/downloads";
 import { haptic } from "@/lib/haptics";
+import { t } from "@/lib/i18n";
 import { formatTime } from "@/lib/player";
 import { isIOS } from "@/lib/platform";
 import { profileKnown } from "@/lib/profile";
@@ -245,7 +246,7 @@ function EpisodesSheetBody({
     <dialog
       ref={sheet}
       open
-      aria-label="Episodes"
+      aria-label={t("Episodes")}
       style={
         dragX > 0
           ? { transform: `translateX(${dragX}px)`, transition: "none" }
@@ -293,7 +294,7 @@ function EpisodesSheetBody({
           <header className="flex shrink-0 items-center gap-1.5 ps-2.5 pe-2 pt-2.5 pb-1">
             <button
               type="button"
-              aria-label="Back to episodes"
+              aria-label={t("Back to episodes")}
               onClick={backToEpisodes}
               className="grid size-10 shrink-0 place-items-center rounded-full text-white/80 outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-5"
             >
@@ -304,12 +305,12 @@ function EpisodesSheetBody({
                 {episodeCode(viewing)}
               </p>
               <h2 className="truncate text-[0.9375rem] leading-tight font-[650] text-white">
-                {viewing.title || `Episode ${viewing.episode}`}
+                {viewing.title || t("Episode {number}", { number: viewing.episode })}
               </h2>
             </div>
             <button
               type="button"
-              aria-label="Close"
+              aria-label={t("Close")}
               onClick={() => {
                 onAbort();
                 onClose();
@@ -321,8 +322,8 @@ function EpisodesSheetBody({
           </header>
           <p className="shrink-0 px-5 pb-2.5 text-small text-white/60">
             {selectedProgress && selectedProgress.position > 0
-              ? `Resumes at ${formatTime(selectedProgress.position / 1000)}.`
-              : "Starts from the beginning."}
+              ? t("Resumes at {time}.", { time: formatTime(selectedProgress.position / 1000) })
+              : t("Starts from the beginning.")}
           </p>
           {status && (
             <div className="shrink-0 px-5 pb-2.5">
@@ -347,10 +348,12 @@ function EpisodesSheetBody({
       ) : (
         <>
           <header className="flex h-13 shrink-0 items-center gap-2 ps-5 pe-2">
-            <h2 className="min-w-0 flex-1 truncate text-[1rem] font-[650] text-white">Episodes</h2>
+            <h2 className="min-w-0 flex-1 truncate text-[1rem] font-[650] text-white">
+              {t("Episodes")}
+            </h2>
             <button
               type="button"
-              aria-label="Close"
+              aria-label={t("Close")}
               onClick={() => {
                 onAbort();
                 onClose();
@@ -384,7 +387,7 @@ function EpisodesSheetBody({
           )}
           {all.length > 1 && (
             <fieldset className="no-scrollbar m-0 flex min-w-0 shrink-0 gap-1.5 overflow-x-auto border-0 px-4 pt-0 pb-2.5">
-              <legend className="sr-only">Seasons</legend>
+              <legend className="sr-only">{t("Seasons")}</legend>
               {all.map((each) => (
                 <button
                   key={each}
@@ -413,7 +416,7 @@ function EpisodesSheetBody({
                 className="flex h-8 items-center gap-1.5 rounded-full bg-white/10 px-3 text-[0.8125rem] font-[600] text-white/80 outline-none hover:bg-white/16 hover:text-white focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Eye aria-hidden className="size-4" />
-                Reveal pictures
+                {t("Reveal pictures")}
               </button>
             </div>
           )}
@@ -541,7 +544,7 @@ function VirtualizedEpisodeList({
                   )}
                   {watched && (
                     <span
-                      aria-label="Watched"
+                      aria-label={t("Watched")}
                       className="absolute top-1.5 right-1.5 grid size-5 place-items-center rounded-full bg-black/75 text-white"
                     >
                       <Check aria-hidden className="size-3" strokeWidth={3} />
@@ -549,7 +552,7 @@ function VirtualizedEpisodeList({
                   )}
                   {isDownloaded && (
                     <span
-                      aria-label="Downloaded"
+                      aria-label={t("Downloaded")}
                       className="absolute right-1.5 bottom-1.5 grid size-5 place-items-center rounded-full bg-black/75 text-white"
                     >
                       <Download aria-hidden className="size-3" />
@@ -564,11 +567,11 @@ function VirtualizedEpisodeList({
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="flex items-center gap-1.5 text-[0.6875rem] font-[650] text-white/55 tnum">
                     <span>{episodeCode(episode)}</span>
-                    {now && <span className="text-[#ffc46b]">Playing</span>}
-                    {!aired && !now && <span>Upcoming</span>}
+                    {now && <span className="text-[#ffc46b]">{t("Playing")}</span>}
+                    {!aired && !now && <span>{t("Upcoming")}</span>}
                   </span>
                   <span className="line-clamp-2 text-[0.875rem] leading-snug font-[600] text-white">
-                    {episode.title || `Episode ${episode.episode}`}
+                    {episode.title || t("Episode {number}", { number: episode.episode })}
                   </span>
                   {episode.overview && !isHidden && (
                     <span className="line-clamp-1 text-[0.75rem] text-white/50">
@@ -580,8 +583,8 @@ function VirtualizedEpisodeList({
               {autoplay && !now && (
                 <button
                   type="button"
-                  aria-label={`Choose stream for ${episodeCode(episode)}`}
-                  title="Choose stream"
+                  aria-label={t("Choose stream for {episode}", { episode: episodeCode(episode) })}
+                  title={t("Choose stream")}
                   onClick={() => onOpenStreams(episode)}
                   className="grid size-9 shrink-0 place-items-center rounded-full text-white/55 outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4"
                 >
@@ -635,18 +638,19 @@ function AutoplayEpisode({
     <div className="mx-4 mb-2.5 flex items-center gap-2.5 rounded-2xl border border-white/10 bg-white/8 px-3.5 py-2.5">
       <Spinner className="size-4 shrink-0 text-white" />
       <p className="min-w-0 flex-1 truncate text-small text-white">
-        {status?.text || `Finding the best stream for ${episodeCode(episode)}…`}
+        {status?.text ||
+          t("Finding the best stream for {episode}…", { episode: episodeCode(episode) })}
       </p>
       <button
         type="button"
         onClick={onChoose}
         className="shrink-0 rounded-full bg-white/12 px-2.5 py-1 text-xs font-[600] text-white outline-none hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-ring"
       >
-        Streams
+        {t("Streams")}
       </button>
       <button
         type="button"
-        aria-label="Cancel"
+        aria-label={t("Cancel")}
         onClick={onCancel}
         className="grid size-7 shrink-0 place-items-center rounded-full text-white/65 outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5"
       >

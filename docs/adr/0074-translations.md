@@ -19,20 +19,13 @@ Peli's text was English only. It is offered in English, Spanish, French, German,
 8. **`locale()`** is what Intl formatting should use: the app's language, with the system's region when the system lists that language.
 9. **`pnpm i18n`** (`scripts/i18n.ts`) reads the calls with the oxc parser in Vite+, writes `locales/en.json` (catalogue-shaped, no file references) and reports missing, unused and mismatched entries. Non-literal text fails. `--check` also fails on a stale `en.json` or mismatched placeholders.
 
-## Where formatting still uses the system's locale or a fixed one
+## What still reads the system's languages
 
-To move to `locale()` with the string extraction:
-
-- `undefined` locale in `Intl.*` / `toLocaleString`: `lib/calendar.ts` (dates, weekdays, months, times, collator, and `navigator.language` for the week's first day), `lib/library.ts` (collator), `lib/livetv.ts` (clock), `lib/ends-at.ts` (default argument), `components/livetv/guide-details.tsx`, `components/party/party-chat.tsx`, `components/settings/diagnostics-rows.tsx`, `components/settings/livetv-pane.tsx` (counts, relative time), `components/title/episode-list.tsx`, `components/title/person-page.tsx`.
-- `localeCompare` with no locale, on names shown to the user: `components/player/subtitle-panel.tsx`, `components/settings/audio-languages.tsx`, `routes/settings.tsx`, `lib/search.ts`, `lib/stream-filters.ts`, `lib/subtitles.ts`.
-- `navigator.language` as a display locale: `lib/settings.ts` (`languageName`).
-- Fixed `"en"`: `lib/search.ts` and `components/search/search-page.tsx` (`ListFormat`), `lib/stream-labels.ts` (sizes).
-
-These read the system's languages for another reason and stay: `lib/device-languages.ts`, `lib/subtitles.ts` (which subtitle language to want), `lib/tmdb.ts` (region).
+`lib/device-languages.ts` and `lib/subtitles.ts` (which audio and subtitles to want), `lib/tmdb.ts` (region) and `lib/calendar.ts` (the week's first day) ask what the user prefers or where they are, not how to write a date, so they stay on `navigator.language`.
 
 ## Not done
 
-- Existing strings are converted in a later step; the catalogues start empty.
+- The developer gallery and the crash tests of development builds stay in English.
 - Text from addons, TMDB and Nuvio, log text and error codes are not translated.
 - Native text (menus, permission prompts in `Info.plist`, anything Go words itself) is not covered.
 - Right-to-left languages.

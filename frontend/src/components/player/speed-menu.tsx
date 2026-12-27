@@ -3,6 +3,7 @@ import {
   PlayerMenuRadioGroup,
   PlayerMenuRadioItem,
 } from "@/components/player/player-menu";
+import { t } from "@/lib/i18n";
 import { normalSpeed, sameSpeed, speedLabel, speeds } from "@/lib/speed";
 
 // The dock's Speed menu: the speed as the trigger's text, the steps to pick
@@ -21,7 +22,7 @@ export function SpeedMenu({
   const picked = speeds.find((each) => sameSpeed(each, speed)) ?? speed;
   return (
     <PlayerMenu
-      label={`Playback speed, ${speedLabel(speed)}`}
+      label={t("Playback speed, {speed}", { speed: speedLabel(speed) })}
       shortcut="[ ] Backspace"
       open={open}
       onOpenChange={onOpenChange}
@@ -32,12 +33,12 @@ export function SpeedMenu({
         </span>
       }
     >
-      <PlayerMenuRadioGroup label="Playback speed" value={picked} onChange={onChange}>
+      <PlayerMenuRadioGroup label={t("Playback speed")} value={picked} onChange={onChange}>
         {speeds.toReversed().map((each) => (
           <PlayerMenuRadioItem
             key={each}
             value={each}
-            hint={each === normalSpeed ? "Normal" : undefined}
+            hint={each === normalSpeed ? t("Normal") : undefined}
           >
             {speedLabel(each)}
           </PlayerMenuRadioItem>

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 
 import { Field, PanelSlider, Segmented, Stepper, Toggle } from "@/components/player/panel-controls";
 import { Spinner } from "@/components/ui/spinner";
+import { locale, t, tx } from "@/lib/i18n";
 import { maxSubtitleDelay, trackLabel } from "@/lib/player";
 import {
   isPictureSubtitle,
@@ -158,28 +159,30 @@ export function SubtitlePanel({
       ("track" in instead
         ? {
             label: addedIds.has(instead.track.id)
-              ? "Use the added text subtitles"
-              : "Use the text track in this file",
+              ? t("Use the added text subtitles")
+              : t("Use the text track in this file"),
             onPick: () => onPickTrack(instead.track.id),
           }
         : {
-            label: `Use ${instead.addon.addon || "an addon"}’s text subtitles`,
+            label: instead.addon.addon
+              ? t("Use {addon}’s text subtitles", { addon: instead.addon.addon })
+              : t("Use an addon’s text subtitles"),
             onPick: () => onPickAddon(instead.addon),
           }),
   };
 
   const tabs: { id: PanelTab; label: string }[] = [
-    { id: "subtitles", label: "Subtitles" },
-    ...(audioTracks.length > 1 ? [{ id: "audio" as const, label: "Audio" }] : []),
-    { id: "style", label: "Style" },
-    { id: "timing", label: "Timing" },
+    { id: "subtitles", label: t("Subtitles") },
+    ...(audioTracks.length > 1 ? [{ id: "audio" as const, label: t("Audio") }] : []),
+    { id: "style", label: t("Style") },
+    { id: "timing", label: t("Timing") },
   ];
 
   return (
     <dialog
       ref={panel}
       open
-      aria-label="Audio and subtitles"
+      aria-label={t("Audio and subtitles")}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.stopPropagation();
@@ -191,7 +194,7 @@ export function SubtitlePanel({
       <header className="flex items-center gap-2 px-4 pt-4 pb-3">
         <div
           role="tablist"
-          aria-label="Panel"
+          aria-label={t("Panel")}
           className="flex flex-1 gap-0.5 rounded-full bg-white/7 p-0.5"
         >
           {tabs.map((each) => (
@@ -213,7 +216,7 @@ export function SubtitlePanel({
         </div>
         <button
           type="button"
-          aria-label="Close"
+          aria-label={t("Close")}
           onClick={onClose}
           className="grid size-9 shrink-0 place-items-center rounded-full text-white/70 outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4.5"
         >
@@ -324,7 +327,7 @@ function SubtitlesTab({
   const languages = [...new Set(choices.map((choice) => choice.language))].toSorted(
     (a, b) =>
       rankLanguage(a, want) - rankLanguage(b, want) ||
-      languageLabel(a).localeCompare(languageLabel(b)),
+      languageLabel(a).localeCompare(languageLabel(b), locale()),
   );
   const [filter, setFilter] = useState<string>("all");
   const shownLanguages = filter === "all" ? languages : languages.filter((l) => l === filter);
@@ -339,9 +342,9 @@ function SubtitlesTab({
   // The second line can't repeat the main one, or be pictures.
   const whyNot = (choice: Choice): string | undefined => {
     if (!second) return undefined;
-    if (choice.key === mainKey) return "Showing as the main subtitles";
+    if (choice.key === mainKey) return t("Showing as the main subtitles");
     if (choice.kind === "track" && !isTextSubtitle(choice.track))
-      return "Pictures can’t be shown as a second line";
+      return t("Pictures can’t be shown as a second line");
     return undefined;
   };
 
@@ -350,17 +353,17 @@ function SubtitlesTab({
       {choices.length > 1 && (
         <div className="flex flex-col gap-2 px-4 pb-2">
           <Segmented
-            label="Subtitle line"
+            label={t("Subtitle line")}
             value={line}
             onChange={(next) => setLine(next === "second" ? "second" : "main")}
             options={[
-              { value: "main", name: "Main" },
-              { value: "second", name: "Second line" },
+              { value: "main", name: t("Main") },
+              { value: "second", name: t("Second line") },
             ]}
           />
           {second && (
             <p className="px-1 text-tiny leading-snug text-white/50">
-              A second language, smaller, above the main subtitles. Shift+C changes it.
+              {t("A second language, smaller, above the main subtitles. Shift+C changes it.")}
             </p>
           )}
         </div>
@@ -369,15 +372,17 @@ function SubtitlesTab({
         <ChoiceRow
           selected={selectedKey === "off"}
           onPick={() => (second ? onPickSecondaryTrack(0) : onPickTrack(0))}
-          title="Off"
-          detail={second ? "No second line" : "No subtitles, except forced ones"}
+          title={t("Off")}
+          detail={second ? t("No second line") : t("No subtitles, except forced ones")}
         />
       </div>
       {languages.length > 1 && (
         <fieldset className="no-scrollbar sticky top-0 z-10 flex min-w-0 gap-1.5 overflow-x-auto border-0 bg-[rgb(18_16_14/0.92)] px-4 py-3 backdrop-blur-xl">
-          <legend className="sr-only">Languages</legend>
+          <legend className="sr-only">{t("Languages")}</legend>
           <LanguageChip active={filter === "all"} onClick={() => setFilter("all")}>
-            All <span className="tnum opacity-60">{choices.length}</span>
+            {tx("All {count}", {
+              count: <span className="tnum opacity-60">{choices.length}</span>,
+            })}
           </LanguageChip>
           {languages.map((language) => (
             <LanguageChip
@@ -428,8 +433,12 @@ function SubtitlesTab({
                       detail={
                         addonSynced && !second && choice.key === addonKey ? (
                           <>
-                            <Badge title="Lined up with the subtitles this video comes with: see Timing">
-                              Synced
+                            <Badge
+                              title={t(
+                                "Lined up with the subtitles this video comes with: see Timing",
+                              )}
+                            >
+                              {t("Synced")}
                             </Badge>
                             <span className="truncate">{choice.subtitle.addon}</span>
                           </>
@@ -447,12 +456,12 @@ function SubtitlesTab({
       {addonLoading && (
         <p className="flex items-center gap-2 px-6 pt-4 text-small text-white/55">
           <Spinner className="size-3.5" />
-          Asking your subtitle addons…
+          {t("Asking your subtitle addons…")}
         </p>
       )}
       {choices.length === 0 && !addonLoading && (
         <p className="px-6 pt-4 text-small text-white/55">
-          This file has no subtitles, and none of your addons has any for it.
+          {t("This file has no subtitles, and none of your addons has any for it.")}
         </p>
       )}
     </div>
@@ -484,15 +493,21 @@ function TrackRow({
       title={name}
       detail={
         <>
-          <Badge>In file</Badge>
+          <Badge>{t("In file")}</Badge>
           {isPictureSubtitle(track) && (
-            <Badge title="A picture of the text, from a Blu-ray or DVD: your style can’t change it">
-              Image
+            <Badge
+              title={t("A picture of the text, from a Blu-ray or DVD: your style can’t change it")}
+            >
+              {t("Image")}
             </Badge>
           )}
           {isStyledSubtitle(track) && (
-            <Badge title="Brings its own look: Restyle gives it your font, size, colour and edge, but coloured or italic words and on-screen signs stay as made">
-              Styled
+            <Badge
+              title={t(
+                "Brings its own look: Restyle gives it your font, size, colour and edge, but coloured or italic words and on-screen signs stay as made",
+              )}
+            >
+              {t("Styled")}
             </Badge>
           )}
           <span className="truncate">{disabledWhy ?? detail}</span>
@@ -626,19 +641,19 @@ const fontFamilies: { sans: string; serif: string; mono: string } & Record<strin
 };
 
 const colors = [
-  { value: "#FFFFFF", name: "White" },
-  { value: "#F4EFE7", name: "Cream" },
-  { value: "#FFE14D", name: "Yellow" },
-  { value: "#FFC46B", name: "Amber" },
-  { value: "#7FE3FF", name: "Cyan" },
-  { value: "#9BF0A7", name: "Green" },
+  { value: "#FFFFFF", name: t("White") },
+  { value: "#F4EFE7", name: t("Cream") },
+  { value: "#FFE14D", name: t("Yellow") },
+  { value: "#FFC46B", name: t("Amber") },
+  { value: "#7FE3FF", name: t("Cyan") },
+  { value: "#9BF0A7", name: t("Green") },
 ];
 
 const edges = [
-  { value: "none", name: "None" },
-  { value: "outline", name: "Outline" },
-  { value: "shadow", name: "Shadow" },
-  { value: "box", name: "Box" },
+  { value: "none", name: t("None") },
+  { value: "outline", name: t("Outline") },
+  { value: "shadow", name: t("Shadow") },
+  { value: "box", name: t("Box") },
 ];
 
 // The sample line, drawn as the player will draw it, near enough.
@@ -682,6 +697,8 @@ export function SubtitleStyleEditor(props: {
   return <StyleTab {...props} />;
 }
 
+const lineBreak = () => <br />;
+
 function StyleTab({
   style,
   onStyleChange,
@@ -714,21 +731,23 @@ function StyleTab({
           style={{ bottom: `${6 + style.lift * 0.9}%` }}
         >
           <span style={subtitlePreviewStyle(style)}>
-            The light finds a way in,
-            <br />
-            even through the smallest crack.
+            {tx("The light finds a way in,<br/>even through the smallest crack.", {
+              br: lineBreak,
+            })}
           </span>
         </p>
       </div>
 
       {picture && (
         <section
-          aria-label="Picture subtitles"
+          aria-label={t("Picture subtitles")}
           className="flex flex-col gap-3 rounded-2xl bg-white/5 p-4 ring-1 ring-white/8"
         >
           <p className="text-small leading-snug text-white/75">
-            These {picture.language} subtitles are pictures, from the disc, so this style can’t
-            change them. They show as they were made; only Position moves them.
+            {t(
+              "These {language} subtitles are pictures, from the disc, so this style can’t change them. They show as they were made; only Position moves them.",
+              { language: picture.language },
+            )}
           </p>
           {picture.instead && (
             <button
@@ -742,22 +761,22 @@ function StyleTab({
         </section>
       )}
 
-      <Field label="Font">
+      <Field label={t("Font")}>
         <Segmented
-          label="Font"
+          label={t("Font")}
           value={style.font}
           onChange={(font) => set({ font })}
           options={[
-            { value: "sans", name: "Sans", family: fontFamilies.sans },
-            { value: "serif", name: "Serif", family: fontFamilies.serif },
-            { value: "mono", name: "Mono", family: fontFamilies.mono },
+            { value: "sans", name: t("Sans"), family: fontFamilies.sans },
+            { value: "serif", name: t("Serif"), family: fontFamilies.serif },
+            { value: "mono", name: t("Mono"), family: fontFamilies.mono },
           ]}
         />
       </Field>
 
-      <Field label="Size" value={`${style.size}%`}>
+      <Field label={t("Size")} value={t("{percent}%", { percent: style.size })}>
         <Stepper
-          label="Size"
+          label={t("Size")}
           value={style.size}
           min={50}
           max={200}
@@ -766,7 +785,7 @@ function StyleTab({
         />
       </Field>
 
-      <Field label="Colour">
+      <Field label={t("Colour")}>
         <div className="flex gap-2.5">
           {colors.map((color) => (
             <button
@@ -788,9 +807,9 @@ function StyleTab({
         </div>
       </Field>
 
-      <Field label="Edge">
+      <Field label={t("Edge")}>
         <Segmented
-          label="Edge"
+          label={t("Edge")}
           value={style.edge}
           onChange={(edge) => set({ edge })}
           options={edges}
@@ -798,9 +817,9 @@ function StyleTab({
       </Field>
 
       {style.edge === "box" && (
-        <Field label="Box opacity" value={`${style.backdrop}%`}>
+        <Field label={t("Box opacity")} value={t("{percent}%", { percent: style.backdrop })}>
           <PanelSlider
-            label="Box opacity"
+            label={t("Box opacity")}
             value={style.backdrop}
             min={0}
             max={100}
@@ -810,9 +829,12 @@ function StyleTab({
         </Field>
       )}
 
-      <Field label="Position" value={style.lift === 0 ? "Bottom" : `Raised ${style.lift}%`}>
+      <Field
+        label={t("Position")}
+        value={style.lift === 0 ? t("Bottom") : t("Raised {percent}%", { percent: style.lift })}
+      >
         <PanelSlider
-          label="Raise subtitles"
+          label={t("Raise subtitles")}
           value={style.lift}
           min={0}
           max={30}
@@ -821,17 +843,20 @@ function StyleTab({
         />
         {save && (
           <p className="text-tiny leading-snug text-white/50">
-            R and Shift+R move them while you watch. They also rise on their own while the controls
-            show, so this is for how you like them when the controls are away.
+            {t(
+              "R and Shift+R move them while you watch. They also rise on their own while the controls show, so this is for how you like them when the controls are away.",
+            )}
           </p>
         )}
       </Field>
 
       <div className="flex flex-col divide-y divide-white/8 rounded-2xl bg-white/5">
-        <Toggle label="Bold" checked={style.bold} onChange={(bold) => set({ bold })} />
+        <Toggle label={t("Bold")} checked={style.bold} onChange={(bold) => set({ bold })} />
         <Toggle
-          label="Restyle styled subtitles"
-          hint="Anime and some films bring their own fonts and colours. On, they take yours. Image subtitles (from a disc) are pictures and stay as they are."
+          label={t("Restyle styled subtitles")}
+          hint={t(
+            "Anime and some films bring their own fonts and colours. On, they take yours. Image subtitles (from a disc) are pictures and stay as they are.",
+          )}
           checked={style.override}
           onChange={(override) => set({ override })}
         />
@@ -845,12 +870,12 @@ function StyleTab({
             onClick={save.onSave}
             className="h-11 rounded-full bg-white text-[0.875rem] font-[620] text-black outline-none transition-[background-color,scale] hover:bg-white/90 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-35 motion-safe:active:scale-95"
           >
-            Save as my style
+            {t("Save as my style")}
           </button>
           <p className="text-center text-tiny leading-snug text-white/55">
             {save.unsaved
-              ? "Changes last until this video ends. Save them to use them everywhere."
-              : "This is your saved style."}
+              ? t("Changes last until this video ends. Save them to use them everywhere.")
+              : t("This is your saved style.")}
           </p>
         </div>
       )}
@@ -862,13 +887,16 @@ function StyleTab({
         className="flex items-center justify-center gap-2 self-center rounded-full px-4 py-2 text-small font-[590] text-white/70 outline-none hover:bg-white/8 hover:text-white focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-35 [&_svg]:size-3.5"
       >
         <RotateCcw />
-        Back to the default look
+        {t("Back to the default look")}
       </button>
     </div>
   );
 }
 
 // --- Timing ---------------------------------------------------------------
+
+// A button's name inside a sentence.
+const buttonName = (children: ReactNode) => <b className="text-white/80">{children}</b>;
 
 // The ruler's reach either way; the steps and the keys go further.
 const rulerReach = 5;
@@ -882,8 +910,8 @@ const amount = (delay: number) => Math.abs(delay).toFixed(2).replace(/0$/, "");
 
 // "+0.4 s", "−1.25 s", "0.0 s".
 function signedSeconds(delay: number): string {
-  if (Math.abs(delay) < 0.005) return "0.0 s";
-  return `${delay > 0 ? "+" : "−"}${amount(delay)} s`;
+  if (Math.abs(delay) < 0.005) return t("0.0 s");
+  return t("{seconds} s", { seconds: `${delay > 0 ? "+" : "−"}${amount(delay)}` });
 }
 
 function TimingTab({
@@ -945,7 +973,7 @@ function TimingTab({
           below adds to it. */}
       {summary && (
         <section
-          aria-label="Automatic sync"
+          aria-label={t("Automatic sync")}
           className="flex flex-col gap-2 rounded-2xl bg-white/5 p-4"
         >
           <h3 className="flex items-center gap-2 text-[0.875rem] font-[650] text-white">
@@ -962,7 +990,7 @@ function TimingTab({
               className="flex h-9 items-center justify-center gap-1.5 self-start rounded-full bg-white/10 px-3.5 text-small font-[620] text-white outline-none transition-colors hover:bg-white/16 focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5"
             >
               <RotateCcw aria-hidden />
-              Use original timing
+              {t("Use original timing")}
             </button>
           )}
         </section>
@@ -979,14 +1007,16 @@ function TimingTab({
         </p>
         <p className="text-small text-white/60">
           {inSync
-            ? "Subtitles show when the file says"
-            : `Subtitles show ${amount(delay)} s ${delay > 0 ? "later" : "earlier"}`}
+            ? t("Subtitles show when the file says")
+            : delay > 0
+              ? t("Subtitles show {seconds} s later", { seconds: amount(delay) })
+              : t("Subtitles show {seconds} s earlier", { seconds: amount(delay) })}
         </p>
       </div>
 
       <div className="flex flex-col gap-2">
         <PanelSlider
-          label="Subtitle timing"
+          label={t("Subtitle timing")}
           value={Math.max(-rulerReach, Math.min(rulerReach, delay))}
           min={-rulerReach}
           max={rulerReach}
@@ -995,9 +1025,9 @@ function TimingTab({
           onChange={(to) => onDelayChange(clamp(to))}
         />
         <div aria-hidden className="flex justify-between text-tiny text-white/40 tnum">
-          <span>Earlier · 5 s</span>
+          <span>{t("Earlier · 5 s")}</span>
           <span>0</span>
-          <span>5 s · Later</span>
+          <span>{t("5 s · Later")}</span>
         </div>
       </div>
 
@@ -1015,12 +1045,17 @@ function TimingTab({
         <NudgeButton onClick={() => nudge(1)}>+1</NudgeButton>
       </div>
 
-      <section aria-label="Sync by ear" className="flex flex-col gap-4 rounded-2xl bg-white/5 p-4">
+      <section
+        aria-label={t("Sync by ear")}
+        className="flex flex-col gap-4 rounded-2xl bg-white/5 p-4"
+      >
         <div className="flex flex-col gap-1">
-          <h3 className="font-display text-[1.375rem] leading-none">Sync by ear</h3>
+          <h3 className="font-display text-[1.375rem] leading-none">{t("Sync by ear")}</h3>
           <p className="text-tiny leading-snug text-white/55">
-            Press <b className="text-white/80">Heard</b> the moment someone starts a line, then{" "}
-            <b className="text-white/80">Seen</b> when its subtitle appears. Peli takes the gap off.
+            {tx(
+              "Press <b>Heard</b> the moment someone starts a line, then <b>Seen</b> when its subtitle appears. Peli takes the gap off.",
+              { b: buttonName },
+            )}
           </p>
         </div>
         <div
@@ -1028,15 +1063,15 @@ function TimingTab({
           className="flex min-h-14 items-center justify-center rounded-xl bg-black/40 px-3 py-2 text-center text-small text-balance text-white/85"
         >
           {hasSubtitles ? (
-            subtitleText || <span className="text-white/35">Waiting for a line…</span>
+            subtitleText || <span className="text-white/35">{t("Waiting for a line…")}</span>
           ) : (
-            <span className="text-white/35">Pick subtitles first</span>
+            <span className="text-white/35">{t("Pick subtitles first")}</span>
           )}
         </div>
         <div className="grid grid-cols-2 gap-2">
           <EarButton
             icon={<Ear />}
-            label="Heard"
+            label={t("Heard")}
             keyHint="H"
             active={heard !== undefined}
             onClick={markHeard}
@@ -1044,7 +1079,7 @@ function TimingTab({
           />
           <EarButton
             icon={<Eye />}
-            label="Seen"
+            label={t("Seen")}
             keyHint="J"
             onClick={markSeen}
             disabled={heard === undefined}
@@ -1052,8 +1087,13 @@ function TimingTab({
         </div>
         {lastFix !== undefined && (
           <p className="text-center text-tiny text-white/60">
-            Moved {amount(lastFix)} s {lastFix < 0 ? "earlier" : "later"}. Try another line to
-            check.
+            {lastFix < 0
+              ? t("Moved {seconds} s earlier. Try another line to check.", {
+                  seconds: amount(lastFix),
+                })
+              : t("Moved {seconds} s later. Try another line to check.", {
+                  seconds: amount(lastFix),
+                })}
           </p>
         )}
       </section>

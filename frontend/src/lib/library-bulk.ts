@@ -4,6 +4,7 @@ import type { LibraryItem } from "@bindings/store";
 import { Service as Store } from "@bindings/store";
 import { toastManager } from "@/components/ui/toast";
 import { useLoadedAddons } from "@/lib/home";
+import { t, tn } from "@/lib/i18n";
 import {
   cachedTitleMeta,
   episodeMarks,
@@ -17,8 +18,6 @@ import {
   titleWatchedQuery,
 } from "@/lib/title";
 import { useTitleEdits } from "@/lib/title-actions";
-
-const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 // What the Library's selection bar and its menu do to several titles at once.
 // Each goes through the same store calls as one title's (lib/title-actions.ts),
@@ -66,16 +65,18 @@ export function useBulkEdits(profileId: number) {
       if (failed > 0) {
         toastManager.add({
           type: "error",
-          title: `Couldn’t mark ${plural(failed, "title", "titles")}`,
-          description: "A series needs its details to mark its episodes.",
+          title: tn(failed, "Couldn’t mark {count} title", "Couldn’t mark {count} titles"),
+          description: t("A series needs its details to mark its episodes."),
         });
       }
       if (changed.length === 0) return;
       toastManager.add({
         type: "success",
-        title: `Marked ${plural(changed.length, "title", "titles")} ${watched ? "watched" : "unwatched"}`,
+        title: watched
+          ? tn(changed.length, "Marked {count} title watched", "Marked {count} titles watched")
+          : tn(changed.length, "Marked {count} title unwatched", "Marked {count} titles unwatched"),
         actionProps: {
-          children: "Undo",
+          children: t("Undo"),
           onClick: () => setWatched.mutate({ items: changed, watched: !watched }),
         },
       });
@@ -99,7 +100,7 @@ export function useBulkEdits(profileId: number) {
     mutationFn: async (items: readonly LibraryItem[]) => {
       await Promise.all(items.map((item) => Store.SaveLibraryItem(profileId, item)));
     },
-    onError: () => toastManager.add({ type: "error", title: "Couldn’t put those back" }),
+    onError: () => toastManager.add({ type: "error", title: t("Couldn’t put those back") }),
     onSettled: () => client.invalidateQueries({ queryKey: libraryKey }),
   });
   const remove = useMutation({
@@ -125,12 +126,16 @@ export function useBulkEdits(profileId: number) {
     onSuccess: (_result, items) =>
       toastManager.add({
         type: "success",
-        title: `Removed ${plural(items.length, "title", "titles")} from your library`,
-        actionProps: { children: "Undo", onClick: () => restore.mutate(items) },
+        title: tn(
+          items.length,
+          "Removed {count} title from your library",
+          "Removed {count} titles from your library",
+        ),
+        actionProps: { children: t("Undo"), onClick: () => restore.mutate(items) },
       }),
     onError: (_error, _items, context) => {
       client.setQueryData(libraryKey, context?.before);
-      toastManager.add({ type: "error", title: "Couldn’t update your library" });
+      toastManager.add({ type: "error", title: t("Couldn’t update your library") });
     },
     onSettled: () => client.invalidateQueries({ queryKey: libraryKey }),
   });

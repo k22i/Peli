@@ -2,6 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 
 import type { LibraryItem, Progress } from "@bindings/store";
 import { Service as Store } from "@bindings/store";
+import { locale, t } from "@/lib/i18n";
 import type { TitlePreview } from "@/lib/title";
 
 // The profile's library and Continue Watching, read from the local store
@@ -94,8 +95,10 @@ export function timeLeft(entry: Progress): string | undefined {
   const minutes = Math.max(1, Math.ceil((entry.duration - entry.position) / 60_000));
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
-  if (hours === 0) return `${minutes} min left`;
-  return rest === 0 ? `${hours} h left` : `${hours} h ${rest} min left`;
+  if (hours === 0) return t("{minutes} min left", { minutes });
+  return rest === 0
+    ? t("{hours} h left", { hours })
+    : t("{hours} h {minutes} min left", { hours, minutes: rest });
 }
 
 // How much of an entry has been watched, 0 to 1.
@@ -130,9 +133,9 @@ export type LibrarySearch = {
 };
 
 export const librarySorts: readonly { value: LibrarySort; label: string }[] = [
-  { value: "added", label: "Recently added" },
-  { value: "watched", label: "Recently watched" },
-  { value: "name", label: "A–Z" },
+  { value: "added", label: t("Recently added") },
+  { value: "watched", label: t("Recently watched") },
+  { value: "name", label: t("A–Z") },
 ];
 
 // The caption under the iPhone's chips (#132): only when the sort isn't the
@@ -140,7 +143,7 @@ export const librarySorts: readonly { value: LibrarySort; label: string }[] = [
 export function sortCaption(sort: LibrarySort): string | undefined {
   if (sort === "added") return undefined;
   const label = librarySorts.find((option) => option.value === sort)?.label;
-  return label ? `Sorted by ${label}` : undefined;
+  return label ? t("Sorted by {sort}", { sort: label }) : undefined;
 }
 
 export function librarySearch(search: Record<string, unknown>): LibrarySearch {
@@ -156,7 +159,11 @@ export function librarySearch(search: Record<string, unknown>): LibrarySearch {
   };
 }
 
-const typeLabels: Record<string, string> = { movie: "Movies", series: "Shows", anime: "Anime" };
+const typeLabels: Record<string, string> = {
+  movie: t("Movies"),
+  series: t("Shows"),
+  anime: t("Anime"),
+};
 
 // The library's content types, in the order Movies, Shows, Anime, then any
 // other an addon uses ("tv", "channel"), by name.
@@ -171,7 +178,7 @@ export function libraryTypes(items: readonly LibraryItem[]): { type: string; lab
     }));
 }
 
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+const collator = new Intl.Collator(locale(), { numeric: true, sensitivity: "base" });
 
 // The library filtered to one type and sorted. Recently watched puts titles
 // never watched last, most recently added first, as the store gives them.

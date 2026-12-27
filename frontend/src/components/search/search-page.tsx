@@ -30,6 +30,7 @@ import { menuTitle } from "@/lib/title-actions";
 import { searchQuery } from "@/lib/addon-protocol";
 import { useBrowsableAddons } from "@/lib/home";
 import { useFeature } from "@/lib/features";
+import { locale, t, tn } from "@/lib/i18n";
 import { currentPlatform, isTouch } from "@/lib/platform";
 import { useLeaveOutAnime } from "@/lib/anime";
 import { useAnimePosterAddon, useFollowAnime } from "@/lib/anime-titles";
@@ -98,7 +99,7 @@ export function SearchPage() {
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- handles keys bubbling up from the cards */}
       <section
         ref={results}
-        aria-label="Results"
+        aria-label={t("Results")}
         className="flex flex-col gap-6"
         // ↑ from the first row: no row above took it, so it's the field's.
         onKeyDown={(event) => {
@@ -134,7 +135,7 @@ function Frame({
   if (!compact) {
     return (
       <BrowseFrame
-        title="Search"
+        title={t("Search")}
         quietTitle
         rail={<div className="flex flex-col gap-3">{fields}</div>}
       >
@@ -144,7 +145,7 @@ function Frame({
   }
   return (
     <div className="relative flex flex-col gap-4 pb-6 [--spacing-page:calc(1rem+max(env(safe-area-inset-left),env(safe-area-inset-right)))]">
-      <h1 className="sr-only">Search</h1>
+      <h1 className="sr-only">{t("Search")}</h1>
       <div className="flex flex-col gap-3 pt-2">{fields}</div>
       {children}
     </div>
@@ -179,21 +180,21 @@ function SearchFilters({
   if (found.groups.length === 0) return null;
   const year = (
     <FilterSelect
-      label="Year"
-      allLabel="Any year"
+      label={t("Year")}
+      allLabel={t("Any year")}
       value={search.year ?? ""}
       chip={compact}
       options={searchYears.map((decade) => ({
         value: decade,
-        label: decade === "older" ? "Before 1990" : `${decade}s`,
+        label: decade === "older" ? t("Before 1990") : t("{decade}s", { decade }),
       }))}
       onChange={(next) => set({ year: searchYears.find((decade) => decade === next) })}
     />
   );
   const genre = genres.length > 0 && (
     <FilterSelect
-      label="Genre"
-      allLabel="Any genre"
+      label={t("Genre")}
+      allLabel={t("Any genre")}
       value={search.genre ?? ""}
       chip={compact}
       options={genres.map((name) => ({ value: name, label: name }))}
@@ -202,10 +203,10 @@ function SearchFilters({
   );
   const kinds = (
     <>
-      <Chip value="all">All</Chip>
-      <Chip value="movie">Movies</Chip>
-      <Chip value="series">Shows</Chip>
-      <Chip value="anime">Anime</Chip>
+      <Chip value="all">{t("All")}</Chip>
+      <Chip value="movie">{t("Movies")}</Chip>
+      <Chip value="series">{t("Shows")}</Chip>
+      <Chip value="anime">{t("Anime")}</Chip>
     </>
   );
   const onKind = (value: string[]) => {
@@ -216,7 +217,7 @@ function SearchFilters({
   // chips that open a sheet (#137).
   if (compact) {
     return (
-      <ChipRail aria-label="Kind" value={[search.type ?? "all"]} onValueChange={onKind}>
+      <ChipRail aria-label={t("Kind")} value={[search.type ?? "all"]} onValueChange={onKind}>
         {kinds}
         {year}
         {genre}
@@ -225,7 +226,7 @@ function SearchFilters({
   }
   return (
     <div className="flex flex-col gap-3">
-      <ChipRail aria-label="Kind" value={[search.type ?? "all"]} onValueChange={onKind}>
+      <ChipRail aria-label={t("Kind")} value={[search.type ?? "all"]} onValueChange={onKind}>
         {kinds}
       </ChipRail>
       <div className="flex flex-wrap gap-2 px-page">
@@ -358,8 +359,8 @@ function SearchField({
         id={searchFieldId}
         type="search"
         unstyled
-        aria-label="Search"
-        placeholder="Movies, shows and anime"
+        aria-label={t("Search")}
+        placeholder={t("Movies, shows and anime")}
         autoComplete="off"
         autoCorrect="off"
         autoCapitalize="none"
@@ -385,7 +386,7 @@ function SearchField({
       {text ? (
         <button
           type="button"
-          aria-label="Clear search"
+          aria-label={t("Clear search")}
           onClick={clear}
           className={cn(
             "absolute end-[calc(var(--spacing-page)+0.625rem)] hit-area bg-foreground/12 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-foreground outline-ring transition-[scale] duration-(--duration-fast) focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-95 [&_svg]:size-4",
@@ -490,11 +491,11 @@ function Results({
     return (
       <Notice
         icon={SearchX}
-        title="None of your addons can search"
-        description="Install or turn on an addon that offers search, such as Cinemeta."
+        title={t("None of your addons can search")}
+        description={t("Install or turn on an addon that offers search, such as Cinemeta.")}
         action={
           <Link to="/addons" className={buttonVariants({ variant: "outline" })}>
-            Manage addons
+            {t("Manage addons")}
           </Link>
         }
       />
@@ -520,8 +521,13 @@ function Results({
         )}
         <Notice
           icon={SearchIcon}
-          title="Search your addons’ catalogs"
-          description={`Find movies, shows and anime in ${count === 1 ? "1 addon" : `${count} addons`}. Press ${shortcutLabel()} or / to search from anywhere.`}
+          title={t("Search your addons’ catalogs")}
+          description={tn(
+            count,
+            "Find movies, shows and anime in {count} addon. Press {shortcut} or / to search from anywhere.",
+            "Find movies, shows and anime in {count} addons. Press {shortcut} or / to search from anywhere.",
+            { shortcut: shortcutLabel() },
+          )}
         />
       </>
     );
@@ -543,19 +549,21 @@ function Results({
     return queries.every((query) => query.isError) ? (
       <Notice
         icon={SearchX}
-        title="Couldn’t search"
-        description="Your addons didn’t answer. They may be down, or you may be offline."
-        action={<Button onClick={retry}>Try again</Button>}
+        title={t("Couldn’t search")}
+        description={t("Your addons didn’t answer. They may be down, or you may be offline.")}
+        action={<Button onClick={retry}>{t("Try again")}</Button>}
       />
     ) : (
       <Notice
         icon={SearchX}
-        title={`No results for “${term}”`}
-        description="None of your addons found anything. Check the spelling, or try another title."
+        title={t("No results for “{term}”", { term })}
+        description={t(
+          "None of your addons found anything. Check the spelling, or try another title.",
+        )}
         action={
           failed.length > 0 && (
             <Button variant="outline" onClick={retry}>
-              {`${list(failed)} didn’t answer. Try again`}
+              {t("{names} didn’t answer. Try again", { names: list(failed) })}
             </Button>
           )
         }
@@ -569,14 +577,14 @@ function Results({
         {pending.length > 0 && (
           <span className="flex items-center gap-2 text-muted-foreground">
             <Spinner aria-hidden className="size-4" />
-            {`Searching ${list(pending)}…`}
+            {t("Searching {names}…", { names: list(pending) })}
           </span>
         )}
         {failed.length > 0 && (
           <span className="flex items-center gap-2 text-muted-foreground">
-            {`${list(failed)} didn’t answer.`}
+            {t("{names} didn’t answer.", { names: list(failed) })}
             <Button variant="ghost" size="sm" onClick={retry}>
-              Try again
+              {t("Try again")}
             </Button>
           </span>
         )}
@@ -586,8 +594,8 @@ function Results({
       ) : groups.length === 0 && !people?.length && localMatches.length === 0 ? (
         <Notice
           icon={SearchX}
-          title="Nothing matches those filters"
-          description="Try another kind, decade or genre, or clear them."
+          title={t("Nothing matches those filters")}
+          description={t("Try another kind, decade or genre, or clear them.")}
           action={
             <Button
               variant="outline"
@@ -603,7 +611,7 @@ function Results({
                 })
               }
             >
-              Clear filters
+              {t("Clear filters")}
             </Button>
           }
         />
@@ -612,7 +620,7 @@ function Results({
           <RowGroup>
             {localMatches.length > 0 && (
               <Row
-                title="In your library"
+                title={t("In your library")}
                 items={localMatches}
                 getKey={(item) => `${item.contentType}:${item.contentId}`}
                 renderItem={(item) => (
@@ -695,7 +703,7 @@ function PhoneNotice(props: ComponentProps<typeof NoticeBase>) {
 
 // "Cinemeta", "Cinemeta and Kitsu", "Cinemeta, Kitsu and MAL".
 const list = (names: readonly string[]) =>
-  new Intl.ListFormat("en", { type: "conjunction" }).format(names);
+  new Intl.ListFormat(locale(), { type: "conjunction" }).format(names);
 
 // TMDB's people for the query: photo, name and what they're known for. Each
 // opens their page.
@@ -703,7 +711,7 @@ function PeopleRow({ people }: { people: PersonHit[] }) {
   const navigate = useNavigate();
   return (
     <Row
-      title="People"
+      title={t("People")}
       items={people}
       getKey={(person) => person.id}
       renderItem={(person) => (
@@ -725,10 +733,10 @@ function RecentSearches({ recents, onPick }: { recents: Recents; onPick: (term: 
     <section aria-labelledby="recent-searches" className="flex flex-col gap-3 px-page">
       <div className="flex items-center justify-between gap-4">
         <h2 id="recent-searches" className="type-heading">
-          Recent searches
+          {t("Recent searches")}
         </h2>
         <Button variant="ghost" size="sm" onClick={recents.clear}>
-          Clear all
+          {t("Clear all")}
         </Button>
       </div>
       <ul className="flex flex-wrap gap-2">
@@ -746,7 +754,7 @@ function RecentSearches({ recents, onPick }: { recents: Recents; onPick: (term: 
             </button>
             <button
               type="button"
-              aria-label={`Remove ${recent}`}
+              aria-label={t("Remove {term}", { term: recent })}
               className="grid size-8 place-items-center rounded-e-full outline-ring hover:text-foreground focus-visible:outline-2 [&_svg]:size-3.5"
               onClick={() => recents.remove(recent)}
             >

@@ -5,6 +5,7 @@ import { Prompt, promptEnter } from "@/components/player/prompt";
 import type { NextUp } from "@/components/player/use-next-up";
 import type { PlayerParty } from "@/components/player/use-player-party";
 import { Button } from "@/components/ui/button";
+import { t, tx } from "@/lib/i18n";
 import { skipLabels, type Segment } from "@/lib/markers";
 import type { PreparedNext } from "@/lib/next-episode";
 import { mediaLabel, Party } from "@/lib/party";
@@ -79,11 +80,11 @@ export function PlayerPrompts({
                 variant="light"
                 onClick={() => void Party.SwitchTo(media).catch(() => {})}
               >
-                Switch the party to this
+                {t("Switch the party to this")}
               </Button>
             ) : partyIsNext ? (
               <Button size="sm" variant="light" onClick={startNext}>
-                Play it
+                {t("Play it")}
               </Button>
             ) : (
               <Button
@@ -91,12 +92,12 @@ export function PlayerPrompts({
                 variant="light"
                 onClick={() => watchWithParty(partyElsewhere, true)}
               >
-                Watch with the party
+                {t("Watch with the party")}
               </Button>
             )
           }
         >
-          The party is watching {mediaLabel(partyElsewhere)}
+          {t("The party is watching {title}", { title: mediaLabel(partyElsewhere) })}
         </Prompt>
       )}
       {offerStartOver && !mini && !touchLayout && (
@@ -106,11 +107,13 @@ export function PlayerPrompts({
           action={
             <Button size="sm" variant="light" onClick={startOver}>
               <RotateCcw />
-              Start over
+              {t("Start over")}
             </Button>
           }
         >
-          Resumed at <span className="tnum">{formatTime(resumedAt)}</span>
+          {tx("Resumed at {time}", {
+            time: <span className="tnum">{formatTime(resumedAt)}</span>,
+          })}
         </Prompt>
       )}
       {segment && !(segment.kind === "credits" && meta && next && (counting || starting)) && (
@@ -177,12 +180,14 @@ export function ResumePill({
             onClick={startOver}
           >
             <RotateCcw className="size-3" />
-            Start over
+            {t("Start over")}
           </Button>
         }
       >
         <span className="text-xs text-white/80">
-          Resumed at <span className="tnum">{formatTime(resumedAt)}</span>
+          {tx("Resumed at {time}", {
+            time: <span className="tnum">{formatTime(resumedAt)}</span>,
+          })}
         </span>
       </Prompt>
     </div>

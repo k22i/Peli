@@ -10,6 +10,7 @@ import {
   type Preview,
 } from "@/components/player/panel-controls";
 import { feature } from "@/lib/features";
+import { t } from "@/lib/i18n";
 import {
   debandLevels,
   deinterlaceModes,
@@ -99,13 +100,13 @@ export function QualityTab({
   );
 
   return (
-    <section aria-label="Quality" className="flex flex-col gap-5 px-4 pb-5">
-      <SectionHead title="Quality" className={hidden} reset={own ? onReset : undefined} />
+    <section aria-label={t("Quality")} className="flex flex-col gap-5 px-4 pb-5">
+      <SectionHead title={t("Quality")} className={hidden} reset={own ? onReset : undefined} />
 
       <div className={`flex flex-col gap-2 ${hidden}`}>
-        <Field label="Scaling">
+        <Field label={t("Scaling")}>
           <Segmented
-            label="Scaling"
+            label={t("Scaling")}
             value={shown.scaling}
             onChange={(scaling) => onChange({ ...shown, scaling })}
             options={options(scalingPresets)}
@@ -115,32 +116,35 @@ export function QualityTab({
       </div>
 
       <div className={`flex flex-col gap-2 ${hidden}`}>
-        <Field label="Debanding">
+        <Field label={t("Debanding")}>
           <Segmented
-            label="Debanding"
+            label={t("Debanding")}
             value={shown.deband}
             onChange={(deband) => onChange({ ...shown, deband })}
             options={options(debandLevels)}
           />
         </Field>
-        {hint("Smooths the steps in skies and dark gradients. High can soften fine texture.", "")}
+        {hint(
+          t("Smooths the steps in skies and dark gradients. High can soften fine texture."),
+          "",
+        )}
       </div>
 
       {shaders &&
         slider(
           "sharpen",
-          "Sharpening",
+          t("Sharpening"),
           shown.sharpen,
-          shown.sharpen === 0 ? "Off" : `${shown.sharpen * 10} %`,
+          shown.sharpen === 0 ? t("Off") : t("{percent} %", { percent: shown.sharpen * 10 }),
           { min: 0, max: 10, step: 1 },
           (sharpen) => ({ ...shown, sharpen }),
         )}
 
       {shaders && (
         <div className={`flex flex-col gap-2 ${hidden}`}>
-          <Field label="Upscaling">
+          <Field label={t("Upscaling")}>
             <Segmented
-              label="Upscaling"
+              label={t("Upscaling")}
               value={shown.upscaler}
               onChange={(upscaler) => onChange({ ...shown, upscaler })}
               options={options(upscalers)}
@@ -153,8 +157,10 @@ export function QualityTab({
       {feature("motionSmoothing") && (
         <div className={`-mx-4 ${hidden}`}>
           <Toggle
-            label="Motion smoothing"
-            hint="Shows frames in step with the screen and blends between them: smoother pans, but films can look like TV (the soap-opera look). Uses more power."
+            label={t("Motion smoothing")}
+            hint={t(
+              "Shows frames in step with the screen and blends between them: smoother pans, but films can look like TV (the soap-opera look). Uses more power.",
+            )}
             checked={shown.motionSmoothing}
             onChange={(motionSmoothing) => onChange({ ...shown, motionSmoothing })}
           />
@@ -164,25 +170,25 @@ export function QualityTab({
 
       {deinterlacing && (
         <div className={`flex flex-col gap-2 ${hidden}`}>
-          <Field label="Deinterlacing">
+          <Field label={t("Deinterlacing")}>
             <Segmented
-              label="Deinterlacing"
+              label={t("Deinterlacing")}
               value={shown.deinterlace}
               onChange={(deinterlace) => onChange({ ...shown, deinterlace })}
               options={options(deinterlaceModes)}
             />
           </Field>
           {hint(
-            "For TV recordings and DVDs. Auto only deinterlaces video marked as interlaced.",
+            t("For TV recordings and DVDs. Auto only deinterlaces video marked as interlaced."),
             "",
           )}
         </div>
       )}
 
       <div className={`flex flex-col gap-2 ${hidden}`}>
-        <Field label="HDR on this screen">
+        <Field label={t("HDR on this screen")}>
           <Segmented
-            label="Tone mapping"
+            label={t("Tone mapping")}
             value={shown.toneMapping}
             onChange={(toneMapping) => onChange({ ...shown, toneMapping })}
             options={options(toneMappings)}
@@ -190,14 +196,14 @@ export function QualityTab({
         </Field>
         {hint(
           hdrShown
-            ? "This screen shows this video as HDR, so these don't apply to it."
-            : "How HDR video is brought into what a screen without HDR shows.",
+            ? t("This screen shows this video as HDR, so these don't apply to it.")
+            : t("How HDR video is brought into what a screen without HDR shows."),
           "",
         )}
       </div>
       {slider(
         "peak",
-        "Screen brightness",
+        t("Screen brightness"),
         shown.targetPeak === 0 ? minTargetPeak - 20 : shown.targetPeak,
         peakLabel(shown.targetPeak),
         { min: minTargetPeak - 20, max: maxTargetPeak, step: 20 },

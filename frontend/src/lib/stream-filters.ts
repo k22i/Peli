@@ -1,3 +1,4 @@
+import { locale, t, tn } from "@/lib/i18n";
 import {
   collapsedTiers,
   compare,
@@ -41,10 +42,10 @@ export function keepForSession(filters: StreamFilters) {
 export type StreamSort = "best" | "size-desc" | "size-asc" | "seeders";
 export const streamSorts: readonly StreamSort[] = ["best", "size-desc", "size-asc", "seeders"];
 export const sortLabels: Record<StreamSort, string> = {
-  best: "Best match",
-  "size-desc": "Largest first",
-  "size-asc": "Smallest first",
-  seeders: "Most seeders",
+  best: t("Best match"),
+  "size-desc": t("Largest first"),
+  "size-asc": t("Smallest first"),
+  seeders: t("Most seeders"),
 };
 export const isStreamSort = (value: unknown): value is StreamSort =>
   typeof value === "string" && (streamSorts as readonly string[]).includes(value);
@@ -165,13 +166,13 @@ export const facets: readonly Facet[] = [
 ];
 
 export const facetLabels: Record<Facet, string> = {
-  plays: "Plays now",
-  resolution: "Resolution",
+  plays: t("Plays now"),
+  resolution: t("Resolution"),
   hdr: "HDR",
-  audio: "Audio",
-  language: "Language",
-  source: "Addon",
-  codec: "Video codec",
+  audio: t("Audio"),
+  language: t("Language"),
+  source: t("Addon"),
+  codec: t("Video codec"),
 };
 
 // Each facet's values in the order they're offered, but languages and
@@ -185,17 +186,17 @@ const fixedValues: Partial<Record<Facet, readonly string[]>> = {
 };
 
 const valueLabels: Record<string, string> = {
-  cached: "Cached",
+  cached: t("Cached"),
   p2p: "P2P",
-  uncached: "Not cached",
+  uncached: t("Not cached"),
   DV: "Dolby Vision",
   atmos: "Atmos",
-  lossless: "Lossless",
-  surround: "5.1 or more",
+  lossless: t("Lossless"),
+  surround: t("5.1 or more"),
   hevc: "HEVC",
   av1: "AV1",
   avc: "H.264",
-  multi: "Multi audio",
+  multi: t("Multi audio"),
 };
 
 export type FacetOption = { value: string; label: string; count: number; chosen: boolean };
@@ -270,7 +271,7 @@ function orderValues(facet: Facet, values: string[], context: ChipContext): stri
   return values.toSorted(
     (a, b) =>
       rank(a) - rank(b) ||
-      optionLabel(facet, a, context).localeCompare(optionLabel(facet, b, context)),
+      optionLabel(facet, a, context).localeCompare(optionLabel(facet, b, context), locale()),
   );
 }
 
@@ -289,13 +290,17 @@ export function filtersLabel(filters: StreamFilters, context: ChipContext = {}):
     const chosen = filters.chosen[facet] ?? [];
     if (!chosen.length) return [];
     const ordered = orderValues(facet, [...chosen], context);
-    return [ordered.map((value) => optionLabel(facet, value, context)).join(" or ")];
+    return [
+      ordered
+        .map((value) => optionLabel(facet, value, context))
+        .reduce((first, next) => t("{first} or {next}", { first, next })),
+    ];
   });
   const terms = filters.text.trim();
-  if (terms) parts.push(`“${terms}”`);
+  if (terms) parts.push(t("“{text}”", { text: terms }));
   if (parts.length === 0) return null;
-  if (parts.length > 2) return `${parts.length} filters`;
-  return `${parts.join(" · ")} only`;
+  if (parts.length > 2) return tn(parts.length, "{count} filter", "{count} filters");
+  return t("{filters} only", { filters: parts.join(" · ") });
 }
 
 // --- Sorting ------------------------------------------------------------------------

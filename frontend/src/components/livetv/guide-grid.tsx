@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 
 import { Chip, ChipRail } from "@/components/media/chip";
 import { viaProxy } from "@/lib/artwork-url";
+import { locale, t } from "@/lib/i18n";
 import {
   blocksFor,
   canCatchUp,
@@ -221,7 +222,7 @@ export function GuideGrid({
       {chips.length > 0 && (
         <div className="px-page pb-3">
           <ChipRail
-            aria-label="Day"
+            aria-label={t("Day")}
             value={[String(viewDay)]}
             onValueChange={(value: string[]) => {
               // Pressing the day that's on goes to it again.
@@ -237,7 +238,7 @@ export function GuideGrid({
         </div>
       )}
       <section
-        aria-label="Programme guide"
+        aria-label={t("Programme guide")}
         ref={scrollRef}
         className="relative mx-page overflow-auto rounded-2xl bg-foreground/3"
         style={{ height: chips.length > 0 ? "calc(100dvh - 18rem)" : "calc(100dvh - 15rem)" }}
@@ -251,7 +252,7 @@ export function GuideGrid({
         >
           <div className="sticky top-0 z-20 flex h-10 bg-background/95">
             <div className="sticky left-0 z-30 w-52 shrink-0 bg-background/95 px-3 text-small font-medium leading-10">
-              Channels
+              {t("Channels")}
             </div>
             <div className="relative" style={{ width }}>
               {(horizWindow
@@ -303,7 +304,7 @@ export function GuideGrid({
                 <div className="relative border-b border-foreground/5" style={{ width }}>
                   {answered && programmes.length === 0 ? (
                     <div className="absolute inset-0 flex items-center px-2 text-small text-muted-foreground">
-                      No guide
+                      {t("No guide")}
                     </div>
                   ) : (
                     blocksFor(programmes, range.from, range.to, pxPerMinute)
@@ -361,11 +362,11 @@ function dayOf(time: number): number {
   return new Date(time).setHours(0, 0, 0, 0);
 }
 
-const olderDay = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric" });
+const olderDay = new Intl.DateTimeFormat(locale(), { weekday: "short", day: "numeric" });
 
 function dayName(day: number, now: number): string {
-  if (day === dayOf(now)) return "Today";
-  if (day === dayOf(dayOf(now) - 1)) return "Yesterday";
+  if (day === dayOf(now)) return t("Today");
+  if (day === dayOf(dayOf(now) - 1)) return t("Yesterday");
   return olderDay.format(day);
 }
 
@@ -416,10 +417,17 @@ function ProgrammeBlock({
   const past = programme.stop <= now;
   const start = clockLabel(programme.start);
   const stop = clockLabel(programme.stop);
+  // A programme that is on can't also be past.
+  const named = { title: programme.title, start, stop };
+  const label = on
+    ? t("{title}, {start} to {stop}, on now", named)
+    : past && replayable
+      ? t("{title}, {start} to {stop}, replay", named)
+      : t("{title}, {start} to {stop}", named);
   return (
     <button
       type="button"
-      aria-label={`${programme.title}, ${start} to ${stop}${on ? ", on now" : ""}${past && replayable ? ", replay" : ""}`}
+      aria-label={label}
       onClick={() => (on && !replayable ? onPlay() : onOpen(programme))}
       // Clip, not hidden: nothing here may become a scroll container.
       className={cn(

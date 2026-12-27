@@ -15,6 +15,7 @@ import {
   rejectAPromise,
 } from "@/lib/dev-crash";
 import { runTabLoop } from "@/lib/dev-loop";
+import { locale, t } from "@/lib/i18n";
 import { isIOS } from "@/lib/platform";
 
 export const diagnosticsInfoQuery = queryOptions({
@@ -30,7 +31,7 @@ export const lastCrashQuery = queryOptions({
   staleTime: Number.POSITIVE_INFINITY,
 });
 
-const crashTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const crashTime = new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeStyle: "short" });
 
 // Settings › About › Diagnostics (#127), on iOS: share the logs (and the
 // last crash), so a problem on the phone can be reported without a Mac.
@@ -45,20 +46,22 @@ function DiagnosticsOnIOS() {
   const crash = useQuery(lastCrashQuery);
   const share = useMutation({
     mutationFn: () => Diagnostics.ShareLogs(),
-    onError: () => toastManager.add({ type: "error", title: "Couldn’t share the logs" }),
+    onError: () => toastManager.add({ type: "error", title: t("Couldn’t share the logs") }),
   });
   if (!info.data?.logs) return null;
 
   return (
     <>
       <SettingsGroup
-        title="Diagnostics"
-        footer="The logs stay on this device until you share them. They don’t include passwords or keys."
+        title={t("Diagnostics")}
+        footer={t(
+          "The logs stay on this device until you share them. They don’t include passwords or keys.",
+        )}
       >
         {crash.data && (
           <SettingRow
             id="last-crash"
-            label="Last crash"
+            label={t("Last crash")}
             description={
               <time dateTime={crash.data.time}>{crashTime.format(new Date(crash.data.time))}</time>
             }
@@ -66,8 +69,8 @@ function DiagnosticsOnIOS() {
         )}
         <SettingRow
           id="share-logs"
-          label="Logs"
-          description="Recent activity and the last crash, to send with a report."
+          label={t("Logs")}
+          description={t("Recent activity and the last crash, to send with a report.")}
         >
           <Button
             variant="outline"
@@ -76,7 +79,7 @@ function DiagnosticsOnIOS() {
             loading={share.isPending}
             onClick={() => share.mutate()}
           >
-            Share logs
+            {t("Share logs")}
           </Button>
         </SettingRow>
       </SettingsGroup>

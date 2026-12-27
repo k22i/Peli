@@ -15,6 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { feature } from "@/lib/features";
+import { t } from "@/lib/i18n";
 import { deviceSettingsQuery, useSaveDeviceSettings } from "@/lib/settings";
 import {
   foundVersion,
@@ -55,13 +56,13 @@ function UpdateRowsOnDesktop() {
     <>
       <SettingRow
         id="updates"
-        label="Updates"
+        label={t("Updates")}
         description={<output>{updateSummary(status)}</output>}
       >
         {version ? (
           <>
             <Button size="sm" onClick={() => setRestarting(true)}>
-              Restart to update
+              {t("Restart to update")}
             </Button>
             <RestartDialog version={version} open={restarting} onOpenChange={setRestarting} />
           </>
@@ -72,7 +73,7 @@ function UpdateRowsOnDesktop() {
             loading={download.isPending}
             onClick={() => download.mutate()}
           >
-            Download
+            {t("Download")}
           </Button>
         ) : (
           !off && (
@@ -86,7 +87,7 @@ function UpdateRowsOnDesktop() {
                 check.mutate();
               }}
             >
-              Check now
+              {t("Check now")}
             </Button>
           )
         )}
@@ -122,16 +123,18 @@ function DownloadDialog({
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogPopup>
         <AlertDialogHeader>
-          <AlertDialogTitle>Download Peli {version}?</AlertDialogTitle>
+          <AlertDialogTitle>{t("Download Peli {version}?", { version })}</AlertDialogTitle>
           <AlertDialogDescription>
-            Peli {version} is available. It downloads in the background and is ready when you are;
-            Peli asks before it restarts into it. Your library and settings stay as they are.
+            {t(
+              "Peli {version} is available. It downloads in the background and is ready when you are; Peli asks before it restarts into it. Your library and settings stay as they are.",
+              { version },
+            )}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogClose render={<Button variant="ghost" />}>Not now</AlertDialogClose>
+          <AlertDialogClose render={<Button variant="ghost" />}>{t("Not now")}</AlertDialogClose>
           <Button loading={download.isPending} onClick={() => download.mutate()}>
-            Download
+            {t("Download")}
           </Button>
         </AlertDialogFooter>
       </AlertDialogPopup>
@@ -145,8 +148,10 @@ function AutoUpdateRow() {
   return (
     <SettingRow
       id="auto-update"
-      label="Automatic updates"
-      description="Checks for and downloads new versions in the background. Asks before restarting. This device."
+      label={t("Automatic updates")}
+      description={t(
+        "Checks for and downloads new versions in the background. Asks before restarting. This device.",
+      )}
     >
       <Switch
         aria-labelledby="auto-update-label"

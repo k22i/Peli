@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 
+import { locale as appLocale, t } from "@/lib/i18n";
+
 // "Ends at 10:42 PM": when a film or episode would end if it played from
 // now. The title page shows it for what Play plays, the player beside the
-// time remaining. The clock follows the system's locale, so its 12- or
-// 24-hour form is the locale's (Intl), never a fixed one.
+// time remaining. The clock follows the app's locale (lib/i18n, ADR-0074),
+// so its 12- or 24-hour form is the locale's (Intl), never a fixed one.
 
 // The wall-clock time (ms since epoch) `remaining` seconds of playback end,
 // at `speed`. Nothing to play, or a speed that doesn't move, has no end.
@@ -17,7 +19,7 @@ export function endsAt(now: number, remaining: number, speed = 1): number | unde
 // tests; the app leaves it to the locale.
 export function clockTime(
   time: number,
-  locale?: Intl.LocalesArgument,
+  locale: Intl.LocalesArgument = appLocale(),
   hourCycle?: Intl.DateTimeFormatOptions["hourCycle"],
 ): string {
   return new Intl.DateTimeFormat(locale, {
@@ -28,7 +30,7 @@ export function clockTime(
 }
 
 export const endsAtLabel = (time: number, locale?: Intl.LocalesArgument) =>
-  `Ends at ${clockTime(time, locale)}`;
+  t("Ends at {time}", { time: clockTime(time, locale) });
 
 // An addon's runtime as seconds: "49 min", "1h 30min", "2 h", "142", "1:45".
 // Anything else is undefined.

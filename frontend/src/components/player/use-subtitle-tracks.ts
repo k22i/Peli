@@ -4,12 +4,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { same } from "@/components/player/compare";
 import { playableQuery } from "@/lib/downloads";
+import { t } from "@/lib/i18n";
 import {
   latestOnly,
   maxSubtitleDelay,
   nextTrackId,
   Player,
-  subtitleDelayText,
   trackLabel,
   useAhead,
   type Track,
@@ -104,7 +104,7 @@ export function useSubtitleSources({
           language,
           code,
           name: subtitle.title,
-          addon: "Downloaded",
+          addon: t("Downloaded"),
         };
       }),
     [saved.data],
@@ -254,7 +254,7 @@ export function useSubtitleTracks({
       () => {
         if (picked) {
           setLoadingKey(undefined);
-          setNotice({ text: "Couldn’t load those subtitles" });
+          setNotice({ text: t("Couldn’t load those subtitles") });
         }
       },
     );
@@ -265,7 +265,7 @@ export function useSubtitleTracks({
     setSecondaryId(id);
     Player.SetSecondarySubtitleTrack(id).catch(() => {
       setSecondaryId(0);
-      setNotice({ text: "Couldn’t show those as a second line" });
+      setNotice({ text: t("Couldn’t show those as a second line") });
     });
   };
   // An addon's file as the second line, added if it wasn't yet. `quiet` is
@@ -290,7 +290,7 @@ export function useSubtitleTracks({
       },
       () => {
         setLoadingKey(undefined);
-        if (!quiet) setNotice({ text: "Couldn’t load those subtitles" });
+        if (!quiet) setNotice({ text: t("Couldn’t load those subtitles") });
       },
     );
   };
@@ -431,24 +431,39 @@ export function useSubtitleTracks({
   };
   const timeSubtitlesBy = (by: number) => {
     const delay = timeSubtitles(subtitleDelay + by);
-    setNotice({ text: `Subtitles ${subtitleDelayText(delay).toLowerCase()}` });
+    // As subtitleDelayText puts it, in a sentence.
+    const seconds = Math.abs(delay).toFixed(1);
+    setNotice({
+      text:
+        Math.abs(delay) < 0.05
+          ? t("Subtitles on time")
+          : delay > 0
+            ? t("Subtitles {seconds} s later", { seconds })
+            : t("Subtitles {seconds} s earlier", { seconds }),
+    });
   };
   const cycleSubtitles = () => {
     const id = nextTrackId([0, ...subtitleTracks.map((track) => track.id)], subtitleId);
     pickSubtitles(id);
     const track = subtitleTracks.find((each) => each.id === id);
-    setNotice({ text: track ? `Subtitles: ${trackText(track)}` : "Subtitles off" });
+    setNotice({
+      text: track ? t("Subtitles: {track}", { track: trackText(track) }) : t("Subtitles off"),
+    });
   };
   // Shift+C: the next track for the second line, then none.
   const cycleSecondary = () => {
     const choices = secondChoices(subtitleTracks, subtitleId);
     if (choices.length === 0) {
-      return setNotice({ text: "No other subtitles for a second line" });
+      return setNotice({ text: t("No other subtitles for a second line") });
     }
     const id = nextTrackId([0, ...choices.map((track) => track.id)], secondaryId);
     pickSecondary(id);
     const track = choices.find((each) => each.id === id);
-    setNotice({ text: track ? `Second subtitles: ${trackText(track)}` : "Second subtitles off" });
+    setNotice({
+      text: track
+        ? t("Second subtitles: {track}", { track: trackText(track) })
+        : t("Second subtitles off"),
+    });
   };
   const cycleAudio = () => {
     const id = nextTrackId(
@@ -457,7 +472,7 @@ export function useSubtitleTracks({
     );
     pickAudio(id);
     const track = audioTracks.find((each) => each.id === id);
-    if (track) setNotice({ text: `Audio: ${trackText(track)}` });
+    if (track) setNotice({ text: t("Audio: {track}", { track: trackText(track) }) });
   };
 
   return {

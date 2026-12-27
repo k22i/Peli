@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import type { LibraryItem, Progress, WatchedItem } from "@bindings/store";
 import type { Meta, Video } from "@/lib/addon-protocol";
+import { locale } from "@/lib/i18n";
 import {
   airTime,
   calendar,
@@ -133,7 +134,7 @@ describe("dayLabel", () => {
   it("names the days of this week and dates the rest", () => {
     expect(dayLabel(dayKey(now), now)).toEqual({ title: "Today", date: expect.any(String) });
     expect(dayLabel(dayKey(at(10, 31)), now).title).toBe("Tomorrow");
-    const weekday = new Intl.DateTimeFormat(undefined, { weekday: "long" });
+    const weekday = new Intl.DateTimeFormat(locale(), { weekday: "long" });
     expect(dayLabel(dayKey(at(11, 5)), now).title).toBe(weekday.format(at(11, 5)));
     const later = dayLabel(dayKey(at(11, 6)), now);
     expect(later.date).toBeUndefined();
@@ -143,7 +144,7 @@ describe("dayLabel", () => {
   });
 
   it("dates a day before today instead of naming its weekday", () => {
-    const weekday = new Intl.DateTimeFormat(undefined, { weekday: "long" });
+    const weekday = new Intl.DateTimeFormat(locale(), { weekday: "long" });
     // Yesterday, and a Monday two weeks back: "Monday" alone would read as
     // this week's.
     for (const past of [at(10, 29), at(10, 19)]) {
@@ -157,7 +158,7 @@ describe("dayLabel", () => {
 
 describe("recentDayLabel", () => {
   it("names today and yesterday, else the weekday, for a card caption", () => {
-    const weekday = new Intl.DateTimeFormat(undefined, { weekday: "long" });
+    const weekday = new Intl.DateTimeFormat(locale(), { weekday: "long" });
     expect(recentDayLabel(now, now)).toBe("Today");
     expect(recentDayLabel(at(10, 29), now)).toBe("Yesterday");
     expect(recentDayLabel(at(10, 27), now)).toBe(weekday.format(at(10, 27)));
@@ -171,7 +172,7 @@ describe("airTime", () => {
   it("is the time an episode airs, in the viewer's zone", () => {
     const entry = first(at(10, 31, 21));
     expect(entry && airTime(entry)).toBe(
-      new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(at(10, 31, 21)),
+      new Intl.DateTimeFormat(locale(), { timeStyle: "short" }).format(at(10, 31, 21)),
     );
   });
 
@@ -255,7 +256,7 @@ describe("weekdayNames", () => {
   it("names seven days in grid order, from the first day of the week", () => {
     const headings = weekdayNames(1, "short");
     expect(headings).toHaveLength(7);
-    const short = new Intl.DateTimeFormat(undefined, { weekday: "short" });
+    const short = new Intl.DateTimeFormat(locale(), { weekday: "short" });
     // Monday 23 November 2026, the week those headings come from.
     expect(headings[0]).toBe(short.format(new Date(2026, 10, 23)));
   });
@@ -267,7 +268,7 @@ describe("weekdayNames", () => {
 });
 
 describe("monthLabel", () => {
-  const long = new Intl.DateTimeFormat(undefined, { month: "long" });
+  const long = new Intl.DateTimeFormat(locale(), { month: "long" });
 
   it("names this year's month without the year", () => {
     expect(monthLabel("2026-11", november)).toBe(long.format(new Date(2026, 10, 1)));

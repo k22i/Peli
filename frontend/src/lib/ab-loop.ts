@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { formatTime } from "@/lib/player";
 
 // The A–B loop (L, or More › A–B loop): mpv's ab-loop-a and ab-loop-b, set
@@ -14,21 +15,24 @@ const shortest = 0.5;
 // What L does at position: the loop it leaves, and what to say.
 export function nextLoop(loop: Loop, position: number): { loop: Loop; text: string } {
   const at = Math.max(0, position);
-  if (loop.a !== undefined && loop.b !== undefined) return { loop: {}, text: "A–B loop off" };
+  if (loop.a !== undefined && loop.b !== undefined) return { loop: {}, text: t("A–B loop off") };
   if (loop.a !== undefined && at >= loop.a + shortest) {
     return {
       loop: { a: loop.a, b: at },
-      text: `Looping ${formatTime(loop.a)}–${formatTime(at)}`,
+      text: t("Looping {from}–{to}", { from: formatTime(loop.a), to: formatTime(at) }),
     };
   }
-  return { loop: { a: at }, text: `Loop from ${formatTime(at)}, L again to end it` };
+  return {
+    loop: { a: at },
+    text: t("Loop from {time}, L again to end it", { time: formatTime(at) }),
+  };
 }
 
 // The More menu's name for what L does next.
 export function nextLoopLabel(loop: Loop): string {
-  if (loop.a !== undefined && loop.b !== undefined) return "Clear A–B loop";
-  if (loop.a !== undefined) return "End the loop here (B)";
-  return "Start a loop here (A)";
+  if (loop.a !== undefined && loop.b !== undefined) return t("Clear A–B loop");
+  if (loop.a !== undefined) return t("End the loop here (B)");
+  return t("Start a loop here (A)");
 }
 
 // Go's SetLoop takes -1 for an end that isn't set.

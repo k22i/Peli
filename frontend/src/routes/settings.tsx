@@ -47,6 +47,7 @@ import {
 import { Button, buttonVariants } from "@/components/ui/button";
 import { toastManager } from "@/components/ui/toast";
 import { posterAddons } from "@/lib/anime-titles";
+import { locale, t, tn } from "@/lib/i18n";
 import { useLoadedAddons } from "@/lib/home";
 import { currentProfileQuery } from "@/lib/profile";
 import {
@@ -191,7 +192,7 @@ function Settings() {
     <div className="mx-auto w-full max-w-6xl px-page pt-8 pb-16 md:grid md:grid-cols-[13.5rem_minmax(0,1fr)] md:items-start md:gap-14">
       <div className="mb-6 md:sticky md:top-[calc(var(--spacing-bar)+2rem)] md:mb-0">
         <h1 className="mb-6 font-display text-[clamp(2.75rem,1.9rem+2.6vw,4.5rem)] leading-[0.95] tracking-[-0.01em]">
-          Settings
+          {t("Settings")}
         </h1>
         <SettingsPaneList
           current={pane.id}
@@ -296,17 +297,17 @@ function AccountPane({ title }: { title: string }) {
 
   // The Guest never syncs, even beside a signed-in account (ADR-0010).
   const status = profile.guest
-    ? "Local profile, kept on this device"
+    ? t("Local profile, kept on this device")
     : profile.signedIn
-      ? "Synced with Nuvio"
-      : "Nuvio session ended, kept on this device";
+      ? t("Synced with Nuvio")
+      : t("Nuvio session ended, kept on this device");
   const nuvio = profile.signedIn
     ? profile.guest
-      ? "Signed in. Profiles sync across devices; Guest stays on this one."
-      : "Signed in. Library, progress and addons sync across devices."
+      ? t("Signed in. Profiles sync across devices; Guest stays on this one.")
+      : t("Signed in. Library, progress and addons sync across devices.")
     : profile.sessionEnded
-      ? "Session ended. Sign in again to keep syncing; nothing here is lost."
-      : "Sign in to sync your library, progress and addons.";
+      ? t("Session ended. Sign in again to keep syncing; nothing here is lost.")
+      : t("Sign in to sync your library, progress and addons.");
 
   return (
     <SettingsPaneView title={title}>
@@ -318,56 +319,60 @@ function AccountPane({ title }: { title: string }) {
             <span className="text-small text-muted-foreground">{status}</span>
           </div>
         </div>
-        <SettingRow id="nuvio" label="Nuvio account" description={nuvio}>
+        <SettingRow id="nuvio" label={t("Nuvio account")} description={nuvio}>
           {!profile.signedIn && (
             <Link
               to="/sign-in"
               search={profile.sessionEnded ? { reason: "session-ended" } : {}}
               className={buttonVariants({ variant: "outline", size: "sm" })}
             >
-              Sign in
+              {t("Sign in")}
             </Link>
           )}
           {(profile.signedIn || profile.sessionEnded) && (
             <Button variant="outline" size="sm" onClick={() => setSigningOut(true)}>
-              Sign out
+              {t("Sign out")}
             </Button>
           )}
         </SettingRow>
         <SignOutDialog open={signingOut} onOpenChange={setSigningOut} />
         <SettingRow
           id="server"
-          label="Server"
+          label={t("Server")}
           description={
             !server.data
               ? "…"
               : server.data.custom
-                ? `Your own server, ${serverName(server.data.url)}.`
-                : "Nuvio’s server. You can use your own instead."
+                ? t("Your own server, {server}.", { server: serverName(server.data.url) })
+                : t("Nuvio’s server. You can use your own instead.")
           }
         >
           <Button
             variant="outline"
             size="sm"
-            aria-label="Change server"
+            aria-label={t("Change server")}
             disabled={!server.data}
             onClick={() => setPickingServer(true)}
           >
-            Change
+            {t("Change")}
           </Button>
         </SettingRow>
         {server.data && (
           <ServerDialog server={server.data} open={pickingServer} onOpenChange={setPickingServer} />
         )}
       </SettingsGroup>
-      <SettingsGroup title="Profiles">
-        <SettingRow id="profiles" label="Profiles" description="Add, rename or delete profiles.">
+      <SettingsGroup title={t("Profiles")}>
+        <SettingRow
+          id="profiles"
+          label={t("Profiles")}
+          description={t("Add, rename or delete profiles.")}
+        >
           <Link
             to="/profiles"
             search={{ manage: true }}
             className={buttonVariants({ variant: "outline", size: "sm" })}
           >
-            Manage
+            {t("Manage")}
           </Link>
         </SettingRow>
         <AskWhoRow />
@@ -387,8 +392,10 @@ function AskWhoRow() {
   return (
     <SettingRow
       id="ask-who"
-      label="Ask who’s watching"
-      description={`At launch on ${thisDevice()}. Off: opens as the last profile.`}
+      label={t("Ask who’s watching")}
+      description={t("At launch on {device}. Off: opens as the last profile.", {
+        device: thisDevice(),
+      })}
     >
       <Switch
         aria-labelledby="ask-who-label"
@@ -408,24 +415,26 @@ function ContentPane({ title, profileId }: { title: string; profileId: number | 
           <>
             {/* Debrid keys stay with the addons (#54, ADR-0038), so the
                 debrid row only points there. */}
-            <SettingsGroup title="Addons">
+            <SettingsGroup title={t("Addons")}>
               <InstalledAddonsRow profileId={profileId!} />
               <SettingRow
                 id="debrid"
-                label="Debrid services"
-                description="Set up TorBox, AllDebrid or Premiumize in a stream addon’s settings. Peli never asks for your key."
+                label={t("Debrid services")}
+                description={t(
+                  "Set up TorBox, AllDebrid or Premiumize in a stream addon’s settings. Peli never asks for your key.",
+                )}
               >
                 <Link to="/addons" className={buttonVariants({ variant: "outline", size: "sm" })}>
-                  Open addons
+                  {t("Open addons")}
                 </Link>
               </SettingRow>
             </SettingsGroup>
-            <SettingsGroup title="Catalogs">
+            <SettingsGroup title={t("Catalogs")}>
               {/* #109: anime the anime list knows is the Anime tab's. */}
               <SettingRow
                 id="anime-in-movies-and-shows"
-                label="Show anime in Movies and Shows"
-                description="Off: anime shows only under Anime."
+                label={t("Show anime in Movies and Shows")}
+                description={t("Off: anime shows only under Anime.")}
               >
                 <Switch
                   aria-labelledby="anime-in-movies-and-shows-label"
@@ -435,11 +444,11 @@ function ContentPane({ title, profileId }: { title: string; profileId: number | 
                 />
               </SettingRow>
             </SettingsGroup>
-            <SettingsGroup title="Episodes">
+            <SettingsGroup title={t("Episodes")}>
               <SettingRow
                 id="hide-spoilers"
-                label="Hide spoilers"
-                description="Blurs art and text for episodes you haven’t watched."
+                label={t("Hide spoilers")}
+                description={t("Blurs art and text for episodes you haven’t watched.")}
               >
                 <Switch
                   aria-labelledby="hide-spoilers-label"
@@ -449,7 +458,7 @@ function ContentPane({ title, profileId }: { title: string; profileId: number | 
                 />
               </SettingRow>
             </SettingsGroup>
-            <SettingsGroup title="Artwork">
+            <SettingsGroup title={t("Artwork")}>
               <TmdbRow />
               <AnimePostersRow
                 profileId={profileId!}
@@ -477,11 +486,13 @@ function PlaybackPane({ title, profileId }: { title: string; profileId: number |
             {/* The iOS player applies the picture, sound and HDR settings too
                 (the sheet's tabs are the same there); a row for something it
                 can't do is left out where it's written, below. */}
-            <SettingsGroup title="Video">
+            <SettingsGroup title={t("Video")}>
               <SettingRow
                 id="hardware-decoding"
-                label="Hardware decoding"
-                description="Decodes on the graphics card, saving power. Off if playback stutters. Next video on this device."
+                label={t("Hardware decoding")}
+                description={t(
+                  "Decodes on the graphics card, saving power. Off if playback stutters. Next video on this device.",
+                )}
               >
                 <Switch
                   aria-labelledby="hardware-decoding-label"
@@ -497,11 +508,13 @@ function PlaybackPane({ title, profileId }: { title: string; profileId: number |
                 }
               />
             </SettingsGroup>
-            <SettingsGroup title="HDR on a screen without it">
+            <SettingsGroup title={t("HDR on a screen without it")}>
               <SettingRow
                 id="tone-mapping"
-                label="Tone mapping"
-                description="How HDR fits a screen that can't show it. Natural stays true; Bright lifts; Filmic softens highlights. This device."
+                label={t("Tone mapping")}
+                description={t(
+                  "How HDR fits a screen that can't show it. Natural stays true; Bright lifts; Filmic softens highlights. This device.",
+                )}
               >
                 <Choice
                   id="tone-mapping"
@@ -517,20 +530,22 @@ function PlaybackPane({ title, profileId }: { title: string; profileId: number |
               </SettingRow>
               <SettingRow
                 id="target-peak"
-                label="Screen brightness"
-                description="Tone-mapping brightness for this screen. Auto lets the player guess; higher keeps more highlights."
+                label={t("Screen brightness")}
+                description={t(
+                  "Tone-mapping brightness for this screen. Auto lets the player guess; higher keeps more highlights.",
+                )}
               >
                 <Choice
                   id="target-peak"
                   value={String((device.quality ?? defaultQuality).targetPeak)}
                   options={["0", "100", "200", "300", "400", "600"]}
                   labels={{
-                    "0": "Auto",
+                    "0": t("Auto"),
                     "100": "100",
                     "200": "200",
                     "300": "300",
                     "400": "400",
-                    "600": "600 nits",
+                    "600": t("600 nits"),
                   }}
                   onChange={(peak) =>
                     setDevice({
@@ -544,14 +559,16 @@ function PlaybackPane({ title, profileId }: { title: string; profileId: number |
               </SettingRow>
             </SettingsGroup>
             <PictureDefaults profileId={profileId} settings={settings} setProfile={setProfile} />
-            <SettingsGroup title="Framing">
+            <SettingsGroup title={t("Framing")}>
               <SettingRow
                 id="framing-fit"
-                label="Fit"
+                label={t("Fit")}
                 description={
                   isTouch()
-                    ? "How the picture fills the screen. Pinch to fill."
-                    : "How the picture fills the window. A title can have its own (P › Framing, or Shift+F)."
+                    ? t("How the picture fills the screen. Pinch to fill.")
+                    : t(
+                        "How the picture fills the window. A title can have its own (P › Framing, or Shift+F).",
+                      )
                 }
               >
                 <Choice
@@ -559,10 +576,10 @@ function PlaybackPane({ title, profileId }: { title: string; profileId: number |
                   value={settings.framing?.fit ?? "fit"}
                   options={fits}
                   labels={{
-                    fit: "Fit",
-                    fill: "Fill",
-                    stretch: "Stretch",
-                    original: "Original",
+                    fit: t("Fit"),
+                    fill: t("Fill"),
+                    stretch: t("Stretch"),
+                    original: t("Original"),
                   }}
                   onChange={(fit) =>
                     setProfile({ framing: { ...(settings.framing ?? defaultFraming), fit } })
@@ -571,8 +588,14 @@ function PlaybackPane({ title, profileId }: { title: string; profileId: number |
               </SettingRow>
               <SettingRow
                 id="auto-crop"
-                label="Remove black bars"
-                description={`Crops the bars around a wide film. Never cuts into the picture.${isIOS() ? " On iPhone: up to 1080p." : ""}`}
+                label={t("Remove black bars")}
+                description={
+                  isIOS()
+                    ? t(
+                        "Crops the bars around a wide film. Never cuts into the picture. On iPhone: up to 1080p.",
+                      )
+                    : t("Crops the bars around a wide film. Never cuts into the picture.")
+                }
               >
                 <Switch
                   aria-labelledby="auto-crop-label"
@@ -607,11 +630,13 @@ function PlaybackPane({ title, profileId }: { title: string; profileId: number |
                 }
               />
             )}
-            <SettingsGroup title="Next episode">
+            <SettingsGroup title={t("Next episode")}>
               <SettingRow
                 id="still-watching"
-                label="Ask “Still watching?” between episodes"
-                description="Episodes play back to back; after this many in a row, the next one waits for you."
+                label={t("Ask “Still watching?” between episodes")}
+                description={t(
+                  "Episodes play back to back; after this many in a row, the next one waits for you.",
+                )}
               >
                 <Choice
                   id="still-watching"
@@ -624,11 +649,11 @@ function PlaybackPane({ title, profileId }: { title: string; profileId: number |
             </SettingsGroup>
             {profileId !== undefined && <NotificationRows profileId={profileId} />}
             {/* #69: chapters first, IntroDB for files without them. */}
-            <SettingsGroup title="Intros and credits">
+            <SettingsGroup title={t("Intros and credits")}>
               <SettingRow
                 id="skip-intros"
-                label="Skip intros automatically"
-                description="Skips intros and recaps when Peli knows where they are."
+                label={t("Skip intros automatically")}
+                description={t("Skips intros and recaps when Peli knows where they are.")}
               >
                 <Switch
                   aria-labelledby="skip-intros-label"
@@ -639,8 +664,10 @@ function PlaybackPane({ title, profileId }: { title: string; profileId: number |
               </SettingRow>
               <SettingRow
                 id="skip-times-online"
-                label="Look up intro and credits times"
-                description="Asks IntroDB (introdb.app) and AniSkip (aniskip.com) about videos that don’t mark them, sending what you play. This device."
+                label={t("Look up intro and credits times")}
+                description={t(
+                  "Asks IntroDB (introdb.app) and AniSkip (aniskip.com) about videos that don’t mark them, sending what you play. This device.",
+                )}
               >
                 <Switch
                   aria-labelledby="skip-times-online-label"
@@ -654,11 +681,13 @@ function PlaybackPane({ title, profileId }: { title: string; profileId: number |
                 "Keep open"). The compact iOS shell has no room for a sidebar,
                 so it keeps its bottom sheet and no option. */}
             {!compact && (
-              <SettingsGroup title="Watch party">
+              <SettingsGroup title={t("Watch party")}>
                 <SettingRow
                   id="party-dock"
-                  label="Keep watch party open beside the video"
-                  description="Keeps the party in a sidebar while the video plays. Off: W opens it over the video. This device."
+                  label={t("Keep watch party open beside the video")}
+                  description={t(
+                    "Keeps the party in a sidebar while the video plays. Off: W opens it over the video. This device.",
+                  )}
                 >
                   <Switch
                     aria-labelledby="party-dock-label"
@@ -684,10 +713,10 @@ const defaultGestures: Gestures = {
 };
 const doubleTapSkips = ["5", "10", "15", "30"] as const;
 const doubleTapLabels: Record<(typeof doubleTapSkips)[number], string> = {
-  "5": "5 s",
-  "10": "10 s",
-  "15": "15 s",
-  "30": "30 s",
+  "5": t("5 s"),
+  "10": t("10 s"),
+  "15": t("15 s"),
+  "30": t("30 s"),
 };
 
 // Settings › Playback › Gestures (#131): which of the touch player's
@@ -715,29 +744,29 @@ function GestureSettings({
     </SettingRow>
   );
   return (
-    <SettingsGroup title="Gestures">
+    <SettingsGroup title={t("Gestures")}>
       {toggle(
         "level-swipes",
-        "Brightness and volume swipes",
-        "Swipe on the left for brightness, on the right for volume.",
+        t("Brightness and volume swipes"),
+        t("Swipe on the left for brightness, on the right for volume."),
         "levelSwipes",
       )}
       {toggle(
         "seek-swipe",
-        "Swipe to seek",
-        "Swipe sideways across the picture to move through the video.",
+        t("Swipe to seek"),
+        t("Swipe sideways across the picture to move through the video."),
         "seekSwipe",
       )}
       {toggle(
         "hold-for-speed",
-        "Hold for 2×",
-        "Touch and hold the picture to play at double speed until you let go.",
+        t("Hold for 2×"),
+        t("Touch and hold the picture to play at double speed until you let go."),
         "holdForSpeed",
       )}
       <SettingRow
         id="double-tap-skip"
-        label="Double-tap skip"
-        description="How far a double tap or the skip buttons go."
+        label={t("Double-tap skip")}
+        description={t("How far a double tap or the skip buttons go.")}
       >
         <Choice
           id="double-tap-skip"
@@ -753,7 +782,10 @@ function GestureSettings({
 
 const stillWatchingOptions = stillWatchingChoices.map(String);
 const stillWatchingLabels: Record<string, string> = Object.fromEntries(
-  stillWatchingChoices.map((after) => [String(after), after === 0 ? "Never" : `After ${after}`]),
+  stillWatchingChoices.map((after) => [
+    String(after),
+    after === 0 ? t("Never") : t("After {number}", { number: after }),
+  ]),
 );
 
 const toneMappingIds: string[] = toneMappings.map(({ id }) => id);
@@ -789,15 +821,19 @@ function SoundDefaults({
   }));
   // A device saved here and unplugged since stays listed, so it can be seen.
   if (!items.some((item) => item.value === audio.device)) {
-    items.push({ value: audio.device, label: `${audio.device} (not connected)` });
+    items.push({ value: audio.device, label: t("{name} (not connected)", { name: audio.device }) });
   }
   return (
-    <SettingsGroup title="Sound">
+    <SettingsGroup title={t("Sound")}>
       {output && (
         <SettingRow
           id="audio-device"
-          label="Output"
-          description={`Where sound goes. System default follows the ${isIOS() ? "device" : "Mac"}'s settings. This device.`}
+          label={t("Output")}
+          description={
+            isIOS()
+              ? t("Where sound goes. System default follows the device's settings. This device.")
+              : t("Where sound goes. System default follows the Mac's settings. This device.")
+          }
         >
           <ResponsiveSelect
             items={items}
@@ -812,8 +848,10 @@ function SoundDefaults({
       )}
       <SettingRow
         id="stereo-downmix"
-        label="Stereo downmix"
-        description="Downmixes surround to two channels, for speakers or headphones. This device."
+        label={t("Stereo downmix")}
+        description={t(
+          "Downmixes surround to two channels, for speakers or headphones. This device.",
+        )}
       >
         <Switch
           aria-labelledby="stereo-downmix-label"
@@ -825,8 +863,8 @@ function SoundDefaults({
       {feature("volumeBoost") && (
         <SettingRow
           id="volume-boost"
-          label="Volume up to 150 %"
-          description="For quiet tracks. Above 100 % loud parts can distort. This device."
+          label={t("Volume up to 150 %")}
+          description={t("For quiet tracks. Above 100 % loud parts can distort. This device.")}
         >
           <Switch
             aria-labelledby="volume-boost-label"
@@ -838,11 +876,13 @@ function SoundDefaults({
       )}
       <SettingRow
         id="dialogue-boost"
-        label="Dialogue boost"
+        label={t("Dialogue boost")}
         description={
           isTouch()
-            ? "Lifts speech over music and effects. Surround plays from the front. This device."
-            : "Lifts speech over music and effects (B in the player). Surround plays from the front. This device."
+            ? t("Lifts speech over music and effects. Surround plays from the front. This device.")
+            : t(
+                "Lifts speech over music and effects (B in the player). Surround plays from the front. This device.",
+              )
         }
       >
         <Switch
@@ -854,8 +894,8 @@ function SoundDefaults({
       </SettingRow>
       <SettingRow
         id="night-mode"
-        label="Night mode"
-        description="Evens out loud and quiet, for watching late."
+        label={t("Night mode")}
+        description={t("Evens out loud and quiet, for watching late.")}
       >
         <Switch
           aria-labelledby="night-mode-label"
@@ -866,7 +906,7 @@ function SoundDefaults({
       </SettingRow>
       <SettingRow
         id="equalizer"
-        label="Equalizer"
+        label={t("Equalizer")}
         description={equalizerHint[sound.equalizer] ?? ""}
       >
         <Choice
@@ -904,8 +944,8 @@ function QualityDefaults({
     <>
       <SettingRow
         id="scaling"
-        label="Scaling"
-        description={`${scalingHint[quality.scaling] ?? ""} This device.`}
+        label={t("Scaling")}
+        description={t("{hint} This device.", { hint: scalingHint[quality.scaling] ?? "" })}
       >
         <Choice
           id="scaling"
@@ -916,8 +956,8 @@ function QualityDefaults({
       </SettingRow>
       <SettingRow
         id="deband"
-        label="Debanding"
-        description="Smooths banding in skies and dark gradients. High softens fine texture."
+        label={t("Debanding")}
+        description={t("Smooths banding in skies and dark gradients. High softens fine texture.")}
       >
         <Choice
           id="deband"
@@ -930,20 +970,20 @@ function QualityDefaults({
         <>
           <SettingRow
             id="sharpen"
-            label="Sharpening"
-            description="AMD's contrast-adaptive sharpening: crisper detail, no halos."
+            label={t("Sharpening")}
+            description={t("AMD's contrast-adaptive sharpening: crisper detail, no halos.")}
           >
             <Choice
               id="sharpen"
               value={String(quality.sharpen)}
               options={["0", "3", "5", "8"]}
-              labels={{ "0": "Off", "3": "Light", "5": "Medium", "8": "Strong" }}
+              labels={{ "0": t("Off"), "3": t("Light"), "5": t("Medium"), "8": t("Strong") }}
               onChange={(sharpen) => setQuality({ sharpen: Number(sharpen) })}
             />
           </SettingRow>
           <SettingRow
             id="upscaler"
-            label="Upscaling"
+            label={t("Upscaling")}
             description={upscalerHint[quality.upscaler] ?? ""}
           >
             <Choice
@@ -958,8 +998,11 @@ function QualityDefaults({
       {feature("motionSmoothing") && (
         <SettingRow
           id="motion-smoothing"
-          label="Motion smoothing"
-          description={`Blends extra frames: smoother pans, but films can look like TV. Uses more power. ${heavyWarning({ ...quality, motionSmoothing: true }) ?? ""}`}
+          label={t("Motion smoothing")}
+          description={t(
+            "Blends extra frames: smoother pans, but films can look like TV. Uses more power. {warning}",
+            { warning: heavyWarning({ ...quality, motionSmoothing: true }) ?? "" },
+          )}
         >
           <Switch
             aria-labelledby="motion-smoothing-label"
@@ -972,8 +1015,8 @@ function QualityDefaults({
       {feature("deinterlace") && (
         <SettingRow
           id="deinterlace"
-          label="Deinterlacing"
-          description="For TV recordings and DVDs. Auto does only video marked interlaced."
+          label={t("Deinterlacing")}
+          description={t("For TV recordings and DVDs. Auto does only video marked interlaced.")}
         >
           <Choice
             id="deinterlace"
@@ -1014,16 +1057,16 @@ function PictureDefaults({
     Store.ClearTitleAdjustments(id).then(
       () => {
         void queryClient.invalidateQueries({ queryKey: ["title-adjustments", id] });
-        toastManager.add({ type: "success", title: "Every title follows your defaults again" });
+        toastManager.add({ type: "success", title: t("Every title follows your defaults again") });
       },
-      () => toastManager.add({ type: "error", title: "Couldn’t clear the titles’ adjustments" }),
+      () => toastManager.add({ type: "error", title: t("Couldn’t clear the titles’ adjustments") }),
     );
   return (
-    <SettingsGroup title="Picture">
+    <SettingsGroup title={t("Picture")}>
       <SettingRow
         id="picture-preset"
-        label="Picture"
-        description="How every title looks, unless you adjust it in the player (P)."
+        label={t("Picture")}
+        description={t("How every title looks, unless you adjust it in the player (P).")}
       >
         <Choice
           id="picture-preset"
@@ -1046,7 +1089,7 @@ function PictureDefaults({
           <Button
             variant="outline"
             size="sm"
-            aria-label={`Delete preset ${preset.name}`}
+            aria-label={t("Delete preset {name}", { name: preset.name })}
             onClick={() => {
               const left = named.filter((each) => each.name !== preset.name);
               const usedIt = current.preset === userPreset(preset.name);
@@ -1056,17 +1099,21 @@ function PictureDefaults({
               });
             }}
           >
-            Delete
+            {t("Delete")}
           </Button>
         </SettingRow>
       ))}
       <SettingRow
         id="adjusted-titles"
-        label="Titles you adjusted"
+        label={t("Titles you adjusted")}
         description={
           adjusted === 0
-            ? "None: every title follows your defaults."
-            : `${adjusted} ${adjusted === 1 ? "title keeps its" : "titles keep their"} own picture, framing or quality.`
+            ? t("None: every title follows your defaults.")
+            : tn(
+                adjusted,
+                "{count} title keeps its own picture, framing or quality.",
+                "{count} titles keep their own picture, framing or quality.",
+              )
         }
       >
         <Button
@@ -1075,7 +1122,7 @@ function PictureDefaults({
           disabled={adjusted === 0}
           onClick={() => void clearTitles()}
         >
-          Clear
+          {t("Clear")}
         </Button>
       </SettingRow>
     </SettingsGroup>
@@ -1087,8 +1134,8 @@ function pictureSummary(picture: Picture): string {
   const parts = pictureControls
     .filter(({ key }) => picture[key] !== 0)
     .map(({ key, label }) => `${label} ${signed(picture[key])}`);
-  if (picture.shadowLift) parts.push("Shadow lift");
-  return parts.join(" · ") || "The file as it is";
+  if (picture.shadowLift) parts.push(t("Shadow lift"));
+  return parts.join(" · ") || t("The file as it is");
 }
 
 // What the Anime tab's cards are: AniList's entries, or the IMDb titles they
@@ -1109,12 +1156,16 @@ function AnimePostersRow({
     ...posterAddons(addons).map((addon) => ({ value: addon.url, label: addon.manifest.name })),
   ];
   // An addon since removed: keep it showing until something else is picked.
-  if (!items.some((item) => item.value === value)) items.push({ value, label: "Removed addon" });
+  if (!items.some((item) => item.value === value)) {
+    items.push({ value, label: t("Removed addon") });
+  }
   return (
     <SettingRow
       id="anime-posters"
-      label="Anime titles"
-      description="AniList picks what the Anime tab lists. With an addon, one card per show, opening on its season."
+      label={t("Anime titles")}
+      description={t(
+        "AniList picks what the Anime tab lists. With an addon, one card per show, opening on its season.",
+      )}
     >
       <ResponsiveSelect
         items={items}
@@ -1151,22 +1202,24 @@ function SubtitleLookRow({
         aria-hidden
         className="hidden h-10 w-40 items-end justify-center overflow-hidden rounded-lg bg-linear-to-b from-[oklch(0.55_0.08_40)] to-[oklch(0.2_0.03_260)] pb-1.5 sm:flex"
       >
-        <span style={subtitlePreviewStyle(style, 10)}>The light finds a way</span>
+        <span style={subtitlePreviewStyle(style, 10)}>{t("The light finds a way")}</span>
       </div>
       <Dialog
         open={draft !== undefined}
         onOpenChange={(open) => setDraft(open ? style : undefined)}
       >
-        <DialogTrigger render={<Button variant="outline" size="sm" />}>Customise</DialogTrigger>
+        <DialogTrigger render={<Button variant="outline" size="sm" />}>
+          {t("Customise")}
+        </DialogTrigger>
         <DialogPopup className="dark max-w-md bg-[rgb(18_16_14)] text-foreground">
           <DialogHeader>
-            <DialogTitle>Subtitle look</DialogTitle>
+            <DialogTitle>{t("Subtitle look")}</DialogTitle>
           </DialogHeader>
           <div className="max-h-[70vh] overflow-y-auto pt-1">
             {draft && <SubtitleStyleEditor style={draft} onStyleChange={setDraft} />}
           </div>
           <DialogFooter>
-            <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
+            <DialogClose render={<Button variant="ghost" />}>{t("Cancel")}</DialogClose>
             <Button
               variant="light"
               onClick={() => {
@@ -1174,7 +1227,7 @@ function SubtitleLookRow({
                 setDraft(undefined);
               }}
             >
-              Save
+              {t("Save")}
             </Button>
           </DialogFooter>
         </DialogPopup>
@@ -1196,7 +1249,7 @@ function LanguagesPane({ title, profileId }: { title: string; profileId: number 
           const deviceSubtitles = subtitles ?? { always, style: deviceStyle };
           return (
             <>
-              <SettingsGroup title="Languages">
+              <SettingsGroup title={t("Languages")}>
                 <LanguageRow />
                 <AudioLanguagesRow
                   value={audioLanguagesOf(settings)}
@@ -1204,34 +1257,34 @@ function LanguagesPane({ title, profileId }: { title: string; profileId: number 
                 />
                 <SettingRow
                   id="subtitle-language"
-                  label="Subtitle language"
-                  description="Picked when a stream or subtitle addon has it."
+                  label={t("Subtitle language")}
+                  description={t("Picked when a stream or subtitle addon has it.")}
                 >
                   <LanguageSelect
                     id="subtitle-language"
                     value={settings.subtitleLanguage}
-                    defaultLabel="Automatic"
+                    defaultLabel={t("Automatic")}
                     onChange={(subtitleLanguage) => setProfile({ subtitleLanguage })}
                   />
                 </SettingRow>
                 <SettingRow
                   id="second-subtitle-language"
-                  label="Second subtitle language"
-                  description="Smaller, above the main subtitles, when an addon has it."
+                  label={t("Second subtitle language")}
+                  description={t("Smaller, above the main subtitles, when an addon has it.")}
                 >
                   <LanguageSelect
                     id="second-subtitle-language"
                     value={settings.secondSubtitleLanguage ?? ""}
-                    defaultLabel="None"
+                    defaultLabel={t("None")}
                     onChange={(secondSubtitleLanguage) => setProfile({ secondSubtitleLanguage })}
                   />
                 </SettingRow>
               </SettingsGroup>
-              <SettingsGroup title="Subtitles">
+              <SettingsGroup title={t("Subtitles")}>
                 <SubtitleLookRow
                   id="subtitle-look"
-                  label="Look"
-                  description="Font, size, colour, edge and position."
+                  label={t("Look")}
+                  description={t("Font, size, colour, edge and position.")}
                   style={
                     settings.subtitleStyle?.font ? settings.subtitleStyle : defaultSubtitleStyle
                   }
@@ -1239,19 +1292,21 @@ function LanguagesPane({ title, profileId }: { title: string; profileId: number 
                 />
                 <SettingRow
                   id="captions"
-                  label="Captions"
+                  label={t("Captions")}
                   // On for everyone here, so this profile's own choice waits.
                   description={
                     always
-                      ? `On for every profile on this ${hostName()}.`
-                      : `System follows your ${hostName()}’s captions setting.`
+                      ? t("On for every profile on this {device}.", { device: hostName() })
+                      : t("System follows your {device}’s captions setting.", {
+                          device: hostName(),
+                        })
                   }
                 >
                   <Choice
                     id="captions"
                     value={settings.captions}
                     options={captionsModes}
-                    labels={{ system: "System", on: "On", off: "Off" }}
+                    labels={{ system: t("System"), on: t("On"), off: t("Off") }}
                     onChange={(captions) => setProfile({ captions })}
                   />
                 </SettingRow>
@@ -1259,8 +1314,10 @@ function LanguagesPane({ title, profileId }: { title: string; profileId: number 
                     subtitles, no audio (docs/spikes/subtitle-autosync.md). */}
                 <SettingRow
                   id="auto-sync-subtitles"
-                  label="Sync addon subtitles"
-                  description="Lines up addon subtitles with the video, using the subtitles it ships with."
+                  label={t("Sync addon subtitles")}
+                  description={t(
+                    "Lines up addon subtitles with the video, using the subtitles it ships with.",
+                  )}
                 >
                   <Switch
                     aria-labelledby="auto-sync-subtitles-label"
@@ -1273,11 +1330,14 @@ function LanguagesPane({ title, profileId }: { title: string; profileId: number 
               {/* Subtitles for everyone on this device, whatever profile is
                   watching (W4). Each profile's language still picks the
                   tracks. */}
-              <SettingsGroup title="On this device">
+              <SettingsGroup title={t("On this device")}>
                 <SettingRow
                   id="always-subtitles"
-                  label="Always show subtitles"
-                  description={`Subtitles on for everyone on this ${hostName()}, in each profile’s language.`}
+                  label={t("Always show subtitles")}
+                  description={t(
+                    "Subtitles on for everyone on this {device}, in each profile’s language.",
+                    { device: hostName() },
+                  )}
                 >
                   <Switch
                     aria-labelledby="always-subtitles-label"
@@ -1291,8 +1351,10 @@ function LanguagesPane({ title, profileId }: { title: string; profileId: number 
                 {always && (
                   <SubtitleLookRow
                     id="device-subtitle-look"
-                    label="Subtitle style on this device"
-                    description="Font, size, colour, edge and position, while Always show subtitles is on."
+                    label={t("Subtitle style on this device")}
+                    description={t(
+                      "Font, size, colour, edge and position, while Always show subtitles is on.",
+                    )}
                     style={deviceStyle}
                     onChange={(style) =>
                       setDevice({ subtitles: { ...deviceSubtitles, always: true, style } })
@@ -1321,13 +1383,15 @@ function StreamingPane({ title, profileId }: { title: string; profileId: number 
               quality={preferredQualityOf(settings.preferredQuality)}
               setQuality={(preferredQuality) => setProfile({ preferredQuality })}
             />
-            <SettingsGroup title="Starting">
+            <SettingsGroup title={t("Starting")}>
               {/* Off unless the user turns it on (#101, ADR-0060): resolving
               ahead adds the stream to the debrid service's list. */}
               <SettingRow
                 id="pre-resolve"
-                label="Start cached streams sooner"
-                description="Gets the top pick ready while you choose, when it’s cached. Adds it to your debrid list even if you don’t play it. This device."
+                label={t("Start cached streams sooner")}
+                description={t(
+                  "Gets the top pick ready while you choose, when it’s cached. Adds it to your debrid list even if you don’t play it. This device.",
+                )}
               >
                 <Switch
                   aria-labelledby="pre-resolve-label"
@@ -1340,8 +1404,10 @@ function StreamingPane({ title, profileId }: { title: string; profileId: number 
               of the stream (docs/spikes/seek-previews.md). */}
               <SettingRow
                 id="seek-previews"
-                label="Seek bar previews"
-                description="Shows a thumbnail over the seek bar while you scrub. About 1–4 MB each."
+                label={t("Seek bar previews")}
+                description={t(
+                  "Shows a thumbnail over the seek bar while you scrub. About 1–4 MB each.",
+                )}
               >
                 <Switch
                   aria-labelledby="seek-previews-label"
@@ -1354,8 +1420,10 @@ function StreamingPane({ title, profileId }: { title: string; profileId: number 
               copy is resolved and so added to the debrid service's list. */}
               <SettingRow
                 id="previews-from-smaller"
-                label="Previews from a smaller copy"
-                description="Makes them from a smaller cached copy: less data, but that copy joins your debrid list."
+                label={t("Previews from a smaller copy")}
+                description={t(
+                  "Makes them from a smaller cached copy: less data, but that copy joins your debrid list.",
+                )}
               >
                 <Switch
                   aria-labelledby="previews-from-smaller-label"
@@ -1368,8 +1436,10 @@ function StreamingPane({ title, profileId }: { title: string; profileId: number 
               {/* The profile's, not this device's: it plays by itself. */}
               <SettingRow
                 id="autoplay-top-pick"
-                label="Autoplay the top pick"
-                description="Plays the best stream as soon as streams are in. Change it in the Streams sheet."
+                label={t("Autoplay the top pick")}
+                description={t(
+                  "Plays the best stream as soon as streams are in. Change it in the Streams sheet.",
+                )}
               >
                 <Switch
                   aria-labelledby="autoplay-top-pick-label"
@@ -1380,13 +1450,15 @@ function StreamingPane({ title, profileId }: { title: string; profileId: number 
               </SettingRow>
             </SettingsGroup>
             {feature("torrent") && (
-              <SettingsGroup title="Torrents">
+              <SettingsGroup title={t("Torrents")}>
                 {/* Off unless the user turns it on (#55, ADR-0040): peers see
                 their IP address. */}
                 <SettingRow
                   id="torrent-streaming"
-                  label="Stream torrents"
-                  description="Plays torrents with no debrid or direct link by fetching them from peers. They see your IP address and get pieces from you. This device."
+                  label={t("Stream torrents")}
+                  description={t(
+                    "Plays torrents with no debrid or direct link by fetching them from peers. They see your IP address and get pieces from you. This device.",
+                  )}
                 >
                   <Switch
                     aria-labelledby="torrent-streaming-label"
@@ -1418,7 +1490,7 @@ function StreamingPane({ title, profileId }: { title: string; profileId: number 
 // it, so these say a preference, not a promise.
 const preferredQualities = ["best", "2160p", "1080p", "720p"] as const;
 const preferredQualityLabels: Record<(typeof preferredQualities)[number], string> = {
-  best: "Best available",
+  best: t("Best available"),
   "2160p": "4K",
   "1080p": "1080p",
   "720p": "720p",
@@ -1447,11 +1519,11 @@ function QualityGroup({
   setQuality: (quality: PreferredQuality) => void;
 }) {
   return (
-    <SettingsGroup title="Picture">
+    <SettingsGroup title={t("Picture")}>
       <SettingRow
         id="preferred-quality"
-        label="Preferred quality"
-        description="Ranks this quality first. The maximum resolution still caps it."
+        label={t("Preferred quality")}
+        description={t("Ranks this quality first. The maximum resolution still caps it.")}
       >
         <Choice
           id="preferred-quality"
@@ -1463,14 +1535,16 @@ function QualityGroup({
       </SettingRow>
       <SettingRow
         id="max-resolution"
-        label="Maximum resolution"
-        description="The biggest picture to pick. Bigger streams are listed after the rest. This device."
+        label={t("Maximum resolution")}
+        description={t(
+          "The biggest picture to pick. Bigger streams are listed after the rest. This device.",
+        )}
       >
         <Choice
           id="max-resolution"
           value={maxResolutionOf(device)}
           options={maxResolutions}
-          labels={{ auto: "Auto", "2160p": "4K", "1080p": "1080p", "720p": "720p" }}
+          labels={{ auto: t("Auto"), "2160p": "4K", "1080p": "1080p", "720p": "720p" }}
           onChange={(maxResolution) => onChange({ maxResolution })}
         />
       </SettingRow>
@@ -1479,7 +1553,7 @@ function QualityGroup({
           <SettingRow
             id="hdr"
             label="HDR"
-            description="Prefers HDR streams if this screen shows them. This device."
+            description={t("Prefers HDR streams if this screen shows them. This device.")}
           >
             <Choice
               id="hdr"
@@ -1492,7 +1566,9 @@ function QualityGroup({
           <SettingRow
             id="dolby-vision"
             label="Dolby Vision"
-            description="Prefers Dolby Vision streams, even with no HDR fallback. Auto leaves it off. This device."
+            description={t(
+              "Prefers Dolby Vision streams, even with no HDR fallback. Auto leaves it off. This device.",
+            )}
           >
             <Choice
               id="dolby-vision"
@@ -1508,7 +1584,7 @@ function QualityGroup({
   );
 }
 
-const displayLabels = { auto: "Auto", on: "On", off: "Off" };
+const displayLabels = { auto: t("Auto"), on: t("On"), off: t("Off") };
 
 // The setting is the consent only: diagnostics themselves are #90, and read
 // it before sending anything.
@@ -1520,8 +1596,10 @@ function PrivacyPane({ title, profileId }: { title: string; profileId: number | 
           <SettingsGroup>
             <SettingRow
               id="diagnostics"
-              label="Share diagnostics"
-              description="Sends crash reports and whether videos played. Never your library, accounts or stream links. This device."
+              label={t("Share diagnostics")}
+              description={t(
+                "Sends crash reports and whether videos played. Never your library, accounts or stream links. This device.",
+              )}
             >
               <Switch
                 aria-labelledby="diagnostics-label"
@@ -1542,14 +1620,21 @@ function PrivacyPane({ title, profileId }: { title: string; profileId: number | 
 function TorrentCacheRow({ size, onChange }: { size: number; onChange: (gb: number) => void }) {
   const used = useQuery(torrentCacheQuery).data;
   const clear = useClearTorrentCache();
-  const items = torrentCacheSizes.map((gb) => ({ value: String(gb), label: `${gb} GB` }));
+  const items = torrentCacheSizes.map((gb) => ({
+    value: String(gb),
+    label: t("{size} GB", { size: gb }),
+  }));
   return (
     <SettingRow
       id="torrent-cache"
-      label="Torrent cache"
-      description={`Keeps what you stream, up to this size, oldest deleted first. ${
-        used === undefined ? "" : `${formatBytes(used)} used.`
-      }`}
+      label={t("Torrent cache")}
+      description={
+        used === undefined
+          ? t("Keeps what you stream, up to this size, oldest deleted first. ")
+          : t("Keeps what you stream, up to this size, oldest deleted first. {used} used.", {
+              used: formatBytes(used),
+            })
+      }
     >
       <div className="flex items-center gap-2">
         <Button
@@ -1558,7 +1643,7 @@ function TorrentCacheRow({ size, onChange }: { size: number; onChange: (gb: numb
           disabled={!used || clear.isPending}
           onClick={() => clear.mutate()}
         >
-          Clear
+          {t("Clear")}
         </Button>
         <ResponsiveSelect
           items={items}
@@ -1595,8 +1680,8 @@ function LoadedTrackingPane({ title, profileId }: { title: string; profileId: nu
       lead={
         connections &&
         (connections.kids
-          ? "Kids profiles don’t connect to trackers."
-          : "Keep SIMKL and AniList up to date. Each profile connects its own accounts.")
+          ? t("Kids profiles don’t connect to trackers.")
+          : t("Keep SIMKL and AniList up to date. Each profile connects its own accounts."))
       }
     >
       <WithSettings profileId={profileId}>
@@ -1654,14 +1739,18 @@ function TrackingGroups({
           label="SIMKL"
           description={
             !connections.simklAvailable
-              ? "Not available in this build."
+              ? t("Not available in this build.")
               : simkl
                 ? simkl.needsReconnect
                   ? simklShared
-                    ? "Disconnected on another device. Connect again."
-                    : `Connected as ${simkl.user}, but the sign-in expired. Connect again.`
-                  : `Connected as ${simkl.user}. Scrobbles what you watch, marks it at 90 %.`
-                : "Scrobble what you watch to SIMKL, and bring in your history."
+                    ? t("Disconnected on another device. Connect again.")
+                    : t("Connected as {user}, but the sign-in expired. Connect again.", {
+                        user: simkl.user,
+                      })
+                  : t("Connected as {user}. Scrobbles what you watch, marks it at 90 %.", {
+                      user: simkl.user,
+                    })
+                : t("Scrobble what you watch to SIMKL, and bring in your history.")
           }
         >
           {connections.simklAvailable && (
@@ -1670,7 +1759,7 @@ function TrackingGroups({
                 <Button
                   variant="outline"
                   size="sm"
-                  aria-label="Disconnect SIMKL"
+                  aria-label={t("Disconnect SIMKL")}
                   loading={disconnectSimkl.isPending || forgetSimkl.isPending}
                   onClick={() =>
                     // A grant another device revoked has nothing left to
@@ -1682,17 +1771,17 @@ function TrackingGroups({
                       : disconnectSimkl.mutate()
                   }
                 >
-                  Disconnect
+                  {t("Disconnect")}
                 </Button>
               )}
               {(!simkl || simkl.needsReconnect) && (
                 <Button
                   variant="outline"
                   size="sm"
-                  aria-label={simkl ? "Reconnect SIMKL" : "Connect SIMKL"}
+                  aria-label={simkl ? t("Reconnect SIMKL") : t("Connect SIMKL")}
                   onClick={() => setConnecting("simkl")}
                 >
-                  {simkl ? "Reconnect" : "Connect"}
+                  {simkl ? t("Reconnect") : t("Connect")}
                 </Button>
               )}
             </div>
@@ -1702,22 +1791,22 @@ function TrackingGroups({
           <>
             <ToggleRow
               id="simkl-scrobble"
-              label="Scrobble"
-              description="Shows SIMKL what’s playing, and marks it watched when it ends."
+              label={t("Scrobble")}
+              description={t("Shows SIMKL what’s playing, and marks it watched when it ends.")}
               checked={settings.simklScrobble}
               onChange={(simklScrobble) => onChange({ simklScrobble })}
             />
             <ToggleRow
               id="simkl-import"
-              label="Import watched history"
-              description="Marks SIMKL’s watched as watched here, and in Nuvio. Never unmarks."
+              label={t("Import watched history")}
+              description={t("Marks SIMKL’s watched as watched here, and in Nuvio. Never unmarks.")}
               checked={settings.simklImport}
               onChange={(simklImport) => setImport({ simklImport }, simklImport)}
             />
             <ToggleRow
               id="simkl-anime"
-              label="Include anime"
-              description="Off if you keep anime on AniList."
+              label={t("Include anime")}
+              description={t("Off if you keep anime on AniList.")}
               checked={settings.simklAnime}
               onChange={(simklAnime) =>
                 setImport({ simklAnime }, simklAnime && settings.simklImport)
@@ -1732,12 +1821,16 @@ function TrackingGroups({
           label="AniList"
           description={
             !connections.anilistAvailable
-              ? "Not available in this build."
+              ? t("Not available in this build.")
               : anilist
                 ? anilist.needsReconnect
-                  ? `Connected as ${anilist.user}, but the sign-in ran out. Connect again.`
-                  : `Connected as ${anilist.user}. Watched anime moves along on your list.`
-                : "Update your AniList list as you watch anime, and bring in that list."
+                  ? t("Connected as {user}, but the sign-in ran out. Connect again.", {
+                      user: anilist.user,
+                    })
+                  : t("Connected as {user}. Watched anime moves along on your list.", {
+                      user: anilist.user,
+                    })
+                : t("Update your AniList list as you watch anime, and bring in that list.")
           }
         >
           {connections.anilistAvailable && (
@@ -1746,23 +1839,23 @@ function TrackingGroups({
                 <Button
                   variant="outline"
                   size="sm"
-                  aria-label="Disconnect AniList"
+                  aria-label={t("Disconnect AniList")}
                   loading={disconnectAniList.isPending}
                   onClick={() =>
                     anilistShared ? setDisconnecting("anilist") : disconnectAniList.mutate()
                   }
                 >
-                  Disconnect
+                  {t("Disconnect")}
                 </Button>
               )}
               {(!anilist || anilist.needsReconnect) && (
                 <Button
                   variant="outline"
                   size="sm"
-                  aria-label={anilist ? "Reconnect AniList" : "Connect AniList"}
+                  aria-label={anilist ? t("Reconnect AniList") : t("Connect AniList")}
                   onClick={() => setConnecting("anilist")}
                 >
-                  {anilist ? "Reconnect" : "Connect"}
+                  {anilist ? t("Reconnect") : t("Connect")}
                 </Button>
               )}
             </div>
@@ -1772,48 +1865,52 @@ function TrackingGroups({
           <>
             <ToggleRow
               id="anilist-progress"
-              label="Update progress"
-              description="Moves the list’s progress on per episode, and completes it at the last."
+              label={t("Update progress")}
+              description={t(
+                "Moves the list’s progress on per episode, and completes it at the last.",
+              )}
               checked={settings.anilistProgress}
               onChange={(anilistProgress) => onChange({ anilistProgress })}
             />
             <ToggleRow
               id="anilist-import"
-              label="Import list"
-              description="Marks your AniList watched episodes as watched here."
+              label={t("Import list")}
+              description={t("Marks your AniList watched episodes as watched here.")}
               checked={settings.anilistImport}
               onChange={(anilistImport) => setImport({ anilistImport }, anilistImport)}
             />
           </>
         )}
       </SettingsGroup>
-      <SettingsGroup title="Other devices">
+      <SettingsGroup title={t("Other devices")}>
         <SettingRow
           id="pair-add"
-          label="Add to another device"
-          description="Copy SIMKL, AniList and the TMDB key to another device over Wi-Fi."
+          label={t("Add to another device")}
+          description={t("Copy SIMKL, AniList and the TMDB key to another device over Wi-Fi.")}
         >
           <Button
             variant="outline"
             size="sm"
-            aria-label="Add to another device"
+            aria-label={t("Add to another device")}
             onClick={() => setPairing("add")}
           >
-            Add…
+            {t("Add…")}
           </Button>
         </SettingRow>
         <SettingRow
           id="pair-copy"
-          label="Copy from another device"
-          description="Get the connections another device has. Both must be on the same Nuvio account."
+          label={t("Copy from another device")}
+          description={t(
+            "Get the connections another device has. Both must be on the same Nuvio account.",
+          )}
         >
           <Button
             variant="outline"
             size="sm"
-            aria-label="Copy from another device"
+            aria-label={t("Copy from another device")}
             onClick={() => setPairing("copy")}
           >
-            Copy…
+            {t("Copy…")}
           </Button>
         </SettingRow>
       </SettingsGroup>
@@ -1899,18 +1996,18 @@ function TmdbRow() {
           key === undefined
             ? "…"
             : key
-              ? "Title pages show TMDB’s logos, backdrops and cast photos. This device."
-              : "Add your own TMDB key for richer artwork and cast photos."
+              ? t("Title pages show TMDB’s logos, backdrops and cast photos. This device.")
+              : t("Add your own TMDB key for richer artwork and cast photos.")
         }
       >
         <Button
           variant="outline"
           size="sm"
-          aria-label={key ? "Change TMDB key" : "Add TMDB key"}
+          aria-label={key ? t("Change TMDB key") : t("Add TMDB key")}
           disabled={key === undefined}
           onClick={() => setOpen(true)}
         >
-          {key ? "Change" : "Add key"}
+          {key ? t("Change") : t("Add key")}
         </Button>
       </SettingRow>
       <TmdbDialog hasKey={Boolean(key)} open={open} onOpenChange={setOpen} />
@@ -1927,13 +2024,13 @@ function InstalledAddonsRow({ profileId }: { profileId: number }) {
   return (
     <SettingRow
       id="addons"
-      label="Installed addons"
+      label={t("Installed addons")}
       description={
-        count === undefined ? "…" : count === 1 ? "1 addon installed" : `${count} addons installed`
+        count === undefined ? "…" : tn(count, "{count} addon installed", "{count} addons installed")
       }
     >
       <Link to="/addons" className={buttonVariants({ variant: "outline", size: "sm" })}>
-        Manage addons
+        {t("Manage addons")}
       </Link>
     </SettingRow>
   );
@@ -1952,27 +2049,31 @@ function AboutPane({ title }: { title: string }) {
   return (
     <SettingsPaneView title={title}>
       <SettingsGroup>
-        <SettingRow id="version" label="Version">
+        <SettingRow id="version" label={t("Version")}>
           <span className="tnum text-small text-muted-foreground">{versionText}</span>
         </SettingRow>
         <UpdateRows />
         {/* The welcome screen says the same (#39). */}
-        <SettingRow id="disclaimer" label="Content" description={contentDisclaimer} />
-        <SettingRow id="licences" label="Licences" description="Open-source licences and notices.">
+        <SettingRow id="disclaimer" label={t("Content")} description={contentDisclaimer} />
+        <SettingRow
+          id="licences"
+          label={t("Licences")}
+          description={t("Open-source licences and notices.")}
+        >
           <LicencesDialog labelledBy="licences-label" />
         </SettingRow>
         {feature("gallery") && (
           <SettingRow
             id="design-system"
-            label="Design system"
-            description="Every token and component."
+            label={t("Design system")}
+            description={t("Every token and component.")}
           >
             <Link
               to="/gallery"
               aria-labelledby="design-system-label"
               className={buttonVariants({ variant: "outline", size: "sm" })}
             >
-              Open
+              {t("Open")}
             </Link>
           </SettingRow>
         )}
@@ -1997,7 +2098,7 @@ function LanguageSelect({
     { value: "", label: defaultLabel },
     ...languages
       .map((code) => ({ value: code, label: languageName(code) }))
-      .toSorted((a, b) => a.label.localeCompare(b.label)),
+      .toSorted((a, b) => a.label.localeCompare(b.label, locale())),
   ];
   // Keep a code saved elsewhere (or by a later build) selectable.
   if (!items.some((item) => item.value === value)) {

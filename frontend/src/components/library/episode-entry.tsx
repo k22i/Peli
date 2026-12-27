@@ -1,6 +1,7 @@
 import { Artwork } from "@/components/media/artwork";
 import { openOnContextKey, TitleMenu } from "@/components/media/title-menu";
 import { airDate, airTime, entryCode, type CalendarEntry } from "@/lib/calendar";
+import { t, tn } from "@/lib/i18n";
 import { libraryPreview } from "@/lib/library";
 import { useOpenTitle } from "@/lib/title";
 import { libraryMenuTitle } from "@/lib/title-actions";
@@ -24,8 +25,8 @@ export function EpisodeEntry({
   const code = entryCode(entry);
   const title =
     episodes.length > 1
-      ? `${episodes.length} episodes`
-      : episode.title || `Episode ${episode.episode}`;
+      ? tn(episodes.length, "{count} episode", "{count} episodes")
+      : episode.title || t("Episode {number}", { number: episode.episode });
   // At the end: the day's rows show the time (when the addon gives one),
   // Later's the date.
   const end = dated ? airDate(entry.airs) : airTime(entry);

@@ -1,6 +1,7 @@
 import { Artwork } from "@/components/media/artwork";
 import { ScrollRail } from "@/components/media/scroll-rail";
 import { PersonLink } from "@/components/title/person-link";
+import { t } from "@/lib/i18n";
 import type { CastMember } from "@/lib/tmdb";
 
 // The cast with their photos, from TMDB (#47): a short strip on a rail, with
@@ -13,7 +14,7 @@ export function CastList({ cast }: { cast: CastMember[] }) {
         id="cast"
         className="px-page font-display text-[2.25rem] leading-none ios-compact:text-[1.375rem]"
       >
-        Cast
+        {t("Cast", undefined, "actors")}
       </h2>
       <ScrollRail>
         <ul aria-labelledby="cast" className="flex shrink-0 gap-3 py-3">

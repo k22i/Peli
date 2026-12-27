@@ -12,6 +12,7 @@ import {
   type Preview,
 } from "@/components/player/panel-controls";
 import { feature } from "@/lib/features";
+import { t } from "@/lib/i18n";
 import { isIOS } from "@/lib/platform";
 import {
   aspectRatios,
@@ -42,10 +43,10 @@ export type FramingProps = {
 };
 
 const edges = [
-  { key: "top", label: "Top" },
-  { key: "bottom", label: "Bottom" },
-  { key: "left", label: "Left" },
-  { key: "right", label: "Right" },
+  { key: "top", label: t("Crop top") },
+  { key: "bottom", label: t("Crop bottom") },
+  { key: "left", label: t("Crop left") },
+  { key: "right", label: t("Crop right") },
 ] as const;
 
 const percent = (value: number) => `${Number(value.toFixed(1))} %`;
@@ -72,10 +73,9 @@ export function FramingTab({
   // hint says so.
   const cropHint = shown.autoCrop
     ? found && cropSummary(found)
-      ? `Cutting ${cropSummary(found)}.`
-      : "Looking for bars as it plays…"
-    : "Finds the bars around a film and crops them, so a wide film fills a wide screen.";
-  const cropNote = isIOS() ? " On iPhone, for videos up to 1080p." : "";
+      ? t("Cutting {edges}.", { edges: cropSummary(found) })
+      : t("Looking for bars as it plays…")
+    : t("Finds the bars around a film and crops them, so a wide film fills a wide screen.");
   const fits = fitModes.filter((each) => each.id !== "fill" || feature("fillFit"));
   const [naming, setNaming] = useState(custom);
   const [aspectText, setAspectText] = useState(custom ? shown.aspect : "");
@@ -117,13 +117,13 @@ export function FramingTab({
   );
 
   return (
-    <section aria-label="Framing" className="flex flex-col gap-5 px-4 pb-5">
-      <SectionHead title="Framing" className={hidden} reset={own ? onReset : undefined} />
+    <section aria-label={t("Framing")} className="flex flex-col gap-5 px-4 pb-5">
+      <SectionHead title={t("Framing")} className={hidden} reset={own ? onReset : undefined} />
 
       <div className={hidden}>
-        <Field label="Fit">
+        <Field label={t("Fit")}>
           <Segmented
-            label="Fit"
+            label={t("Fit")}
             value={shown.fit}
             onChange={(fit) => onChange({ ...shown, fit })}
             options={fits.map(({ id, name }) => ({ value: id, name }))}
@@ -132,8 +132,8 @@ export function FramingTab({
       </div>
 
       <div className={hidden}>
-        <Field label="Aspect ratio">
-          <ChipGroup label="Aspect ratio">
+        <Field label={t("Aspect ratio")}>
+          <ChipGroup label={t("Aspect ratio")}>
             {aspectRatios.map((each) => (
               <Chip
                 key={each.id}
@@ -147,7 +147,7 @@ export function FramingTab({
               </Chip>
             ))}
             <Chip pressed={custom || naming} onClick={() => setNaming(true)}>
-              {custom ? shown.aspect : "Custom…"}
+              {custom ? shown.aspect : t("Custom…")}
             </Chip>
           </ChipGroup>
           {naming && (
@@ -159,8 +159,8 @@ export function FramingTab({
               }}
             >
               <input
-                aria-label="Custom aspect ratio"
-                placeholder="W:H, like 2.76:1"
+                aria-label={t("Custom aspect ratio")}
+                placeholder={t("W:H, like 2.76:1")}
                 value={aspectText}
                 onChange={(event) => setAspectText(event.target.value)}
                 onKeyDown={(event) => {
@@ -176,7 +176,7 @@ export function FramingTab({
                 disabled={!validAspect(aspectText)}
                 className="h-9 rounded-full bg-white/10 px-4 text-[0.875rem] font-[580] text-white outline-none hover:bg-white/16 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
               >
-                Apply
+                {t("Apply")}
               </button>
             </form>
           )}
@@ -185,7 +185,7 @@ export function FramingTab({
 
       {slider(
         "zoom",
-        "Zoom",
+        t("Zoom"),
         shown.zoom,
         zoomLabel(shown.zoom),
         { min: minZoom, max: maxZoom, step: 0.05, center: true },
@@ -195,7 +195,7 @@ export function FramingTab({
         <>
           {slider(
             "pan-x",
-            "Move left or right",
+            t("Move left or right"),
             shown.panX,
             percent(shown.panX * 100),
             { min: -1, max: 1, step: 0.01, center: true },
@@ -203,23 +203,26 @@ export function FramingTab({
           )}
           {slider(
             "pan-y",
-            "Move up or down",
+            t("Move up or down"),
             shown.panY,
             percent(shown.panY * 100),
             { min: -1, max: 1, step: 0.01, center: true },
             (panY) => ({ ...shown, panY }),
           )}
           <p className={`text-tiny leading-snug text-white/50 ${hidden}`}>
-            Drag the picture to move it, or use Option and the arrow keys. = and − zoom, 0 puts it
-            back.
+            {t(
+              "Drag the picture to move it, or use Option and the arrow keys. = and − zoom, 0 puts it back.",
+            )}
           </p>
         </>
       )}
 
       <div className={`-mx-4 ${hidden}`}>
         <Toggle
-          label="Remove black bars"
-          hint={cropHint + cropNote}
+          label={t("Remove black bars")}
+          hint={
+            isIOS() ? t("{hint} On iPhone, for videos up to 1080p.", { hint: cropHint }) : cropHint
+          }
           checked={shown.autoCrop}
           onChange={(autoCrop) => onChange({ ...shown, autoCrop })}
         />
@@ -228,7 +231,7 @@ export function FramingTab({
         edges.map(({ key, label }) =>
           slider(
             `crop-${key}`,
-            `Crop ${label.toLowerCase()}`,
+            label,
             shown.crop[key],
             percent(shown.crop[key]),
             { min: 0, max: maxCrop, step: 0.5 },
@@ -237,9 +240,9 @@ export function FramingTab({
         )}
 
       <div className={hidden}>
-        <Field label="Rotate">
+        <Field label={t("Rotate")}>
           <Segmented
-            label="Rotate"
+            label={t("Rotate")}
             value={String(shown.rotate)}
             onChange={(rotate) => onChange({ ...shown, rotate: Number(rotate) })}
             options={rotations.map((each) => ({ value: String(each), name: `${each}°` }))}
@@ -250,13 +253,13 @@ export function FramingTab({
       {flips && (
         <div className={`-mx-4 flex flex-col ${hidden}`}>
           <Toggle
-            label="Mirror"
-            hint="Flipping copies each frame off the graphics card, which uses more power."
+            label={t("Mirror")}
+            hint={t("Flipping copies each frame off the graphics card, which uses more power.")}
             checked={shown.flipH}
             onChange={(flipH) => onChange({ ...shown, flipH })}
           />
           <Toggle
-            label="Upside down"
+            label={t("Upside down")}
             checked={shown.flipV}
             onChange={(flipV) => onChange({ ...shown, flipV })}
           />

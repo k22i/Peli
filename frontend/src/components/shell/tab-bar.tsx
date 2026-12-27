@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useState, type MouseEvent } from "react";
 
 import type { TabBarModel } from "@/components/shell/use-tab-bar";
+import { t } from "@/lib/i18n";
 import { primeKeyboard } from "@/lib/keyboard";
 import { searchSection, tabSections } from "@/lib/tab-bar";
 import { cn } from "@/lib/utils";
@@ -60,7 +61,7 @@ export function TabBar({ model, centred = false }: { model: TabBarModel; centred
 
   return (
     <nav
-      aria-label="Main"
+      aria-label={t("Main")}
       data-slot="tab-bar"
       data-minimized={mini || undefined}
       data-centred={centred || undefined}

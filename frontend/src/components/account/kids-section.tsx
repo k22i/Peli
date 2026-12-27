@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { toastManager } from "@/components/ui/toast";
 import { addonsQuery } from "@/lib/addons";
+import { t } from "@/lib/i18n";
 import { kidsScopeQuery, profileProblem, useSetKids, useSetKidsScope } from "@/lib/account";
 
 // Makes a Nuvio profile a kids profile and chooses what it sees (#26): the
@@ -29,17 +30,17 @@ export function KidsSection({ profile }: { profile: Profile }) {
     <section className="flex flex-col gap-3" aria-labelledby={headingId}>
       <h3 id={headingId} className="flex items-center gap-2 type-item">
         <Baby className="size-4" aria-hidden />
-        Kids profile
+        {t("Kids profile")}
       </h3>
       <div className="flex items-center justify-between gap-4">
         <span className="flex flex-col">
           <span id={`${headingId}-label`} className="text-body">
-            Only show what I choose
+            {t("Only show what I choose")}
           </span>
           <span id={`${headingId}-description`} className="text-small text-muted-foreground">
             {needsPin
-              ? "Set a PIN first. It becomes the parent PIN that leaves this profile."
-              : "Leaving this profile, and changing it, asks for its PIN."}
+              ? t("Set a PIN first. It becomes the parent PIN that leaves this profile.")
+              : t("Leaving this profile, and changing it, asks for its PIN.")}
           </span>
         </span>
         <Switch
@@ -69,8 +70,9 @@ function AllowedAddons({ profileId }: { profileId: number }) {
   if (list.length === 0) {
     return (
       <p className="text-body text-muted-foreground">
-        This profile has no addons yet, so it shows nothing. Install some, then come back and choose
-        which ones it can see.
+        {t(
+          "This profile has no addons yet, so it shows nothing. Install some, then come back and choose which ones it can see.",
+        )}
       </p>
     );
   }
@@ -90,8 +92,8 @@ function AllowedAddons({ profileId }: { profileId: number }) {
   return (
     <div className="flex flex-col gap-2">
       <p id={labelId} className="text-body text-muted-foreground">
-        This profile’s catalogs and search show only these addons.
-        {allowed.length === 0 && " None is chosen yet, so it shows nothing."}
+        {t("This profile’s catalogs and search show only these addons.")}
+        {allowed.length === 0 && ` ${t("None is chosen yet, so it shows nothing.")}`}
       </p>
       <ul aria-labelledby={labelId} className="flex flex-col divide-y rounded-xl border">
         {list.map((addon) => (
@@ -99,7 +101,7 @@ function AllowedAddons({ profileId }: { profileId: number }) {
             <label className="flex items-center justify-between gap-4 px-3 py-2.5">
               <span className="min-w-0 truncate text-body">
                 {addon.name || addon.url}
-                {!addon.enabled && <span className="text-muted-foreground"> (off)</span>}
+                {!addon.enabled && <span className="text-muted-foreground"> {t("(off)")}</span>}
               </span>
               <Switch
                 aria-label={addon.name || addon.url}

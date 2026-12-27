@@ -35,6 +35,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { feature } from "@/lib/features";
+import { t, tn } from "@/lib/i18n";
 import { useCompactShell } from "@/lib/shell-mode";
 import { toastManager } from "@/components/ui/toast";
 import type { ContentType } from "@/lib/addon-protocol";
@@ -98,7 +99,7 @@ export function StreamsPage() {
   const target: PlayTarget =
     passed?.id === id && streamId(passed) === video
       ? passed
-      : { type, id, title: "Streams", videoId: search.video, resumeAt: search.at };
+      : { type, id, title: t("Streams"), videoId: search.video, resumeAt: search.at };
 
   return (
     // `isolate` holds the Ambient art behind the page.
@@ -133,7 +134,7 @@ function PageHeader({
   episode,
   backdrop,
   steps,
-  eyebrow = "Choose a source",
+  eyebrow = t("Choose a source"),
 }: {
   title: string;
   episode?: string | undefined;
@@ -173,7 +174,8 @@ function PageHeader({
           )}
         >
           <h1 className="text-[1.375rem] leading-tight font-[650] tracking-[-0.015em]">
-            Streams<span className="sr-only"> · {title}</span>
+            {t("Streams")}
+            <span className="sr-only"> · {title}</span>
           </h1>
           <p className="truncate text-[0.8125rem] text-foreground/75">{episode ?? title}</p>
         </div>
@@ -236,17 +238,17 @@ export function EpisodeSteps({
   if (!previous && !next) return null;
   const variant = overArt ? "media" : "secondary";
   return (
-    <nav aria-label="Episodes" className="mt-1 flex items-center gap-2">
+    <nav aria-label={t("Episodes")} className="mt-1 flex items-center gap-2">
       {previous && (
         <Button
           size="sm"
           variant={variant}
           className="rounded-full"
-          aria-label={`Previous episode, ${episodeCode(previous)}`}
+          aria-label={t("Previous episode, {episode}", { episode: episodeCode(previous) })}
           onClick={() => go(previous)}
         >
           <ChevronLeft aria-hidden />
-          {compact ? null : <>Previous · {episodeCode(previous)}</>}
+          {compact ? null : t("Previous · {episode}", { episode: episodeCode(previous) })}
         </Button>
       )}
       {next && (
@@ -254,10 +256,10 @@ export function EpisodeSteps({
           size="sm"
           variant={variant}
           className="rounded-full"
-          aria-label={`Next episode, ${episodeCode(next)}`}
+          aria-label={t("Next episode, {episode}", { episode: episodeCode(next) })}
           onClick={() => go(next)}
         >
-          {compact ? null : <>Next · {episodeCode(next)}</>}
+          {compact ? null : t("Next · {episode}", { episode: episodeCode(next) })}
           <ChevronRight aria-hidden />
         </Button>
       )}
@@ -273,7 +275,7 @@ function BackButton({ overArt = false }: { overArt?: boolean }) {
     <Button
       variant={overArt ? "media" : "secondary"}
       size="icon-lg"
-      aria-label="Back"
+      aria-label={t("Back")}
       onClick={() => (canGoBack ? router.history.back() : void navigate({ to: "/" }))}
       className="mb-1 shrink-0"
     >
@@ -447,7 +449,7 @@ function Picker({
       type: "loading",
       title,
       timeout: 0,
-      actionProps: { children: "Cancel", onClick: cancel },
+      actionProps: { children: t("Cancel"), onClick: cancel },
     });
     return {
       status: (description) => toastManager.update(toast, { description }),
@@ -459,15 +461,15 @@ function Picker({
           timeout: 8000,
           // Cancel goes; Open Settings stays for a torrent.
           actionProps: notice.settings
-            ? { children: "Open Settings", onClick: openSettings }
+            ? { children: t("Open Settings"), onClick: openSettings }
             : undefined,
         }),
       close: () => toastManager.close(toast),
     };
   };
   const cantStart: PickNotice = {
-    title: `Can’t play ${target.title}`,
-    description: "Peli’s player couldn’t start. Try again, or restart Peli.",
+    title: t("Can’t play {title}", { title: target.title }),
+    description: t("Peli’s player couldn’t start. Try again, or restart Peli."),
   };
   // A finished download of this video plays as it is, whatever was picked:
   // no resolve, no network (ADR-0064).
@@ -512,16 +514,27 @@ function Picker({
   const pickStream = async (candidate: Candidate, report?: OpeningReport): Promise<PickOutcome> => {
     opening.current?.cancel();
     const controller = new AbortController();
-    const quality = resolutionLabel(candidate.parsed) ?? "the stream";
+    const quality = resolutionLabel(candidate.parsed);
+    const from = names.get(candidate.source);
     // Cancel stops the resolve and leaves the picker as it was.
     const cancel = () => {
       controller.abort();
       out.close();
       if (opening.current === current) opening.current = null;
     };
+    // A whole sentence for each thing the stream can leave unsaid.
     const out =
       report ??
-      toastReport(`Opening ${quality} from ${names.get(candidate.source) ?? "an addon"}…`, cancel);
+      toastReport(
+        quality === null
+          ? from === undefined
+            ? t("Opening the stream from an addon…")
+            : t("Opening the stream from {source}…", { source: from })
+          : from === undefined
+            ? t("Opening {quality} from an addon…", { quality })
+            : t("Opening {quality} from {source}…", { quality, source: from }),
+        cancel,
+      );
     const current = { cancel };
     opening.current = current;
     // A torrent takes a while to find peers: say how it's going.
@@ -642,7 +655,7 @@ function Picker({
       out.close();
       if (opening.current === current) opening.current = null;
     };
-    const out = toastReport(`Opening ${label}…`, cancel);
+    const out = toastReport(t("Opening {name}…", { name: label }), cancel);
     const current = { cancel };
     opening.current = current;
     try {
@@ -666,8 +679,8 @@ function Picker({
       } catch {
         if (controller.signal.aborted) return;
         out.failed({
-          title: `Can’t play ${label}`,
-          description: "Their link didn’t open here. Choose a stream of your own.",
+          title: t("Can’t play {title}", { title: label }),
+          description: t("Their link didn’t open here. Choose a stream of your own."),
         });
         return;
       }
@@ -727,7 +740,7 @@ function Picker({
   if (autoplay.screen && (sources.length > 0 || loading)) {
     return (
       <AutoplayPick
-        header={headerWith("Playing the top pick")}
+        header={headerWith(t("Playing the top pick"))}
         banner={partyBanner}
         status={autoplay.screen}
         detail={
@@ -771,8 +784,10 @@ function Picker({
           <div className="pt-12">
             <Notice
               icon={Puzzle}
-              title="No streams yet"
-              description="Stream addons find anime by its Kitsu or IMDb id, and this one doesn’t have either yet. New titles usually get one within a few days."
+              title={t("No streams yet")}
+              description={t(
+                "Stream addons find anime by its Kitsu or IMDb id, and this one doesn’t have either yet. New titles usually get one within a few days.",
+              )}
             />
           </div>
         </>
@@ -786,11 +801,13 @@ function Picker({
         <div className="pt-12">
           <Notice
             icon={Puzzle}
-            title="No addon has streams for this"
-            description="None of your enabled addons serves streams for it. Add a stream addon to watch it."
+            title={t("No addon has streams for this")}
+            description={t(
+              "None of your enabled addons serves streams for it. Add a stream addon to watch it.",
+            )}
             action={
               <Link to="/addons" className={buttonVariants()}>
-                Manage addons
+                {t("Manage addons")}
               </Link>
             }
           />
@@ -845,20 +862,20 @@ function DownloadedBanner({ playable, onPlay }: { playable: Playable; onPlay: ()
   const detail = [download.resolution, size].filter(Boolean).join(" · ");
   return (
     <section
-      aria-label="Downloaded copy"
+      aria-label={t("Downloaded copy")}
       className="mx-page flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl bg-foreground/6 px-5 py-4"
     >
       <div className="flex min-w-0 flex-1 items-start gap-3">
         <Check aria-hidden className="mt-0.5 size-5 shrink-0 text-sun-ink" />
         <div className="flex min-w-0 flex-col gap-0.5">
-          <p className="text-body font-[590]">Downloaded on this device</p>
+          <p className="text-body font-[590]">{t("Downloaded on this device")}</p>
           <p className="text-small text-muted-foreground tnum">
-            {detail ? `${detail} · Plays offline` : "Plays offline"}
+            {detail ? t("{detail} · Plays offline", { detail }) : t("Plays offline")}
           </p>
         </div>
       </div>
       <Button variant="sun" onClick={onPlay}>
-        Play downloaded
+        {t("Play downloaded")}
       </Button>
     </section>
   );
@@ -875,25 +892,28 @@ function PartySources({
   onPlayShared: (shared: SharedStream) => void;
 }) {
   const shared = !party.isHost ? (party.shared ?? undefined) : undefined;
+  const sharedBy = shared?.sharedBy.trim();
   return (
     <section
-      aria-label="Watch party"
+      aria-label={t("Watch party")}
       className="mx-page flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl bg-sun/10 px-5 py-4"
     >
       <div className="flex min-w-0 flex-1 items-start gap-3">
         <Users aria-hidden className="mt-0.5 size-5 shrink-0 text-sun-ink" />
         <div className="flex min-w-0 flex-col gap-0.5">
-          <p className="text-body font-[590]">Your watch party is watching this</p>
+          <p className="text-body font-[590]">{t("Your watch party is watching this")}</p>
           <p className="text-small text-muted-foreground">
             {shared
-              ? `${shared.sharedBy.trim() || "The host"} shared their stream, or pick any of your own.`
-              : "Pick any stream: Peli keeps it in step with the party."}
+              ? sharedBy
+                ? t("{name} shared their stream, or pick any of your own.", { name: sharedBy })
+                : t("The host shared their stream, or pick any of your own.")
+              : t("Pick any stream: Peli keeps it in step with the party.")}
           </p>
         </div>
       </div>
       {shared && (
         <Button variant="sun" onClick={() => onPlayShared(shared)}>
-          Play {sharedStreamLabel(shared)}
+          {t("Play {name}", { name: sharedStreamLabel(shared) })}
         </Button>
       )}
     </section>
@@ -956,15 +976,15 @@ function AutoplayPick({
   playNow?: (() => void) | undefined;
   chooseMyself: () => void;
 }) {
-  const heading = status.kind === "finding" ? "Finding the best stream…" : status.title;
+  const heading = status.kind === "finding" ? t("Finding the best stream…") : status.title;
   return (
-    <PickScreen header={header} banner={banner} slot="autoplay" label="Autoplay">
+    <PickScreen header={header} banner={banner} slot="autoplay" label={t("Autoplay")}>
       <div className="flex flex-col items-center gap-3">
         <Spinner aria-hidden className="size-9 text-sun" />
         <output className="flex flex-col items-center gap-3">
           <span className="font-display text-[2rem] leading-tight text-balance">{heading}</span>
           <span className="max-w-sm text-[0.9375rem] text-pretty text-muted-foreground">
-            {detail ?? "Peli plays the top pick for you."}
+            {detail ?? t("Peli plays the top pick for you.")}
           </span>
         </output>
       </div>
@@ -976,7 +996,7 @@ function AutoplayPick({
             className={cn(pillButton, "w-full pointer-coarse:min-h-11")}
             onClick={playNow}
           >
-            Play best so far
+            {t("Play best so far")}
           </Button>
         )}
         <Button
@@ -988,10 +1008,10 @@ function AutoplayPick({
           {status.kind === "finding" ? (
             <>
               <ListIcon />
-              Choose myself
+              {t("Choose myself")}
             </>
           ) : (
-            "Cancel"
+            t("Cancel")
           )}
         </Button>
       </div>
@@ -1002,12 +1022,18 @@ function AutoplayPick({
 // What the autoplay has heard so far, under "Finding the best stream…".
 function findingText(sources: StreamSource[], loading: boolean, total: number) {
   const waiting = sources.filter((source) => source.status === "pending").length;
-  const plural = sources.some((source) => source.kind === "plugin") ? "sources" : "addons";
-  const streams = total === 1 ? "1 stream" : `${total} streams`;
-  if (waiting > 0)
-    return `${streams} so far, ${waiting} of ${sources.length} ${plural} still answering`;
-  if (loading || sources.length === 0) return `Asking your ${plural}…`;
-  return `${streams} in, choosing the best`;
+  const plugins = sources.some((source) => source.kind === "plugin");
+  const streams = tn(total, "{count} stream", "{count} streams", { count: total });
+  if (waiting > 0) {
+    const counts = { streams, waiting, total: sources.length };
+    return plugins
+      ? t("{streams} so far, {waiting} of {total} sources still answering", counts)
+      : t("{streams} so far, {waiting} of {total} addons still answering", counts);
+  }
+  if (loading || sources.length === 0) {
+    return plugins ? t("Asking your sources…") : t("Asking your addons…");
+  }
+  return t("{streams} in, choosing the best", { streams });
 }
 
 // Why the list is showing after all: the autoplay found nothing to play, or
@@ -1033,7 +1059,7 @@ function AutoplayNotice({
           className="shrink-0 rounded-full"
           onClick={openSettings}
         >
-          Open Settings
+          {t("Open Settings")}
         </Button>
       )}
     </div>
@@ -1078,20 +1104,37 @@ export function StreamsSummary({
   const compact = useCompactShell();
   const waiting = sources.filter((source) => source.status === "pending").length;
   const failed = sources.filter((source) => source.status === "error");
-  const plural = sources.some((source) => source.kind === "plugin") ? "sources" : "addons";
-  const one = plural === "sources" ? "1 source" : "1 addon";
+  const plugins = sources.some((source) => source.kind === "plugin");
+  const streams =
+    shown === total
+      ? tn(total, "{count} stream", "{count} streams", { count: total })
+      : tn(total, "{shown} of {count} stream", "{shown} of {count} streams", {
+          shown,
+          count: total,
+        });
+  const counts = { streams, waiting, total: sources.length };
+  const summary =
+    waiting > 0
+      ? plugins
+        ? t("{streams}, {waiting} of {total} sources still answering", counts)
+        : t("{streams}, {waiting} of {total} addons still answering", counts)
+      : // An addon whose manifest is still loading may serve streams too,
+        // and plugins wait for the title's TMDB id.
+        loading
+        ? plugins
+          ? t("{streams}, still loading sources", { streams })
+          : t("{streams}, still loading addons", { streams })
+        : plugins
+          ? tn(sources.length, "{streams} from {count} source", "{streams} from {count} sources", {
+              streams,
+            })
+          : tn(sources.length, "{streams} from {count} addon", "{streams} from {count} addons", {
+              streams,
+            });
   return (
     <div className="flex flex-col gap-3">
       <p aria-live="polite" className="px-page text-body text-muted-foreground">
-        {shown !== total && `${shown} of `}
-        {total === 1 ? "1 stream" : `${total} streams`}
-        {waiting > 0
-          ? `, ${waiting} of ${sources.length} ${plural} still answering`
-          : // An addon whose manifest is still loading may serve streams too,
-            // and plugins wait for the title's TMDB id.
-            loading
-            ? `, still loading ${plural}`
-            : ` from ${sources.length === 1 ? one : `${sources.length} ${plural}`}`}
+        {summary}
       </p>
       {failed.length > 1 && (
         <div className="px-page">
@@ -1102,7 +1145,7 @@ export function StreamsSummary({
             onClick={() => failed.forEach((source) => source.retry())}
           >
             <RotateCw aria-hidden />
-            Try all again
+            {t("Try all again")}
           </Button>
         </div>
       )}
@@ -1110,7 +1153,7 @@ export function StreamsSummary({
       {!(compact && sources.length === 1 && sources[0]?.status === "success") && (
         <ScrollRail>
           <ul
-            aria-label={plural === "sources" ? "Addons and plugins" : "Addons"}
+            aria-label={plugins ? t("Addons and plugins") : t("Addons")}
             className="flex shrink-0 gap-2"
           >
             {sources.map((source) => (
@@ -1166,8 +1209,8 @@ type AutoplayScreen =
     };
 
 const nothingToPlay: PickNotice = {
-  title: "Nothing to play by itself",
-  description: "Peli couldn’t find a stream to start for you. Here’s what your addons sent.",
+  title: t("Nothing to play by itself"),
+  description: t("Peli couldn’t find a stream to start for you. Here’s what your addons sent."),
 };
 
 // What the autoplay is at. `list` is where it ends unless the player opens:
@@ -1195,9 +1238,26 @@ function autoplayTitle(
   index: number,
   names: ReadonlyMap<string, string>,
 ): string {
-  const quality = resolutionLabel(candidate.parsed) ?? "the top pick";
-  const source = names.get(candidate.source) ?? "an addon";
-  return index === 0 ? `Opening ${quality} from ${source}…` : `Trying ${quality} from ${source}…`;
+  const quality = resolutionLabel(candidate.parsed);
+  const source = names.get(candidate.source);
+  if (index === 0) {
+    if (quality === null) {
+      return source === undefined
+        ? t("Opening the top pick from an addon…")
+        : t("Opening the top pick from {source}…", { source });
+    }
+    return source === undefined
+      ? t("Opening {quality} from an addon…", { quality })
+      : t("Opening {quality} from {source}…", { quality, source });
+  }
+  if (quality === null) {
+    return source === undefined
+      ? t("Trying the top pick from an addon…")
+      : t("Trying the top pick from {source}…", { source });
+  }
+  return source === undefined
+    ? t("Trying {quality} from an addon…", { quality })
+    : t("Trying {quality} from {source}…", { quality, source });
 }
 
 // Autoplay (profile setting): once every source has answered (or the user
@@ -1329,11 +1389,9 @@ function SourceStatus({
       <span className="font-medium">{name}</span>
       <span className={cn("pe-1.5", chosen ? "opacity-75" : "text-muted-foreground")}>
         {source.status === "pending"
-          ? "Asking…"
+          ? t("Asking…")
           : source.status === "success"
-            ? count === 1
-              ? "1 stream"
-              : `${count} streams`
+            ? tn(count, "{count} stream", "{count} streams", { count })
             : source.error?.message}
       </span>
     </>
@@ -1351,7 +1409,7 @@ function SourceStatus({
         <button
           type="button"
           aria-pressed={chosen}
-          title={chosen ? `Show every addon’s streams` : `Only ${name}’s streams`}
+          title={chosen ? t("Show every addon’s streams") : t("Only {name}’s streams", { name })}
           onClick={() => filter.toggle(source.key)}
           className="flex h-full cursor-pointer items-center gap-2 rounded-full ps-3 pe-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
@@ -1362,7 +1420,7 @@ function SourceStatus({
       )}
       {source.status === "error" && (
         <Button size="sm" variant="ghost" className="rounded-full" onClick={source.retry}>
-          Try again
+          {t("Try again")}
         </Button>
       )}
     </li>

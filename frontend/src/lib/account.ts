@@ -14,6 +14,7 @@ import { Service as Store, type KidsScope, type Profile } from "@bindings/store"
 import { visibleAddonsQuery } from "@/lib/addons";
 import { haptic } from "@/lib/haptics";
 import { accountQuery, currentProfileQuery } from "@/lib/profile";
+import { t, tn } from "@/lib/i18n";
 import { secrets } from "@/lib/secrets";
 
 // Every profile on this device. None means first run: the welcome screen
@@ -378,81 +379,87 @@ export function profileProblem(error: Error): { title: string; description: stri
   switch (code) {
     case "unreachable":
       return {
-        title: "Couldn’t reach Nuvio",
-        description:
+        title: t("Couldn’t reach Nuvio"),
+        description: t(
           "Nuvio profiles change on every device, so this needs a connection. Try again when you’re online.",
+        ),
       };
     case "unavailable":
     case "rate_limited":
-      return { title: "Nuvio isn’t answering", description: "Try again in a moment." };
+      return { title: t("Nuvio isn’t answering"), description: t("Try again in a moment.") };
     case "signed_out":
       return {
-        title: "Sign in again to change Nuvio profiles",
-        description:
+        title: t("Sign in again to change Nuvio profiles"),
+        description: t(
           "Your Nuvio session ended. Nuvio profiles change on every device, so Peli needs to be signed in.",
+        ),
       };
     case "profile_not_found":
       return {
-        title: "This profile is gone from Nuvio",
-        description: "It was deleted on another device.",
+        title: t("This profile is gone from Nuvio"),
+        description: t("It was deleted on another device."),
       };
     case "profiles_full":
       return {
-        title: `All ${maxNuvioProfiles} Nuvio profiles are in use`,
-        description: "Delete one to add another.",
+        title: tn(
+          maxNuvioProfiles,
+          "All {count} Nuvio profile is in use",
+          "All {count} Nuvio profiles are in use",
+        ),
+        description: t("Delete one to add another."),
       };
     case "primary_profile":
       return {
-        title: "The first profile can’t be deleted",
-        description: "Other profiles can share its addons, so Nuvio keeps it.",
+        title: t("The first profile can’t be deleted"),
+        description: t("Other profiles can share its addons, so Nuvio keeps it."),
       };
     case "last_profile":
       return {
-        title: "The last profile can’t be deleted",
-        description: "A Nuvio account always has a profile.",
+        title: t("The last profile can’t be deleted"),
+        description: t("A Nuvio account always has a profile."),
       };
     case "profile_locked":
       return {
-        title: "This profile is locked",
-        description: "Enter the PIN to use it.",
+        title: t("This profile is locked"),
+        description: t("Enter the PIN to use it."),
       };
     case "wrong_pin":
       return {
-        title: "Wrong PIN",
-        description: "That PIN doesn’t match. Try again.",
+        title: t("Wrong PIN"),
+        description: t("That PIN doesn’t match. Try again."),
       };
     case "invalid_pin":
       return {
-        title: "PIN must be 4 digits",
-        description: "Use exactly four digits (0–9).",
+        title: t("PIN must be 4 digits"),
+        description: t("Use exactly four digits (0–9)."),
       };
     case "parent_pin_required":
       return {
-        title: "Ask a parent",
-        description: "The parent PIN is needed to leave or change a kids profile.",
+        title: t("Ask a parent"),
+        description: t("The parent PIN is needed to leave or change a kids profile."),
       };
     case "kids_need_pin":
       return {
-        title: "Set a PIN first",
-        description: "A kids profile is left with its PIN, so it needs one.",
+        title: t("Set a PIN first"),
+        description: t("A kids profile is left with its PIN, so it needs one."),
       };
     case "kids_keep_pin":
       return {
-        title: "A kids profile keeps its PIN",
-        description: "Turn kids mode off first to clear it.",
+        title: t("A kids profile keeps its PIN"),
+        description: t("Turn kids mode off first to clear it."),
       };
     case "addon_installed":
       return {
-        title: "Already installed",
-        description: "This profile already has an addon at that address.",
+        title: t("Already installed"),
+        description: t("This profile already has an addon at that address."),
       };
     case "addon_not_found":
       return {
-        title: "This addon is gone",
-        description: "It was removed, maybe on another device.",
+        title: t("This addon is gone"),
+        description: t("It was removed, maybe on another device."),
       };
     default:
-      return { title: "Couldn’t save the profile", description: error.message };
+      return { title: t("Couldn’t save the profile"), description: error.message };
   }
 }
 

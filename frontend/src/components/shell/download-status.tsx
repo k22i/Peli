@@ -16,6 +16,7 @@ import {
   type DownloadStatus as DownloadState,
 } from "@/lib/downloads";
 import { haptic } from "@/lib/haptics";
+import { t, tn } from "@/lib/i18n";
 import { isTouch } from "@/lib/platform";
 import { usePlay, type PlayTarget } from "@/lib/playback";
 import { currentProfileQuery } from "@/lib/profile";
@@ -53,9 +54,16 @@ const glassButton = cn(
 // once they all have and the tray hasn't been looked at since.
 function downloadsName(running: number, finished: number, percent: number | undefined): string {
   if (running > 0) {
-    return `Downloads, ${running} in progress${percent === undefined ? "" : `, ${percent} %`}`;
+    return percent === undefined
+      ? tn(running, "Downloads, {count} in progress", "Downloads, {count} in progress")
+      : tn(
+          running,
+          "Downloads, {count} in progress, {percent} %",
+          "Downloads, {count} in progress, {percent} %",
+          { percent },
+        );
   }
-  return `Downloads, ${finished} finished`;
+  return tn(finished, "Downloads, {count} finished", "Downloads, {count} finished");
 }
 
 // A row that leads somewhere closes the tray it was in.
@@ -84,10 +92,10 @@ function useFinishedToasts(
       if (touch) haptic("success");
       toastManager.add({
         type: "success",
-        title: "Downloaded",
+        title: t("Downloaded"),
         description: downloadLabel(download),
         actionProps: {
-          children: "Play",
+          children: t("Play"),
           onClick: () =>
             play({
               type: download.contentType,
@@ -219,7 +227,7 @@ export function DownloadStatus() {
             {icon}
           </button>
         )}
-        <BottomSheet open={open} onOpenChange={setDownloadTrayOpen} label="Downloads">
+        <BottomSheet open={open} onOpenChange={setDownloadTrayOpen} label={t("Downloads")}>
           {profileId !== undefined && (
             <DownloadTrayList profileId={profileId} touch onNavigate={closeTray} />
           )}
@@ -238,7 +246,7 @@ export function DownloadStatus() {
       <PopoverPrimitive.Portal>
         <PopoverPrimitive.Positioner side="bottom" align="end" sideOffset={8} className="z-50">
           <PopoverPrimitive.Popup
-            aria-label="Downloads"
+            aria-label={t("Downloads")}
             data-slot="download-tray-popup"
             className={cn(
               "material-pop w-96 max-w-[calc(100vw-2rem)] origin-(--transform-origin) rounded-2xl p-2 text-popover-foreground shadow-pop outline-none",

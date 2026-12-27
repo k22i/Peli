@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
+import { t, tn } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 // "Still watching?" over the end of an episode: the next one waits for an
@@ -39,20 +40,24 @@ export function StillWatching({
           id="still-watching-title"
           className={cn("font-display leading-none", mini ? "text-xl" : "text-[2.25rem]")}
         >
-          Still watching{title ? ` ${title}` : ""}?
+          {title ? t("Still watching {title}?", { title }) : t("Still watching?")}
         </p>
         <p
           id="still-watching-description"
           className={cn("text-body text-white/70", mini && "sr-only")}
         >
-          {episodes} episodes have played without a break. The next one waits for you.
+          {tn(
+            episodes,
+            "{count} episode has played without a break. The next one waits for you.",
+            "{count} episodes have played without a break. The next one waits for you.",
+          )}
         </p>
         <div className={cn("flex gap-2.5", mini ? "mt-1" : "mt-3")}>
           <Button ref={primary} variant="light" size={mini ? "sm" : "lg"} onClick={onContinue}>
-            Play the next episode
+            {t("Play the next episode")}
           </Button>
           <Button variant="media" size={mini ? "sm" : "lg"} onClick={onStop}>
-            Stop
+            {t("Stop")}
           </Button>
         </div>
       </div>

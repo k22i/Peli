@@ -13,6 +13,7 @@ import {
 import { ProfileAvatar } from "@/components/account/profile-avatar";
 import { ChipRail, Chip } from "@/components/media/chip";
 import { visiblePaneGroups, visiblePanes, type PaneId } from "@/components/settings/panes";
+import { t } from "@/lib/i18n";
 import { useCurrentProfile } from "@/lib/profile";
 import { useCompactShell } from "@/lib/shell-mode";
 import { cn } from "@/lib/utils";
@@ -219,7 +220,7 @@ export function SettingsPaneList({
 
   return (
     <nav
-      aria-label="Settings panes"
+      aria-label={t("Settings panes")}
       className={cn("[view-transition-name:settings-nav]", className)}
     >
       <ul className="flex flex-col gap-0.5">
@@ -265,7 +266,7 @@ export function SettingsPaneRail({ current, className }: { current: PaneId; clas
   const navigate = useNavigate();
   return (
     <ChipRail
-      aria-label="Settings panes"
+      aria-label={t("Settings panes")}
       value={[current]}
       onValueChange={([next]) => {
         // Pressing the current chip would clear the group; keep it.
@@ -352,7 +353,7 @@ export function CompactPage({
 export function SettingsRoot() {
   const profile = useCurrentProfile();
   return (
-    <CompactPage title="Settings" level={1}>
+    <CompactPage title={t("Settings")} level={1}>
       <Link
         to="/profiles"
         className="flex min-h-[4.5rem] items-center gap-3.5 rounded-xl bg-card px-4 py-3 text-start outline-none hairline focus-visible:ring-2 focus-visible:ring-ring motion-safe:active:bg-foreground/6"
@@ -360,11 +361,13 @@ export function SettingsRoot() {
         <ProfileAvatar profile={profile} className="size-14" />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-[20px] leading-[1.2] font-[590]">{profile.name}</span>
-          <span className="text-[15px] leading-[1.3] text-muted-foreground">Switch profile</span>
+          <span className="text-[15px] leading-[1.3] text-muted-foreground">
+            {t("Switch profile")}
+          </span>
         </span>
         <ChevronRight aria-hidden className="size-5 shrink-0 text-foreground/35" />
       </Link>
-      <nav aria-label="Settings panes" className="flex flex-col gap-6">
+      <nav aria-label={t("Settings panes")} className="flex flex-col gap-6">
         {visiblePaneGroups().map((group) => (
           <ul
             key={group.map((pane) => pane.id).join()}

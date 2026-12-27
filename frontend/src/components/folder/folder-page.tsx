@@ -14,6 +14,7 @@ import { BackButton } from "@/components/title/back-button";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { trimWebCache } from "@/lib/diagnostics";
+import { t } from "@/lib/i18n";
 import {
   findFolder,
   folderSources,
@@ -63,11 +64,11 @@ function Folder({
       <div className="py-6">
         <Notice
           icon={FolderX}
-          title="This folder isn’t here any more"
-          description="It may have been removed in Nuvio’s apps."
+          title={t("This folder isn’t here any more")}
+          description={t("It may have been removed in Nuvio’s apps.")}
           action={
             <Link to="/" className={buttonVariants({ variant: "outline" })}>
-              Back to Home
+              {t("Back to Home")}
             </Link>
           }
         />
@@ -87,11 +88,13 @@ function Folder({
         <GridSkeleton />
       ) : sources.length === 0 ? (
         <Notice
-          title="Nothing to show"
-          description="None of this folder’s catalogs comes from an addon you have. Install or turn on the addons it uses."
+          title={t("Nothing to show")}
+          description={t(
+            "None of this folder’s catalogs comes from an addon you have. Install or turn on the addons it uses.",
+          )}
           action={
             <Link to="/addons" className={buttonVariants({ variant: "outline" })}>
-              Manage addons
+              {t("Manage addons")}
             </Link>
           }
         />
@@ -225,18 +228,20 @@ function FolderGrid({
   if (failed.length === results.length) {
     return (
       <Notice
-        title={`Couldn’t load ${label}`}
-        description="Its addons didn’t answer. They may be down, or you may be offline."
+        title={t("Couldn’t load {name}", { name: label })}
+        description={t("Its addons didn’t answer. They may be down, or you may be offline.")}
         action={
           <Button onClick={() => failed.forEach((result) => void result.refetch())}>
-            Try again
+            {t("Try again")}
           </Button>
         }
       />
     );
   }
   if (metas.length === 0 && behind.length === 0) {
-    return <Notice title="Nothing here" description={`${label} is empty.`} />;
+    return (
+      <Notice title={t("Nothing here")} description={t("{name} is empty.", { name: label })} />
+    );
   }
 
   return (
@@ -258,14 +263,14 @@ function FolderGrid({
       />
       <div className="flex min-h-10 justify-center px-page">
         {results.some((result) => result.isFetchingNextPage) ? (
-          <Spinner aria-label="Loading more" />
+          <Spinner aria-label={t("Loading more")} />
         ) : (
           nextFailed.length > 0 && (
             <Button
               variant="outline"
               onClick={() => nextFailed.forEach((result) => void result.fetchNextPage())}
             >
-              Couldn’t load more. Try again
+              {t("Couldn’t load more. Try again")}
             </Button>
           )
         )}

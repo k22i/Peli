@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 
 import { feature } from "@/lib/features";
+import { t } from "@/lib/i18n";
 
 // `tone` is the colour of the icon's rounded square in the phone's pane list
 // (#137), as in the iOS Settings app: a background class, with a white glyph.
@@ -21,20 +22,20 @@ export type SettingsPane = { id: string; title: string; icon: LucideIcon; tone: 
 
 // The panes, in the order the list shows them. `?section=` names one.
 const allPanes = [
-  { id: "account", title: "Account", icon: UserRound, tone: "bg-[#0a84ff]" },
-  { id: "content", title: "Addons & content", icon: Blocks, tone: "bg-[#af52de]" },
-  { id: "playback", title: "Playback", icon: Play, tone: "bg-[#ff6b35]" },
-  { id: "languages", title: "Languages & subtitles", icon: Languages, tone: "bg-[#2e9e5b]" },
-  { id: "streaming", title: "Streaming", icon: Radio, tone: "bg-[#0a8fa8]" },
+  { id: "account", title: t("Account"), icon: UserRound, tone: "bg-[#0a84ff]" },
+  { id: "content", title: t("Addons & content"), icon: Blocks, tone: "bg-[#af52de]" },
+  { id: "playback", title: t("Playback"), icon: Play, tone: "bg-[#ff6b35]" },
+  { id: "languages", title: t("Languages & subtitles"), icon: Languages, tone: "bg-[#2e9e5b]" },
+  { id: "streaming", title: t("Streaming"), icon: Radio, tone: "bg-[#0a8fa8]" },
   // Downloads for offline viewing (#85, ADR-0064), right after how streams are
   // picked: what Peli keeps on this device and for how long.
-  { id: "downloads", title: "Downloads", icon: Download, tone: "bg-[#5856d6]" },
+  { id: "downloads", title: t("Downloads"), icon: Download, tone: "bg-[#5856d6]" },
   // Live TV (ADR-0066): IPTV playlists and their guides.
-  { id: "livetv", title: "Live TV", icon: RadioTower, tone: "bg-[#ff375f]" },
-  { id: "plugins", title: "Plugins", icon: Puzzle, tone: "bg-[#6e6e73]" },
-  { id: "tracking", title: "Tracking", icon: ListChecks, tone: "bg-[#d4337a]" },
-  { id: "privacy", title: "Privacy", icon: Shield, tone: "bg-[#3a8a3a]" },
-  { id: "about", title: "About", icon: Info, tone: "bg-[#6e6e73]" },
+  { id: "livetv", title: t("Live TV"), icon: RadioTower, tone: "bg-[#ff375f]" },
+  { id: "plugins", title: t("Plugins"), icon: Puzzle, tone: "bg-[#6e6e73]" },
+  { id: "tracking", title: t("Tracking"), icon: ListChecks, tone: "bg-[#d4337a]" },
+  { id: "privacy", title: t("Privacy"), icon: Shield, tone: "bg-[#3a8a3a]" },
+  { id: "about", title: t("About"), icon: Info, tone: "bg-[#6e6e73]" },
 ] as const satisfies readonly SettingsPane[];
 
 export type PaneId = (typeof allPanes)[number]["id"];

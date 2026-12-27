@@ -3,6 +3,7 @@ import { Volume1, Volume2, VolumeX, type LucideIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 // The buttons of the desktop dock, the mini player and the iPad's bottom row.
@@ -29,7 +30,7 @@ export function VolumeControl({
   return (
     <div className="group/volume flex items-center">
       <ControlButton
-        label={muted ? "Unmute" : "Mute"}
+        label={muted ? t("Unmute") : t("Mute")}
         icon={VolumeIcon}
         onClick={toggleMute}
         aria-keyshortcuts="M"
@@ -55,7 +56,7 @@ export function VolumeControl({
           <Slider.Track className="relative h-1 w-full rounded-full bg-white/25">
             <Slider.Indicator className="rounded-full bg-white" />
             <Slider.Thumb
-              aria-label="Volume"
+              aria-label={t("Volume")}
               className="size-3 rounded-full bg-white shadow-md outline-none has-focus-visible:ring-2 has-focus-visible:ring-white/60"
             />
           </Slider.Track>

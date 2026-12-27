@@ -16,6 +16,7 @@ import {
 import { addonsQuery } from "@/lib/addons";
 import { feature } from "@/lib/features";
 import { useLoadedAddons } from "@/lib/home";
+import { t } from "@/lib/i18n";
 import { loadOptions, Player } from "@/lib/player";
 import { currentProfileQuery } from "@/lib/profile";
 import { wailsResolver } from "@/lib/resolve";
@@ -48,7 +49,7 @@ export function channelCatalogs(addons: readonly LoadedAddon[]): ChannelCatalog[
             addon,
             catalog,
             ref: `${addon.url}|${catalog.id}`,
-            title: `${addon.manifest.name} · ${catalog.name || "TV"}`,
+            title: `${addon.manifest.name} · ${catalog.name || t("TV")}`,
           })),
   );
 }
@@ -207,7 +208,7 @@ function useLatestSignal() {
 // Worded as a playlist channel's failure is (lib/livetv.ts, which imports this
 // module).
 const unavailable = (name: string) =>
-  toastManager.add({ type: "error", title: "Channel unavailable", description: name });
+  toastManager.add({ type: "error", title: t("Channel unavailable"), description: name });
 
 // Playing an addon's channel; `opening` is the id of the one being opened.
 export type AddonChannelPlayer = {

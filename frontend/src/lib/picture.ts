@@ -1,15 +1,16 @@
 import type { NamedPicture, Picture, ProfileSettings, TitleAdjustments } from "@bindings/store";
+import { t } from "@/lib/i18n";
 
 export type { NamedPicture, Picture };
 
 // The picture controls, as mpv's equalizer has them: -100 to 100, 0 is the
 // file as it is. Go applies them in the renderer (internal/player/picture.go).
 export const pictureControls = [
-  { key: "brightness", label: "Brightness" },
-  { key: "contrast", label: "Contrast" },
-  { key: "saturation", label: "Saturation" },
-  { key: "gamma", label: "Gamma" },
-  { key: "hue", label: "Hue" },
+  { key: "brightness", label: t("Brightness") },
+  { key: "contrast", label: t("Contrast") },
+  { key: "saturation", label: t("Saturation") },
+  { key: "gamma", label: t("Gamma") },
+  { key: "hue", label: t("Hue") },
 ] as const;
 export type PictureControl = (typeof pictureControls)[number]["key"];
 
@@ -28,16 +29,16 @@ const zero: Values = {
 // patterns and films: small steps, since the renderer's equalizer is linear
 // and big ones clip.
 export const picturePresets: { id: string; name: string; values: Values }[] = [
-  { id: "standard", name: "Standard", values: zero },
-  { id: "vivid", name: "Vivid", values: { ...zero, contrast: 8, saturation: 18, gamma: -2 } },
+  { id: "standard", name: t("Standard"), values: zero },
+  { id: "vivid", name: t("Vivid"), values: { ...zero, contrast: 8, saturation: 18, gamma: -2 } },
   // A dark room: a little dimmer and deeper, colour a touch calmer.
   {
     id: "cinema",
-    name: "Cinema",
+    name: t("Cinema"),
     values: { ...zero, brightness: -4, contrast: 6, saturation: -6, gamma: -4 },
   },
   // Flat cel colour and line art: fuller colour and crisper contrast.
-  { id: "anime", name: "Anime", values: { ...zero, contrast: 6, saturation: 12, gamma: 2 } },
+  { id: "anime", name: t("Anime"), values: { ...zero, contrast: 6, saturation: 12, gamma: 2 } },
 ];
 
 export const standardPicture: Picture = { preset: "standard", ...zero };
@@ -94,8 +95,8 @@ export function samePicture(a: Picture, b: Picture): boolean {
 // "Standard", "Vivid", "Custom", or a preset of the profile's own by name.
 export function presetName(preset: string): string {
   if (preset.startsWith(userPrefix)) return preset.slice(userPrefix.length);
-  if (preset === "custom") return "Custom";
-  return picturePresets.find((each) => each.id === preset)?.name ?? "Standard";
+  if (preset === "custom") return t("Custom");
+  return picturePresets.find((each) => each.id === preset)?.name ?? t("Standard");
 }
 
 // The most presets of its own a profile keeps, and a name's longest; the

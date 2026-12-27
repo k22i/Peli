@@ -9,6 +9,7 @@ import { SignInProblem, problemFor } from "@/components/account/sign-in-problem"
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { toastManager } from "@/components/ui/toast";
+import { t, tx } from "@/lib/i18n";
 import { isIOS, thisDevice } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import {
@@ -40,11 +41,11 @@ function QRSignIn() {
   const failure = useQRSignIn(code?.code, (profile) => {
     // With more than one profile, the picker asks which (#24).
     if (needsPicker(queryClient.getQueryData(profilesQuery.queryKey))) {
-      toastManager.add({ type: "success", title: "Signed in to Nuvio" });
+      toastManager.add({ type: "success", title: t("Signed in to Nuvio") });
       void navigate({ to: "/profiles", replace: true });
       return;
     }
-    toastManager.add({ type: "success", title: `Signed in as ${profile.name}` });
+    toastManager.add({ type: "success", title: t("Signed in as {name}", { name: profile.name }) });
     void navigate({ to: "/" });
   });
   const expired =
@@ -55,6 +56,15 @@ function QRSignIn() {
   // same link opens in Safari, the user signs in to Nuvio there and approves
   // Peli, and the app, still polling, picks the session up on the way back.
   const onThisDevice = isIOS();
+  const link = code && (
+    <button
+      type="button"
+      className="hit-area font-medium text-foreground underline underline-offset-4 hover:text-sun-ink"
+      onClick={() => void openURL(code.url)}
+    >
+      {code.linkUrl.replace(/^https?:\/\//, "")}
+    </button>
+  );
 
   const firstRun = profiles.data?.length === 0;
   const back = () => {
@@ -66,7 +76,7 @@ function QRSignIn() {
     <FocusScreen className="max-w-md gap-6 py-8">
       <Button variant="ghost" size="sm" className="-ms-2.5 self-start" onClick={back}>
         <ArrowLeft />
-        Back
+        {t("Back")}
       </Button>
 
       <div
@@ -75,12 +85,16 @@ function QRSignIn() {
       >
         <header className="flex flex-col gap-2">
           <h1 className="font-display text-[2.5rem] leading-none">
-            {onThisDevice ? "Sign in on the web" : "Sign in with your phone"}
+            {onThisDevice ? t("Sign in on the web") : t("Sign in with your phone")}
           </h1>
           <p className="text-pretty text-muted-foreground">
             {onThisDevice
-              ? "Open Nuvio’s sign-in page in Safari, sign in and approve Peli, then come back here."
-              : "Scan the code with your phone’s camera, sign in to Nuvio on the page that opens, and approve Peli."}
+              ? t(
+                  "Open Nuvio’s sign-in page in Safari, sign in and approve Peli, then come back here.",
+                )
+              : t(
+                  "Scan the code with your phone’s camera, sign in to Nuvio on the page that opens, and approve Peli.",
+                )}
           </p>
         </header>
 
@@ -94,7 +108,7 @@ function QRSignIn() {
               onClick={() => void openURL(code.url)}
             >
               <ExternalLink />
-              Open the sign-in page
+              {t("Open the sign-in page")}
             </Button>
           )}
           {onThisDevice && !qr.error && !code && (
@@ -103,7 +117,7 @@ function QRSignIn() {
           {onThisDevice && code && expired && (
             <Button size="xl" onClick={newCode}>
               <RefreshCw />
-              New code
+              {t("New code")}
             </Button>
           )}
           {!onThisDevice && !qr.error && (
@@ -111,7 +125,7 @@ function QRSignIn() {
               {code ? (
                 <img
                   src={qrImage(code.size, code.path)}
-                  alt={`QR code for ${code.url}`}
+                  alt={t("QR code for {url}", { url: code.url })}
                   className={cn("size-full", (expired || error) && "opacity-15 blur-[2px]")}
                 />
               ) : (
@@ -119,10 +133,10 @@ function QRSignIn() {
               )}
               {code && expired && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
-                  <p className="font-medium text-neutral-900">The code expired</p>
+                  <p className="font-medium text-neutral-900">{t("The code expired")}</p>
                   <Button onClick={newCode}>
                     <RefreshCw />
-                    New code
+                    {t("New code")}
                   </Button>
                 </div>
               )}
@@ -133,15 +147,9 @@ function QRSignIn() {
             <>
               <div className="flex flex-col items-center gap-2">
                 <p className="text-body text-muted-foreground">
-                  {onThisDevice ? "Or on another device, go to " : "Or go to "}
-                  <button
-                    type="button"
-                    className="hit-area font-medium text-foreground underline underline-offset-4 hover:text-sun-ink"
-                    onClick={() => void openURL(code.url)}
-                  >
-                    {code.linkUrl.replace(/^https?:\/\//, "")}
-                  </button>{" "}
-                  and enter
+                  {onThisDevice
+                    ? tx("Or on another device, go to {link} and enter", { link })
+                    : tx("Or go to {link} and enter", { link })}
                 </p>
                 <p
                   className="tnum text-4xl font-semibold tracking-[0.2em] tabular-nums"
@@ -156,12 +164,17 @@ function QRSignIn() {
               <div className="flex w-full flex-col items-center gap-2">
                 <p className="flex items-center gap-2 text-body whitespace-nowrap text-muted-foreground">
                   <Spinner className="size-4" aria-hidden />
-                  Waiting for approval ·{" "}
-                  <span className="tabular-nums">{formatLeft(secondsLeft)}</span>
+                  {tx("Waiting for approval · {left}", {
+                    left: (
+                      <span className="tabular-nums">
+                        {t("expires in {time}", { time: formatLeft(secondsLeft) })}
+                      </span>
+                    ),
+                  })}
                 </p>
                 <Button size="sm" variant="ghost" onClick={newCode}>
                   <RefreshCw />
-                  New code
+                  {t("New code")}
                 </Button>
               </div>
             </>
@@ -173,7 +186,7 @@ function QRSignIn() {
             problem={problemFor(error)}
             action={
               <Button size="sm" variant="outline" onClick={newCode}>
-                Try again
+                {t("Try again")}
               </Button>
             }
           />
@@ -181,7 +194,9 @@ function QRSignIn() {
 
         <p className="flex gap-2 text-body text-muted-foreground">
           <LockKeyhole className="mt-0.5 size-4 shrink-0" aria-hidden />
-          You never type your password here. Your session is stored in {thisDevice()}’s keychain.
+          {t("You never type your password here. Your session is stored in {device}’s keychain.", {
+            device: thisDevice(),
+          })}
         </p>
       </div>
     </FocusScreen>
@@ -194,11 +209,11 @@ function qrImage(size: number, path: string) {
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
-// "expires in 4:59", counting down.
+// "4:59", counting down.
 function formatLeft(seconds: number) {
   const m = Math.floor(seconds / 60);
   const s = String(seconds % 60).padStart(2, "0");
-  return `expires in ${m}:${s}`;
+  return `${m}:${s}`;
 }
 
 // Whole seconds until expiresAt, ticking every second; 0 once it's past.

@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { viaProxy } from "@/lib/artwork-url";
+import { locale, t } from "@/lib/i18n";
 import { clockLabel, type Channel, type Programme } from "@/lib/livetv";
 
 // What a click on a guide block opens (W6), unless it simply plays: the
@@ -65,7 +66,7 @@ function Details({
   onReplay: (() => void) | undefined;
 }) {
   // The day it airs, as the reader's locale writes it: "Tue".
-  const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(programme.start);
+  const weekday = new Intl.DateTimeFormat(locale(), { weekday: "short" }).format(programme.start);
   const line = [programme.episode, programme.subTitle].filter(Boolean).join(" · ");
   // Go's list fields reach the frontend as nullable.
   const categories = programme.categories ?? [];
@@ -102,13 +103,13 @@ function Details({
         ) : null}
       </DialogPanel>
       <DialogFooter>
-        <DialogClose render={<Button variant="outline" />}>Close</DialogClose>
+        <DialogClose render={<Button variant="outline" />}>{t("Close")}</DialogClose>
         {onReplay ? (
           <Button variant={onWatchLive ? "outline" : "default"} onClick={onReplay}>
-            {onWatchLive ? "Watch from the start" : "Watch"}
+            {onWatchLive ? t("Watch from the start") : t("Watch")}
           </Button>
         ) : null}
-        {onWatchLive ? <Button onClick={onWatchLive}>Watch live</Button> : null}
+        {onWatchLive ? <Button onClick={onWatchLive}>{t("Watch live")}</Button> : null}
       </DialogFooter>
     </>
   );

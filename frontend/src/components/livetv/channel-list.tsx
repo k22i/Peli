@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { scrollParent } from "@/components/media/poster-grid";
 import { Button } from "@/components/ui/button";
 import { viaProxy } from "@/lib/artwork-url";
+import { t } from "@/lib/i18n";
 import {
   clockLabel,
   nowNextQuery,
@@ -105,7 +106,7 @@ export function ChannelList({
   return (
     <ul
       ref={list}
-      aria-label="Channels"
+      aria-label={t("Channels")}
       className="relative px-page"
       style={{ height: virtualizer.getTotalSize() }}
     >
@@ -181,14 +182,17 @@ function ChannelRow({
               <progress
                 max={1}
                 value={progress}
-                aria-label={`${now.title}, ${Math.round(progress * 100)}% watched`}
+                aria-label={t("{title}, {percent}% watched", {
+                  title: now.title,
+                  percent: Math.round(progress * 100),
+                })}
                 className="h-[3px] w-20 shrink-0 appearance-none overflow-hidden rounded-full bg-foreground/10 [&::-webkit-progress-bar]:bg-transparent [&::-webkit-progress-value]:bg-foreground/70"
               />
             </span>
           )}
           {next && (
             <span className="block truncate text-small text-muted-foreground">
-              Next · {clockLabel(next.start)} {next.title}
+              {t("Next · {time} {title}", { time: clockLabel(next.start), title: next.title })}
             </span>
           )}
         </span>
@@ -198,7 +202,9 @@ function ChannelRow({
         size="icon"
         aria-pressed={favourite}
         aria-label={
-          favourite ? `Remove ${channel.name} from favourites` : `Add ${channel.name} to favourites`
+          favourite
+            ? t("Remove {name} from favourites", { name: channel.name })
+            : t("Add {name} to favourites", { name: channel.name })
         }
         onClick={() => onFavourite(channel.id, !favourite)}
       >

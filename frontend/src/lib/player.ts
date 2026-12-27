@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Service as Player, type Ended, type LoadOptions, type State } from "@bindings/player";
 import type { Track, Watching } from "@bindings/playback";
 import { Service as Streams, type Source } from "@bindings/streams";
+import { t, tn } from "@/lib/i18n";
 import {
   audioLanguagesOf,
   languageName,
@@ -163,23 +164,23 @@ export function trackLabel(
   { image = true }: { image?: boolean } = {},
 ): { name: string; detail: string } {
   const language = track.lang && track.lang !== "und" ? languageName(track.lang) : "";
-  const name = language || track.title || `Track ${track.id}`;
+  const name = language || track.title || t("Track {number}", { number: track.id });
   const detail = [
     language && track.title !== language ? track.title : "",
-    image && isPictureSubtitle(track) ? "Image" : "",
-    image && isStyledSubtitle(track) ? "Styled" : "",
+    image && isPictureSubtitle(track) ? t("Image") : "",
+    image && isStyledSubtitle(track) ? t("Styled") : "",
     track.type === "audio" ? track.codec.toUpperCase() : "",
     track.type === "audio" ? channelsLabel(track.channels ?? 0) : "",
-    track.forced ? "Forced" : "",
+    track.forced ? t("Forced") : "",
     track.hearingImpaired ? "SDH" : "",
-    track.external ? "External" : "",
+    track.external ? t("External") : "",
   ];
   return { name, detail: detail.filter(Boolean).join(" · ") };
 }
 
 function channelsLabel(channels: number): string {
-  const layouts: Record<number, string> = { 1: "Mono", 2: "Stereo", 6: "5.1", 8: "7.1" };
-  return layouts[channels] ?? (channels > 0 ? `${channels} ch` : "");
+  const layouts: Record<number, string> = { 1: t("Mono"), 2: t("Stereo"), 6: "5.1", 8: "7.1" };
+  return layouts[channels] ?? (channels > 0 ? tn(channels, "{count} ch", "{count} ch") : "");
 }
 
 // The track after current in ids, back to the first after the last: 0, for
@@ -195,8 +196,9 @@ export const maxSubtitleDelay = 600;
 
 // "0.3 s later", "1.2 s earlier", "On time".
 export function subtitleDelayText(delay: number): string {
-  if (Math.abs(delay) < 0.05) return "On time";
-  return `${Math.abs(delay).toFixed(1)} s ${delay > 0 ? "later" : "earlier"}`;
+  if (Math.abs(delay) < 0.05) return t("On time");
+  const seconds = Math.abs(delay).toFixed(1);
+  return delay > 0 ? t("{seconds} s later", { seconds }) : t("{seconds} s earlier", { seconds });
 }
 
 // "4:05", or "1:02:03" from an hour on.

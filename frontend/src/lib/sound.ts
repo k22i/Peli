@@ -6,6 +6,7 @@ import type {
   Sound,
   TitleAdjustments,
 } from "@bindings/store";
+import { t } from "@/lib/i18n";
 
 export type { Audio, AudioDevice, Sound };
 
@@ -14,19 +15,19 @@ export type { Audio, AudioDevice, Sound };
 // device's output, its own setting.
 
 export const equalizerPresets = [
-  { id: "flat", name: "Flat" },
-  { id: "voice", name: "Voice" },
-  { id: "bass", name: "Bass" },
-  { id: "treble", name: "Treble" },
-  { id: "loudness", name: "Loudness" },
+  { id: "flat", name: t("Flat") },
+  { id: "voice", name: t("Voice") },
+  { id: "bass", name: t("Bass") },
+  { id: "treble", name: t("Treble") },
+  { id: "loudness", name: t("Loudness") },
 ] as const;
 
 export const equalizerHint: Record<string, string> = {
-  flat: "The track as it was mixed.",
-  voice: "Speech forward: less rumble, more presence.",
-  bass: "More low end, for small speakers.",
-  treble: "More detail up top, for muffled mixes.",
-  loudness: "Lows and highs up a little, for listening quietly.",
+  flat: t("The track as it was mixed."),
+  voice: t("Speech forward: less rumble, more presence."),
+  bass: t("More low end, for small speakers."),
+  treble: t("More detail up top, for muffled mixes."),
+  loudness: t("Lows and highs up a little, for listening quietly."),
 };
 
 export const defaultSound: Sound = { dialogueBoost: false, nightMode: false, equalizer: "flat" };
@@ -55,7 +56,7 @@ export function audioDelayText(delay: number): string {
 
 // A device's name for people: mpv's description, "System default" for auto.
 export function deviceName(device: AudioDevice): string {
-  if (device.name === "auto") return "System default";
+  if (device.name === "auto") return t("System default");
   return device.description || device.name;
 }
 

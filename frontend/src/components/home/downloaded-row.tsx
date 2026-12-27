@@ -6,6 +6,7 @@ import { PosterCard } from "@/components/media/cards";
 import { Row, rowLinkClassName } from "@/components/media/row";
 import { statusOf, type Download } from "@/lib/downloads";
 import { homeRowLimit } from "@/lib/home";
+import { t } from "@/lib/i18n";
 import { usePlay } from "@/lib/playback";
 import { menuTitle } from "@/lib/title-actions";
 
@@ -76,7 +77,9 @@ export function finishedDownloads(
 // "S1 · E2" under an episode's title, as Continue watching says it; a film's
 // card has no second line.
 const downloadedMeta = (download: Download) =>
-  download.season > 0 ? `S${download.season} · E${download.episode}` : undefined;
+  download.season > 0
+    ? t("S{season} · E{episode}", { season: download.season, episode: download.episode })
+    : undefined;
 
 // Home's "Downloaded" row (#85, ADR-0064, part 9): the titles this device
 // holds, played through usePlay, which asks Go for the local file before it
@@ -86,10 +89,10 @@ export function DownloadedRow({ downloads }: { downloads: readonly Download[] })
   const play = usePlay();
   return (
     <Row
-      title="Downloaded"
+      title={t("Downloaded")}
       action={
         <Link to="/library" search={{ view: "downloads" }} className={rowLinkClassName}>
-          See all
+          {t("See all")}
           <ChevronRight aria-hidden />
         </Link>
       }

@@ -1,4 +1,5 @@
 import type { Crop, Framing, ProfileSettings, TitleAdjustments } from "@bindings/store";
+import { t } from "@/lib/i18n";
 
 export type { Crop, Framing };
 
@@ -7,14 +8,14 @@ export type { Crop, Framing };
 // flips. A title keeps all of it; a profile sets the fit and auto-crop.
 
 export const fitModes = [
-  { id: "fit", name: "Fit" },
-  { id: "fill", name: "Fill" },
-  { id: "stretch", name: "Stretch" },
-  { id: "original", name: "Original" },
+  { id: "fit", name: t("Fit") },
+  { id: "fill", name: t("Fill") },
+  { id: "stretch", name: t("Stretch") },
+  { id: "original", name: t("Original") },
 ] as const;
 
 export const aspectRatios = [
-  { id: "auto", name: "Auto" },
+  { id: "auto", name: t("Auto") },
   { id: "16:9", name: "16:9" },
   { id: "4:3", name: "4:3" },
   { id: "1.85:1", name: "1.85" },
@@ -71,7 +72,7 @@ export function cycle<T>(list: readonly T[], current: T): T {
   return list[(at + 1) % list.length] ?? list[0]!;
 }
 
-export const fitName = (fit: string) => fitModes.find((each) => each.id === fit)?.name ?? "Fit";
+export const fitName = (fit: string) => fitModes.find((each) => each.id === fit)?.name ?? t("Fit");
 
 export function aspectName(aspect: string): string {
   return aspectRatios.find((each) => each.id === aspect)?.name ?? aspect;
@@ -120,16 +121,19 @@ export function cropSummary(crop: Crop): string {
   if (crop.top || crop.bottom) {
     parts.push(
       crop.top === crop.bottom
-        ? `${pct(crop.top)} top and bottom`
-        : `${pct(crop.top)} top, ${pct(crop.bottom)} bottom`,
+        ? t("{amount} top and bottom", { amount: pct(crop.top) })
+        : t("{top} top, {bottom} bottom", { top: pct(crop.top), bottom: pct(crop.bottom) }),
     );
   }
   if (crop.left || crop.right) {
     parts.push(
       crop.left === crop.right
-        ? `${pct(crop.left)} each side`
-        : `${pct(crop.left)} left, ${pct(crop.right)} right`,
+        ? t("{amount} each side", { amount: pct(crop.left) })
+        : t("{left} left, {right} right", { left: pct(crop.left), right: pct(crop.right) }),
     );
   }
-  return parts.join(", ");
+  const [first = "", second] = parts;
+  return second === undefined
+    ? first
+    : t("{vertical}, {horizontal}", { vertical: first, horizontal: second });
 }

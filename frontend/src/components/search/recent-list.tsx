@@ -2,6 +2,7 @@ import { History } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { t } from "@/lib/i18n";
 import { revealPx, slopPx, swipeEnd, swipeOffset } from "@/lib/swipe-row";
 
 // Recent searches on the phone (#137): an inset list under the field, newest
@@ -25,10 +26,10 @@ export function RecentList({
     <section aria-labelledby="recent-searches" className="flex flex-col gap-2 px-page">
       <div className="flex items-center justify-between gap-4 ps-1">
         <h2 id="recent-searches" className="text-[1.25rem] font-[650] tracking-[-0.01em]">
-          Recent searches
+          {t("Recent searches")}
         </h2>
         <Button variant="ghost" size="sm" className="-me-2" onClick={onClear}>
-          Clear
+          {t("Clear")}
         </Button>
       </div>
       <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-xl bg-card hairline">
@@ -78,13 +79,13 @@ function SwipeRow({
     <li ref={row} className="relative overflow-hidden">
       <button
         type="button"
-        aria-label={`Delete ${term}`}
+        aria-label={t("Delete {term}", { term })}
         tabIndex={open ? 0 : -1}
         className="absolute inset-y-0 end-0 flex w-20 items-center justify-center bg-destructive text-[15px] font-[590] text-white outline-none"
         style={{ width: Math.max(revealPx, -offset) }}
         onClick={() => onRemove(term)}
       >
-        Delete
+        {t("Delete")}
       </button>
       <button
         type="button"

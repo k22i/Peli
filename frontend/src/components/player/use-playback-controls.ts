@@ -5,6 +5,7 @@ import type { ScrubRate } from "@/components/player/seek-bar";
 import { toastManager } from "@/components/ui/toast";
 import { loopArgs, loopOf, nextLoop, sameLoop, type Loop } from "@/lib/ab-loop";
 import { chapterName, type nextChapter } from "@/lib/chapters";
+import { t } from "@/lib/i18n";
 import { isIOS } from "@/lib/platform";
 import { latestOnly, Player, useAhead, type PlayerState } from "@/lib/player";
 import { clampVolume } from "@/lib/sound";
@@ -16,8 +17,8 @@ export const skip = 10;
 const flashFor = 450;
 // Where a screenshot's toast shows it.
 const fileManager = navigator.userAgent.includes("Mac")
-  ? "Show in Finder"
-  : "Show in File Explorer";
+  ? t("Show in Finder")
+  : t("Show in File Explorer");
 
 // What a key just changed, shown over the video for a moment.
 export function useNotice() {
@@ -117,7 +118,9 @@ export function usePlaybackControls({
     if (!ready) return;
     setSpeed(to);
     Player.SetSpeed(to).catch(() => {});
-    setNotice({ text: to === normalSpeed ? "Normal speed" : `Speed ${speedLabel(to)}` });
+    setNotice({
+      text: to === normalSpeed ? t("Normal speed") : t("Speed {speed}", { speed: speedLabel(to) }),
+    });
   };
   // , and . step a frame back or on (Go), and leave it paused: a file that
   // plays pauses first. In a watch party it's a pause and a seek.
@@ -131,7 +134,7 @@ export function usePlaybackControls({
   const changeLoop = (to: Loop, text: string) => {
     if (!ready || !known) return;
     if (partyWatching && to.a !== undefined) {
-      return setNotice({ text: "A–B loops are off in a watch party" });
+      return setNotice({ text: t("A–B loops are off in a watch party") });
     }
     setLoop(to);
     Player.SetLoop(...loopArgs(to)).catch(() => {});
@@ -156,14 +159,14 @@ export function usePlaybackControls({
       (path) =>
         toastManager.add({
           type: "success",
-          title: "Screenshot saved",
+          title: t("Screenshot saved"),
           description: path.split(/[\\/]/).pop(),
           actionProps: {
-            children: isIOS() ? "Share" : fileManager,
+            children: isIOS() ? t("Share") : fileManager,
             onClick: () => void Player.ShowScreenshot(path).catch(() => {}),
           },
         }),
-      () => toastManager.add({ type: "error", title: "Couldn’t take a screenshot" }),
+      () => toastManager.add({ type: "error", title: t("Couldn’t take a screenshot") }),
     );
   };
   const toggleMute = () => {
@@ -175,11 +178,11 @@ export function usePlaybackControls({
     if (muted) {
       if (by < 0) return;
       toggleMute();
-      return setNotice({ text: `Volume ${Math.round(volume)} %` });
+      return setNotice({ text: t("Volume {percent} %", { percent: Math.round(volume) }) });
     }
     const to = clampVolume(volume + by, volumeMax);
     changeVolume(to);
-    setNotice({ text: `Volume ${to} %` });
+    setNotice({ text: t("Volume {percent} %", { percent: to }) });
   };
 
   return {

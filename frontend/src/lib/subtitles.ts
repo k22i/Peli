@@ -8,6 +8,7 @@ import {
   type Stream,
   type Subtitle,
 } from "@/lib/addon-protocol";
+import { locale as appLocale, t } from "@/lib/i18n";
 import type { Track } from "@/lib/player";
 import { languageName, type ProfileSettings } from "@/lib/settings";
 import { useStreamAddons } from "@/lib/streams";
@@ -142,7 +143,7 @@ export function subtitleLanguage(lang: string): { language: string; code: string
 
 // A group's name in the menu.
 export function languageLabel(language: string): string {
-  return language === "und" ? "Unknown language" : languageName(language);
+  return language === "und" ? t("Unknown language") : languageName(language);
 }
 
 // The subtitles by language: the profile's language first (preferred, an
@@ -160,7 +161,7 @@ export function byLanguage(subtitles: AddonSubtitle[], preferred: string): Langu
     want && group.subtitles[0]!.code === want ? (group.language === want ? 0 : 1) : 2;
   return [...groups]
     .map(([language, list]) => ({ language, label: languageLabel(language), subtitles: list }))
-    .toSorted((a, b) => rank(a) - rank(b) || a.label.localeCompare(b.label));
+    .toSorted((a, b) => rank(a) - rank(b) || a.label.localeCompare(b.label, appLocale()));
 }
 
 // The addon subtitles to show when a file starts: the first in the profile's
@@ -327,7 +328,8 @@ export type SubtitleSync = { status: string; firstShift: number; lastShift: numb
 
 // "2.4 s later", "0.8 s earlier".
 function moved(by: number): string {
-  return `${Math.abs(by).toFixed(1)} s ${by > 0 ? "later" : "earlier"}`;
+  const seconds = Math.abs(by).toFixed(1);
+  return by > 0 ? t("{seconds} s later", { seconds }) : t("{seconds} s earlier", { seconds });
 }
 
 // What the panel says about it, or nothing for a track that wasn't tried.
@@ -339,36 +341,42 @@ export function syncSummary(
       // A frame-rate fix moves the end further than the start.
       const stretched = Math.abs(sync.lastShift - sync.firstShift) >= 0.5;
       return {
-        title: "Synced to this video",
+        title: t("Synced to this video"),
         detail: stretched
-          ? `Moved ${moved(sync.firstShift)} at the start and ${moved(sync.lastShift)} by the end: they were made for another frame rate.`
-          : `Moved ${moved(sync.firstShift)}, to match the subtitles this video comes with.`,
+          ? t(
+              "Moved {start} at the start and {end} by the end: they were made for another frame rate.",
+              { start: moved(sync.firstShift), end: moved(sync.lastShift) },
+            )
+          : t("Moved {shift}, to match the subtitles this video comes with.", {
+              shift: moved(sync.firstShift),
+            }),
         synced: true,
       };
     }
     case "inSync":
       return {
-        title: "Already in sync",
-        detail: "Checked against the subtitles this video comes with.",
+        title: t("Already in sync"),
+        detail: t("Checked against the subtitles this video comes with."),
         synced: false,
       };
     case "noMatch":
       return {
-        title: "Couldn’t sync these",
-        detail:
+        title: t("Couldn’t sync these"),
+        detail: t(
           "They don’t line up with the subtitles this video comes with, so they keep the addon’s timing. They may be for another cut.",
+        ),
         synced: false,
       };
     case "noReference":
       return {
-        title: "Not synced",
-        detail: "This video has no subtitles of its own to line them up with.",
+        title: t("Not synced"),
+        detail: t("This video has no subtitles of its own to line them up with."),
         synced: false,
       };
     case "unchecked":
       return {
-        title: "Not synced",
-        detail: "This video’s own subtitles couldn’t be read in time.",
+        title: t("Not synced"),
+        detail: t("This video’s own subtitles couldn’t be read in time."),
         synced: false,
       };
     default:

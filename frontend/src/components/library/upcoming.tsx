@@ -18,6 +18,7 @@ import {
   type CalendarShow,
 } from "@/lib/calendar";
 import { useLoadedAddons } from "@/lib/home";
+import { t, tn } from "@/lib/i18n";
 import { libraryQuery, type LibrarySearch } from "@/lib/library";
 import { useCompactShell } from "@/lib/shell-mode";
 import { cachedTitleMeta, titleMetaQuery } from "@/lib/title";
@@ -51,11 +52,11 @@ export function Upcoming({ profile }: { profile: Profile }) {
     return (
       <LibraryNotice
         icon={CalendarDays}
-        title="No shows in your library"
-        description="Add a show from its page and its new episodes show up here."
+        title={t("No shows in your library")}
+        description={t("Add a show from its page and its new episodes show up here.")}
         action={
           <Link to="/shows" className={buttonVariants()}>
-            Browse shows
+            {t("Browse shows")}
           </Link>
         }
       />
@@ -93,19 +94,23 @@ export function Upcoming({ profile }: { profile: Profile }) {
               {checking ? (
                 <>
                   <Spinner className="size-4" />
-                  Checking your shows for new episodes…
+                  {t("Checking your shows for new episodes…")}
                 </>
               ) : (
                 <>
                   {failed.length === 1
-                    ? "Couldn’t check one show."
-                    : `Couldn’t check ${failed.length} shows.`}
+                    ? t("Couldn’t check one show.")
+                    : tn(
+                        failed.length,
+                        "Couldn’t check {count} show.",
+                        "Couldn’t check {count} shows.",
+                      )}
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={() => failed.forEach((query) => void query.refetch())}
                   >
-                    Try again
+                    {t("Try again")}
                   </Button>
                 </>
               )}
@@ -120,15 +125,22 @@ export function Upcoming({ profile }: { profile: Profile }) {
         ) : days.length === 0 && later.length === 0 && !checking ? (
           <LibraryNotice
             icon={CalendarDays}
-            title="Nothing coming up"
-            description="None of the shows in your library has a new episode scheduled yet."
+            title={t("Nothing coming up")}
+            description={t("None of the shows in your library has a new episode scheduled yet.")}
           />
         ) : (
           <div className="flex flex-col gap-8 ios-compact:gap-4">
             {days.map(({ day, entries }) => (
               <DaySection key={day} {...dayLabel(day)} entries={entries} />
             ))}
-            {later.length > 0 && <DaySection title="Later" entries={later} dated collapsible />}
+            {later.length > 0 && (
+              <DaySection
+                title={t("Later", undefined, "upcoming")}
+                entries={later}
+                dated
+                collapsible
+              />
+            )}
           </div>
         )}
       </div>
@@ -168,24 +180,24 @@ function LayoutSwitch() {
     >
       <span className="inline-flex rounded-full bg-foreground/7 p-1">
         <TabsList
-          aria-label="Layout"
+          aria-label={t("Layout")}
           className="gap-x-1 rounded-full bg-transparent p-0 text-muted-foreground *:data-[slot=tab-indicator]:rounded-full *:data-[slot=tab-indicator]:bg-background *:data-[slot=tab-indicator]:shadow-card dark:*:data-[slot=tab-indicator]:bg-foreground/16 dark:*:data-[slot=tab-indicator]:shadow-none"
         >
           <TabsTab
             value="calendar"
-            aria-label={compact ? "Calendar" : undefined}
+            aria-label={compact ? t("Calendar") : undefined}
             className={compact ? "rounded-full px-2.5" : "gap-1.5 rounded-full px-3"}
           >
             <CalendarDays aria-hidden className="size-4" />
-            {compact ? null : "Calendar"}
+            {compact ? null : t("Calendar")}
           </TabsTab>
           <TabsTab
             value="list"
-            aria-label={compact ? "List" : undefined}
+            aria-label={compact ? t("List") : undefined}
             className={compact ? "rounded-full px-2.5" : "gap-1.5 rounded-full px-3"}
           >
             <List aria-hidden className="size-4" />
-            {compact ? null : "List"}
+            {compact ? null : t("List")}
           </TabsTab>
         </TabsList>
       </span>

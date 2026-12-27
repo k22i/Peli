@@ -2,6 +2,7 @@ import type { Source } from "@bindings/streams";
 import { Service as Streams } from "@bindings/streams";
 import type { Stream } from "@/lib/addon-protocol";
 import { dedupKey, parseStream, type Candidate, type Debrid } from "@/lib/ranking";
+import { t } from "@/lib/i18n";
 import { debridNames } from "@/lib/stream-labels";
 import { feature } from "@/lib/features";
 import { torrentRequest, wailsTorrentOpener, type TorrentOpener } from "@/lib/torrent";
@@ -89,77 +90,89 @@ type Message = { title: string; description: string };
 
 const messages: Record<FailureKind, (service: string | null) => Message> = {
   caching: (service) => ({
-    title: `${service ?? "Your debrid service"} is still downloading this`,
-    description:
+    title: service
+      ? t("{service} is still downloading this", { service })
+      : t("Your debrid service is still downloading this"),
+    description: t(
       "It isn’t cached there yet. Pick a cached stream to watch now, or try this one again in a few minutes.",
+    ),
   }),
   denied: (service) => ({
-    title: `${service ?? "Your debrid service"} refused the stream`,
-    description:
+    title: service
+      ? t("{service} refused the stream", { service })
+      : t("Your debrid service refused the stream"),
+    description: t(
       "Check the debrid key in the addon’s settings and that your plan is active, then try again.",
+    ),
   }),
   busy: (service) => ({
-    title: `${service ?? "The service"} has hit a limit`,
-    description: "It’s turning down requests for now. Wait a little, or pick another stream.",
+    title: service ? t("{service} has hit a limit", { service }) : t("The service has hit a limit"),
+    description: t("It’s turning down requests for now. Wait a little, or pick another stream."),
   }),
   failed: (service) => ({
-    title: `${service ?? "The addon"} can’t play this file`,
-    description: "It couldn’t open or fetch the file. Pick another stream.",
+    title: service
+      ? t("{service} can’t play this file", { service })
+      : t("The addon can’t play this file"),
+    description: t("It couldn’t open or fetch the file. Pick another stream."),
   }),
   expired: () => ({
-    title: "This stream’s link has expired",
-    description:
+    title: t("This stream’s link has expired"),
+    description: t(
       "Peli asked the addon again, but the link still doesn’t work. Pick another stream.",
+    ),
   }),
   unavailable: (service) => ({
-    title: `${service ?? "The stream’s server"} is having problems`,
-    description: "Try again in a little while, or pick another stream.",
+    title: service
+      ? t("{service} is having problems", { service })
+      : t("The stream’s server is having problems"),
+    description: t("Try again in a little while, or pick another stream."),
   }),
   not_video: () => ({
-    title: "That link isn’t a video",
-    description: "The addon sent a web page instead of the stream. Pick another stream.",
+    title: t("That link isn’t a video"),
+    description: t("The addon sent a web page instead of the stream. Pick another stream."),
   }),
   timeout: () => ({
-    title: "The stream didn’t answer",
-    description: "It took too long to start. Try again, or pick another stream.",
+    title: t("The stream didn’t answer"),
+    description: t("It took too long to start. Try again, or pick another stream."),
   }),
   unreachable: () => unreachable,
   redirects: () => unreachable,
   torrent: () =>
     feature("torrent")
       ? {
-          title: "Torrent streaming is off",
-          description:
+          title: t("Torrent streaming is off"),
+          description: t(
             "Turn it on in Settings › Streaming to stream torrents peer to peer, or pick a debrid or direct stream.",
+          ),
         }
       : {
-          title: "This is a torrent",
-          description: "Peli on iPhone and iPad plays debrid and direct streams. Pick another.",
+          title: t("This is a torrent"),
+          description: t("Peli on iPhone and iPad plays debrid and direct streams. Pick another."),
         },
   no_peers: () => ({
-    title: "No one is sharing this torrent",
-    description: "No peers answered. Pick a stream with more peers, or a debrid or direct one.",
+    title: t("No one is sharing this torrent"),
+    description: t("No peers answered. Pick a stream with more peers, or a debrid or direct one."),
   }),
   no_file: () => ({
-    title: "This torrent has no video to play",
-    description: "Pick another stream.",
+    title: t("This torrent has no video to play"),
+    description: t("Pick another stream."),
   }),
   torrent_failed: () => ({
-    title: "Couldn’t start streaming the torrent",
-    description: "Peli’s torrent engine couldn’t start. Try again, or pick another stream.",
+    title: t("Couldn’t start streaming the torrent"),
+    description: t("Peli’s torrent engine couldn’t start. Try again, or pick another stream."),
   }),
   invalid_url: () => unsupported,
   unsupported: () => unsupported,
 };
 
 const unreachable: Message = {
-  title: "Couldn’t reach the stream",
-  description: "Check your connection, then try again or pick another stream.",
+  title: t("Couldn’t reach the stream"),
+  description: t("Check your connection, then try again or pick another stream."),
 };
 
 const unsupported: Message = {
-  title: "Peli can’t play this kind of stream",
-  description: "Pick another stream.",
+  title: t("Peli can’t play this kind of stream"),
+  description: t("Pick another stream."),
 };
 
 // Resolves a stream's link, rejecting with a cause of { code } from

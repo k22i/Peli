@@ -36,6 +36,7 @@ import type { SubtitleTracks } from "@/components/player/use-subtitle-tracks";
 import { chapterAt, chapterName } from "@/lib/chapters";
 import { feature } from "@/lib/features";
 import { haptic } from "@/lib/haptics";
+import { t, tn } from "@/lib/i18n";
 import { segmentAt, segmentNames } from "@/lib/markers";
 import { isIOS } from "@/lib/platform";
 import { formatTime, Player, type PlayerState } from "@/lib/player";
@@ -157,7 +158,7 @@ export function TouchControls({
   } = transport;
   const scrubbing = scrub !== undefined;
   const reportProblem = () => {
-    Diagnostics.ShareLogs().catch(() => setNotice({ text: "Couldn’t share the logs" }));
+    Diagnostics.ShareLogs().catch(() => setNotice({ text: t("Couldn’t share the logs") }));
   };
   // The top row's Watch party (ADR-0063): the sheet the desktop's W key and
   // Users button open, under the same conditions (a party, or something
@@ -225,7 +226,7 @@ export function TouchControls({
                 loop={{
                   loop,
                   onNext: stepLoop,
-                  onClear: () => changeLoop({}, "A–B loop off"),
+                  onClear: () => changeLoop({}, t("A–B loop off")),
                 }}
                 onScreenshot={takeScreenshot}
                 sleep={{
@@ -264,7 +265,7 @@ export function TouchControls({
         )}
       >
         <GlassButton
-          label={`Back ${skipBy} seconds`}
+          label={tn(skipBy, "Back {count} second", "Back {count} seconds")}
           size="skip"
           aria-keyshortcuts="ArrowLeft"
           onClick={() => {
@@ -279,7 +280,7 @@ export function TouchControls({
           </span>
         </GlassButton>
         <GlassButton
-          label={paused ? "Play" : "Pause"}
+          label={paused ? t("Play") : t("Pause")}
           size="play"
           aria-keyshortcuts="Space K"
           onClick={() => {
@@ -295,7 +296,7 @@ export function TouchControls({
           )}
         </GlassButton>
         <GlassButton
-          label={`Forward ${skipBy} seconds`}
+          label={tn(skipBy, "Forward {count} second", "Forward {count} seconds")}
           size="skip"
           aria-keyshortcuts="ArrowRight"
           onClick={() => {
@@ -363,7 +364,7 @@ export function TouchControls({
             <button
               type="button"
               data-testid="remaining"
-              aria-label={showTotal ? "Show remaining time" : "Show total duration"}
+              aria-label={showTotal ? t("Show remaining time") : t("Show total duration")}
               onClick={() => {
                 haptic("selection");
                 setShowTotal((was) => !was);
@@ -408,7 +409,7 @@ export function TouchControls({
                 aria-expanded={episodesOpen}
                 onClick={openEpisodes}
               >
-                Episodes
+                {t("Episodes")}
               </RowButton>
             )}
             {ready && next && !starting && (
@@ -416,7 +417,7 @@ export function TouchControls({
                 icon={<SkipForward aria-hidden className="fill-current" />}
                 onClick={startNext}
               >
-                Next episode
+                {t("Next episode")}
               </RowButton>
             )}
             {ready && chapters.length > 1 && roomy && (
@@ -439,17 +440,17 @@ export function TouchControls({
                   changeFill(!fill);
                 }}
               >
-                {fill ? "Original" : "Fill"}
+                {fill ? t("Original") : t("Fill")}
               </RowButton>
             )}
             {ready && roomy && (
               <RowButton icon={<SlidersHorizontal aria-hidden />} onClick={openPicture}>
-                Picture &amp; sound
+                {t("Picture & sound")}
               </RowButton>
             )}
             {watching && roomy && (
               <RowButton icon={<ListVideo aria-hidden />} onClick={openSwitcher}>
-                Streams
+                {t("Streams")}
               </RowButton>
             )}
             {volumeSlider && (

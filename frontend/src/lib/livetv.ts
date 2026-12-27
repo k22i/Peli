@@ -16,6 +16,7 @@ import {
 import { toastManager } from "@/components/ui/toast";
 import { useHasAddonChannels } from "@/lib/addon-channels";
 import { errorCode } from "@/lib/error-code";
+import { locale as appLocale, t } from "@/lib/i18n";
 import { loadOptions, Player } from "@/lib/player";
 import { isIOS } from "@/lib/platform";
 import { currentProfileQuery, useCurrentProfile } from "@/lib/profile";
@@ -202,7 +203,7 @@ export function useToggleFavourite(profileId: number) {
 
 // --- Playing ------------------------------------------------------------------
 
-export const unavailableMessage = "Channel unavailable";
+export const unavailableMessage = t("Channel unavailable");
 
 type LiveStream = Awaited<ReturnType<typeof LiveTV.Stream>>;
 
@@ -275,7 +276,7 @@ export function usePlayCatchUp() {
         type: "error",
         title:
           errorCode(error) === "no_catch_up"
-            ? "This programme can’t be replayed"
+            ? t("This programme can’t be replayed")
             : unavailableMessage,
         description: channel.name,
       });
@@ -332,9 +333,9 @@ export function groupsOf(channels: readonly Channel[]): string[] {
 // A group value as a chip names it: "Favourites", "Other" (or "All" for no
 // group at all), or else the group as the playlist wrote it.
 export function groupLabel(group: string): string {
-  if (group === favouritesGroup) return "Favourites";
-  if (group === otherGroup) return "Other";
-  if (group === "") return "All";
+  if (group === favouritesGroup) return t("Favourites");
+  if (group === otherGroup) return t("Other");
+  if (group === "") return t("All");
   return group;
 }
 
@@ -523,16 +524,15 @@ export function blocksFor(
 }
 
 // Building a formatter is slow and the axis asks for a label per slot, so
-// each locale's is made once. "" is the viewer's own locale.
+// each locale's is made once.
 const clockFormats = new Map<string, Intl.DateTimeFormat>();
 
 // A time as the guide's axis and the rows name it ("21:30", "9:30 PM").
-export function clockLabel(ms: number, locale?: string): string {
-  const key = locale ?? "";
-  let format = clockFormats.get(key);
+export function clockLabel(ms: number, locale: string = appLocale()): string {
+  let format = clockFormats.get(locale);
   if (!format) {
     format = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" });
-    clockFormats.set(key, format);
+    clockFormats.set(locale, format);
   }
   return format.format(ms);
 }

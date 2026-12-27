@@ -8,7 +8,6 @@ import {
   type Progress,
   type WatchedItem,
 } from "@bindings/store";
-import { profilesQuery } from "@/lib/account";
 import type { LoadedAddon } from "@/lib/addon-protocol";
 import {
   calendarDays,
@@ -19,6 +18,7 @@ import {
 } from "@/lib/calendar";
 import { finishedProgressQuery } from "@/lib/continue-watching";
 import { useLoadedAddons } from "@/lib/home";
+import { currentLanguage, t, tn } from "@/lib/i18n";
 import { libraryQuery } from "@/lib/library";
 import { profileSettingsQuery } from "@/lib/settings";
 import { allWatchedQuery } from "@/lib/surprise";
@@ -68,13 +68,16 @@ export function reminderTime(released: string): number {
 export type Wording = { spoilers: boolean; locked: boolean };
 
 // What a PIN-locked profile's reminders say: they show on the lock screen.
-const lockedText = { title: "Peli", body: "A new episode is out" };
+const lockedText = { title: "Peli", body: t("A new episode is out") };
 
 function reminderText(show: string, episodes: readonly Episode[], wording: Wording) {
   if (wording.locked) return lockedText;
   const [first] = episodes;
   if (!first || episodes.length > 1) {
-    return { title: show, body: `${episodes.length} new episodes` };
+    return {
+      title: show,
+      body: tn(episodes.length, "{count} new episode", "{count} new episodes"),
+    };
   }
   const code = `S${first.season} E${first.episode}`;
   // Cinemeta calls an unnamed episode "TBA".
@@ -139,7 +142,11 @@ const bySoonest = (a: Reminder, b: Reminder) => a.at - b.at || a.id.localeCompar
 // each show's details were last known. A show whose details aren't at hand
 // (offline, dropped from the cache) keeps its reminders from here instead of
 // losing them. It names shows, so it lives in the store, not localStorage.
-type Kept = Wording & { checked: Record<string, number>; reminders: Reminder[] };
+type Kept = Wording & {
+  language: string;
+  checked: Record<string, number>;
+  reminders: Reminder[];
+};
 type KeptByProfile = Record<string, Kept | undefined>;
 
 const keptCacheKey = "reminders";
@@ -179,29 +186,18 @@ function writeKept(client: QueryClient, profileId: number, kept: Kept | undefine
   void storeKept(json);
 }
 
-// Reminders worded under other settings are of no use, so they're ignored.
+// Reminders worded under other settings, or in another language, are of no
+// use, so they're ignored.
 function readKept(client: QueryClient, profileId: number, wording: Wording): Kept {
   const kept = client.getQueryData(keptQuery.queryKey)?.[profileId];
-  if (kept?.spoilers === wording.spoilers && kept.locked === wording.locked) return kept;
-  return { ...wording, checked: {}, reminders: [] };
-}
-
-// A profile that was deleted or signed out is never synced again, so its
-// reminders would go on arriving: what was kept says whom to clear.
-function useClearRemovedProfiles(keptRead: boolean) {
-  const client = useQueryClient();
-  const profiles = useQuery(profilesQuery).data;
-  useEffect(() => {
-    if (!profiles || !keptRead) return;
-    const known = new Set(profiles.map((profile) => String(profile.id)));
-    for (const [id, kept] of Object.entries(client.getQueryData(keptQuery.queryKey) ?? {})) {
-      if (!kept || known.has(id)) continue;
-      // The entry stays if Go refuses, to be tried again.
-      Notify.Schedule(Number(id), [])
-        .then(() => writeKept(client, Number(id), undefined))
-        .catch(() => {});
-    }
-  }, [client, profiles, keptRead]);
+  const language = currentLanguage();
+  if (
+    kept?.spoilers === wording.spoilers &&
+    kept.locked === wording.locked &&
+    kept.language === language
+  )
+    return kept;
+  return { ...wording, language, checked: {}, reminders: [] };
 }
 
 const cached = (client: QueryClient, addons: readonly LoadedAddon[], item: LibraryItem) =>
@@ -212,7 +208,6 @@ const cached = (client: QueryClient, addons: readonly LoadedAddon[], item: Libra
 export function ReminderSync({ profileId, locked }: { profileId: number; locked: boolean }) {
   const client = useQueryClient();
   const keptRead = useQuery(keptQuery).data !== undefined;
-  useClearRemovedProfiles(keptRead);
   const settings = useQuery(profileSettingsQuery(profileId)).data;
   const enabled = settings?.episodeNotifications === true;
   const permission = useQuery({ ...notifyPermissionQuery, enabled }).data;
@@ -299,7 +294,7 @@ export function ReminderSync({ profileId, locked }: { profileId: number; locked:
     // Nothing to show only because details aren't in yet: leave what the
     // system has.
     if (reminders.length === 0 && unknown) return;
-    writeKept(client, profileId, { ...wording, checked, reminders });
+    writeKept(client, profileId, { ...wording, language: currentLanguage(), checked, reminders });
     send(reminders);
   });
 

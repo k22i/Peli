@@ -18,12 +18,14 @@ import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { toastManager } from "@/components/ui/toast";
 import { TmdbError, useRemoveTmdbKey, useSaveTmdbKey } from "@/lib/tmdb";
+import { t } from "@/lib/i18n";
 import { thisDevice } from "@/lib/platform";
 import { useCompactShell } from "@/lib/shell-mode";
 
 // TMDB's terms ask apps that use its API to say so.
-export const tmdbNotice =
-  "This product uses the TMDB API but is not endorsed or certified by TMDB.";
+export const tmdbNotice = t(
+  "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+);
 
 // Adds, changes or removes the optional TMDB key (#47). The key is checked
 // with TMDB before it's saved to the keychain, and never shown again.
@@ -63,7 +65,7 @@ function TmdbForm({ hasKey, onDone }: { hasKey: boolean; onDone: () => void }) {
     save.mutate(trimmed, {
       onSuccess: () => {
         onDone();
-        toastManager.add({ type: "success", title: "TMDB key saved" });
+        toastManager.add({ type: "success", title: t("TMDB key saved") });
       },
     });
   };
@@ -74,7 +76,7 @@ function TmdbForm({ hasKey, onDone }: { hasKey: boolean; onDone: () => void }) {
     remove.mutate(undefined, {
       onSuccess: () => {
         onDone();
-        toastManager.add({ type: "success", title: "TMDB key removed" });
+        toastManager.add({ type: "success", title: t("TMDB key removed") });
       },
     });
   };
@@ -88,13 +90,14 @@ function TmdbForm({ hasKey, onDone }: { hasKey: boolean; onDone: () => void }) {
       <DialogHeader>
         <DialogTitle>TMDB</DialogTitle>
         <DialogDescription>
-          With your own TMDB key, title pages show TMDB’s logos, backdrops and cast photos. Without
-          one, they show what your addons send.
+          {t(
+            "With your own TMDB key, title pages show TMDB’s logos, backdrops and cast photos. Without one, they show what your addons send.",
+          )}
         </DialogDescription>
       </DialogHeader>
       <DialogPanel className="flex flex-col gap-5">
         <Field name="key" className="items-stretch">
-          <FieldLabel>API key or read access token</FieldLabel>
+          <FieldLabel>{t("API key or read access token")}</FieldLabel>
           <div className="flex items-center gap-2">
             <Input
               type="password"
@@ -113,7 +116,7 @@ function TmdbForm({ hasKey, onDone }: { hasKey: boolean; onDone: () => void }) {
               <Button
                 type="button"
                 variant="outline"
-                aria-label="Paste"
+                aria-label={t("Paste")}
                 onClick={() => {
                   // iOS asks the user to allow it; a refusal changes nothing.
                   navigator.clipboard
@@ -123,15 +126,17 @@ function TmdbForm({ hasKey, onDone }: { hasKey: boolean; onDone: () => void }) {
                 }}
               >
                 <ClipboardPaste aria-hidden />
-                Paste
+                {t("Paste")}
               </Button>
             )}
           </div>
           <FieldError />
           <FieldDescription>
-            {hasKey ? "A key is saved. Enter a new one to replace it. " : ""}
-            Get one free from your account’s API settings on themoviedb.org. Kept in {thisDevice()}
-            ’s keychain.
+            {hasKey && <>{t("A key is saved. Enter a new one to replace it.")} </>}
+            {t(
+              "Get one free from your account’s API settings on themoviedb.org. Kept in {device}’s keychain.",
+              { device: thisDevice() },
+            )}
           </FieldDescription>
         </Field>
         {problem && !problem.field && (
@@ -152,12 +157,12 @@ function TmdbForm({ hasKey, onDone }: { hasKey: boolean; onDone: () => void }) {
             loading={remove.isPending}
             onClick={removeKey}
           >
-            Remove key
+            {t("Remove key")}
           </Button>
         )}
-        <DialogClose render={<Button type="button" variant="ghost" />}>Cancel</DialogClose>
+        <DialogClose render={<Button type="button" variant="ghost" />}>{t("Cancel")}</DialogClose>
         <Button type="submit" loading={save.isPending}>
-          Save
+          {t("Save")}
         </Button>
       </DialogFooter>
     </Form>
@@ -170,19 +175,19 @@ type TmdbProblem = { field?: "key"; title: string; description?: string };
 function tmdbProblem(error: Error): TmdbProblem {
   if (!(error instanceof TmdbError)) {
     // From the keychain: what to install, on Linux without a Secret Service.
-    return { title: "Couldn’t keep the key in the keychain", description: error.message };
+    return { title: t("Couldn’t keep the key in the keychain"), description: error.message };
   }
   switch (error.kind) {
     case "invalid_key":
       return { field: "key", title: error.message };
     case "key_refused":
-      return { field: "key", title: "TMDB refused the key. Check it and paste it again." };
+      return { field: "key", title: t("TMDB refused the key. Check it and paste it again.") };
     case "unreachable":
       return {
-        title: "Can’t reach TMDB",
-        description: "Check your connection. The key is checked with TMDB before it’s saved.",
+        title: t("Can’t reach TMDB"),
+        description: t("Check your connection. The key is checked with TMDB before it’s saved."),
       };
     default:
-      return { title: "TMDB isn’t answering", description: "Try again in a minute." };
+      return { title: t("TMDB isn’t answering"), description: t("Try again in a minute.") };
   }
 }

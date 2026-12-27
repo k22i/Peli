@@ -202,7 +202,7 @@ export function PlayerPanels({
         onClose={() => setPictureOpen(false)}
         tab={sheetTab}
         onTabChange={setSheetTab}
-        title={watching?.name || playing?.title || "this title"}
+        title={watching?.name || playing?.title || ""}
         saves={picture.titleKey !== ""}
         {...picture.sheet}
       />

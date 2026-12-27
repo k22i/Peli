@@ -6,6 +6,7 @@ import { ScrollRail } from "@/components/media/scroll-rail";
 import { BottomSheet, BottomSheetTitle } from "@/components/ui/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { ResponsiveSelect } from "@/components/ui/responsive-select";
+import { t, tn } from "@/lib/i18n";
 import {
   isFiltered,
   noFilters,
@@ -69,8 +70,8 @@ export function StreamToolbar({
       <Search aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <input
         type="search"
-        aria-label="Search release names"
-        placeholder="Release or file name"
+        aria-label={t("Search release names")}
+        placeholder={t("Release or file name")}
         value={filters.text}
         onChange={(event) => setFilters(withText(filters, event.target.value))}
         onKeyDown={(event) => {
@@ -85,7 +86,7 @@ export function StreamToolbar({
       {filters.text && (
         <button
           type="button"
-          aria-label="Clear search"
+          aria-label={t("Clear search")}
           onClick={() => setFilters(withText(filters, ""))}
           className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
         >
@@ -98,8 +99,8 @@ export function StreamToolbar({
   const sortSelect =
     sorts.length > 1 ? (
       <ResponsiveSelect
-        aria-label="Sort"
-        title="Sort"
+        aria-label={t("Sort")}
+        title={t("Sort")}
         size="sm"
         items={sorts.map((value) => ({ value, label: sortLabels[value] }))}
         value={sort}
@@ -109,7 +110,7 @@ export function StreamToolbar({
     ) : null;
 
   const rail = (shown.length > 0 || hidden.length > 0 || filtered) && (
-    <ScrollRail label="Filters" className="min-w-0 flex-1">
+    <ScrollRail label={t("Filters")} className="min-w-0 flex-1">
       {shown.map((group, index) => (
         <Group key={group.facet} label={group.label} first={index === 0}>
           {group.options.map((option) => (
@@ -126,13 +127,13 @@ export function StreamToolbar({
       ))}
       {hidden.length > 0 && (
         <Chip aria-expanded={more} pressed={more} onPressedChange={setMore}>
-          More
+          {t("More")}
         </Chip>
       )}
       {filtered && (
         <button type="button" onClick={() => setFilters(noFilters)} className={actionChip}>
           <X aria-hidden className="size-3.5" />
-          Clear filters
+          {t("Clear filters")}
         </button>
       )}
     </ScrollRail>
@@ -188,12 +189,12 @@ export function filteredListProps(
 function NoMatch({ onClear }: { onClear: () => void }) {
   return (
     <div className="flex flex-col items-center gap-3 px-page py-10 text-center">
-      <p className="text-body font-[590]">No streams match</p>
+      <p className="text-body font-[590]">{t("No streams match")}</p>
       <p className="max-w-sm text-small text-muted-foreground">
-        None of the streams found so far fit every filter. Clear them, or turn some off.
+        {t("None of the streams found so far fit every filter. Clear them, or turn some off.")}
       </p>
       <Button variant="secondary" onClick={onClear}>
-        Clear filters
+        {t("Clear filters")}
       </Button>
     </div>
   );
@@ -247,7 +248,9 @@ function CompactToolbar({
           <button
             type="button"
             aria-haspopup="dialog"
-            aria-label={count ? `Filters, ${count} on` : "Filters"}
+            aria-label={
+              count ? tn(count, "Filters, {count} on", "Filters, {count} on") : t("Filters")
+            }
             onClick={() => setOpen(true)}
             className={cn(
               "flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-small font-[560] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
@@ -255,7 +258,7 @@ function CompactToolbar({
             )}
           >
             <SlidersHorizontal aria-hidden className="size-4" />
-            Filters
+            {t("Filters")}
             {count > 0 && (
               <span className="tnum grid h-5 min-w-5 place-items-center rounded-full bg-background/20 px-1 text-[0.75rem]">
                 {count}
@@ -265,12 +268,12 @@ function CompactToolbar({
         )}
       </div>
       {chosen.length > 0 && (
-        <ScrollRail label="Chosen filters">
+        <ScrollRail label={t("Chosen filters")}>
           {chosen.map(({ group, option }) => (
             <button
               key={`${group.facet}:${option.value}`}
               type="button"
-              aria-label={`Remove ${option.label}`}
+              aria-label={t("Remove {name}", { name: option.label })}
               onClick={() => setFilters(toggle(filters, group.facet, option.value))}
               className="flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-foreground/12 ps-3.5 pe-2.5 text-small font-[560] whitespace-nowrap text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
@@ -279,7 +282,7 @@ function CompactToolbar({
             </button>
           ))}
           <button type="button" onClick={() => setFilters(noFilters)} className={actionChip}>
-            Clear all
+            {t("Clear all")}
           </button>
         </ScrollRail>
       )}
@@ -287,11 +290,11 @@ function CompactToolbar({
         open={open}
         onOpenChange={setOpen}
         labelledBy="stream-filters-title"
-        header={<BottomSheetTitle id="stream-filters-title">Filters</BottomSheetTitle>}
+        header={<BottomSheetTitle id="stream-filters-title">{t("Filters")}</BottomSheetTitle>}
       >
         <div className="flex flex-col gap-5 px-5 pt-1 pb-4">
           {sorts.length > 1 && (
-            <SheetGroup label="Sort">
+            <SheetGroup label={t("Sort")}>
               {sorts.map((value) => (
                 <Chip key={value} pressed={sort === value} onPressedChange={() => setSort(value)}>
                   {sortLabels[value]}
@@ -323,10 +326,10 @@ function CompactToolbar({
                 setSort("best");
               }}
             >
-              Reset
+              {t("Reset")}
             </Button>
             <Button className="h-11 flex-1 rounded-full" onClick={() => setOpen(false)}>
-              Done
+              {t("Done")}
             </Button>
           </div>
         </div>

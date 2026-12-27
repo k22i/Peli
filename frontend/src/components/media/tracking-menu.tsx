@@ -9,6 +9,7 @@ import {
   ResponsiveMenuSub,
 } from "@/components/ui/responsive-menu";
 import type { Meta } from "@/lib/addon-protocol";
+import { t } from "@/lib/i18n";
 import {
   ratingValues,
   titleRef,
@@ -60,17 +61,17 @@ export function TrackingMenu({
             onClick={() => (status === "planned" ? remove() : setStatus.mutate("planned"))}
           >
             {status === "planned" ? <BookmarkCheck aria-hidden /> : <Bookmark aria-hidden />}
-            {status === "planned" ? "Remove from Watchlist" : "Add to Watchlist"}
+            {status === "planned" ? t("Remove from Watchlist") : t("Add to Watchlist")}
           </ResponsiveMenuItem>
         )}
         {listStatuses.length > 0 && (
           <ResponsiveMenuSub
-            title="Status"
+            title={t("Status")}
             popupClassName="material-pop w-48"
             label={
               <>
                 <ListChecks aria-hidden />
-                Status
+                {t("Status")}
               </>
             }
           >
@@ -84,19 +85,19 @@ export function TrackingMenu({
             >
               {listStatuses.map((option) => (
                 <ResponsiveMenuRadioItem key={option} value={option}>
-                  {option === "none" ? "None" : trackingStatusLabels[option]}
+                  {option === "none" ? t("None") : trackingStatusLabels[option]}
                 </ResponsiveMenuRadioItem>
               ))}
             </ResponsiveMenuRadioGroup>
           </ResponsiveMenuSub>
         )}
         <ResponsiveMenuSub
-          title="Rating"
+          title={t("Rating")}
           popupClassName="material-pop w-40"
           label={
             <>
               <Star aria-hidden />
-              Rate…
+              {t("Rate…")}
             </>
           }
         >
@@ -114,7 +115,7 @@ export function TrackingMenu({
             <>
               <ResponsiveMenuSeparator />
               <ResponsiveMenuItem onClick={() => setRating.mutate(0)}>
-                Clear rating
+                {t("Clear rating")}
               </ResponsiveMenuItem>
             </>
           )}

@@ -41,6 +41,7 @@ import {
   useEditProfile,
   useRemoveProfile,
 } from "@/lib/account";
+import { t } from "@/lib/i18n";
 import { thisDevice } from "@/lib/platform";
 import { avatarColors } from "@/lib/profile";
 
@@ -162,7 +163,9 @@ function EditorForm({
     const done = (saved: Profile) => {
       toastManager.add({
         type: "success",
-        title: profile ? `Saved ${saved.name}` : `Added ${saved.name}`,
+        title: profile
+          ? t("Saved {name}", { name: saved.name })
+          : t("Added {name}", { name: saved.name }),
       });
       onDone();
     };
@@ -170,7 +173,11 @@ function EditorForm({
     else add.mutate(changes, { onSuccess: done });
   };
 
-  const title = profile ? (local ? "Rename the Guest" : `Edit ${profile.name}`) : "Add a profile";
+  const title = profile
+    ? local
+      ? t("Rename the Guest")
+      : t("Edit {name}", { name: profile.name })
+    : t("Add a profile");
   const problem = error ? profileProblem(error) : undefined;
 
   return (
@@ -185,7 +192,7 @@ function EditorForm({
             className="size-16 text-xl"
           />
           <Field name="name" className="flex-1 items-stretch">
-            <FieldLabel>Name</FieldLabel>
+            <FieldLabel>{t("Name")}</FieldLabel>
             <Input
               value={name}
               onValueChange={setName}
@@ -208,13 +215,15 @@ function EditorForm({
         )}
         {local ? (
           <p className="text-body text-muted-foreground">
-            The Guest stays on {thisDevice()}. Its name doesn’t reach Nuvio.
+            {t("The Guest stays on {device}. Its name doesn’t reach Nuvio.", {
+              device: thisDevice(),
+            })}
           </p>
         ) : (
           <>
             <section className="flex flex-col gap-3" aria-labelledby="avatar-heading">
               <h3 id="avatar-heading" className="type-item">
-                Avatar
+                {t("Avatar")}
               </h3>
               {avatars.isPending && (
                 <div className="flex flex-wrap gap-3">
@@ -225,7 +234,7 @@ function EditorForm({
               )}
               {avatars.isError && (
                 <p className="text-body text-muted-foreground">
-                  Nuvio’s avatars need a connection. The name and colour can still change.
+                  {t("Nuvio’s avatars need a connection. The name and colour can still change.")}
                 </p>
               )}
               {avatars.data && (
@@ -258,7 +267,7 @@ function EditorForm({
 
             <section className="flex flex-col gap-3" aria-labelledby="color-heading">
               <h3 id="color-heading" className="type-item">
-                Colour
+                {t("Colour")}
               </h3>
               <RadioGroup
                 aria-labelledby="color-heading"
@@ -286,12 +295,12 @@ function EditorForm({
               <section className="flex flex-col gap-3" aria-labelledby="pin-heading">
                 <h3 id="pin-heading" className="flex items-center gap-2 type-item">
                   <Lock className="size-4" aria-hidden />
-                  PIN
+                  {t("PIN")}
                 </h3>
                 {profile.pinEnabled ? (
                   <>
                     <p className="text-body text-muted-foreground">
-                      This profile needs its PIN to open.
+                      {t("This profile needs its PIN to open.")}
                     </p>
                     <div className="flex flex-wrap gap-2">
                       <Button
@@ -299,7 +308,7 @@ function EditorForm({
                         variant="outline"
                         onClick={() => onPinAction({ profile, mode: "change" })}
                       >
-                        Change PIN
+                        {t("Change PIN")}
                       </Button>
                       {/* A kids profile is left with its PIN, so it keeps it. */}
                       {profile.kids !== true && (
@@ -308,21 +317,21 @@ function EditorForm({
                           variant="outline"
                           onClick={() => onPinAction({ profile, mode: "clear" })}
                         >
-                          Clear PIN
+                          {t("Clear PIN")}
                         </Button>
                       )}
                     </div>
                   </>
                 ) : (
                   <>
-                    <p className="text-body text-muted-foreground">No PIN set.</p>
+                    <p className="text-body text-muted-foreground">{t("No PIN set.")}</p>
                     <div className="flex flex-wrap gap-2">
                       <Button
                         type="button"
                         variant="outline"
                         onClick={() => onPinAction({ profile, mode: "set" })}
                       >
-                        Set a PIN
+                        {t("Set a PIN")}
                       </Button>
                     </div>
                   </>
@@ -334,8 +343,8 @@ function EditorForm({
 
             <p className="text-body text-muted-foreground">
               {profile
-                ? "Changes show on every device signed in to this Nuvio account."
-                : "The new profile starts empty, with Nuvio’s default addons, on every device."}
+                ? t("Changes show on every device signed in to this Nuvio account.")
+                : t("The new profile starts empty, with Nuvio’s default addons, on every device.")}
             </p>
           </>
         )}
@@ -348,12 +357,12 @@ function EditorForm({
             className="sm:me-auto"
             onClick={() => onDelete(profile)}
           >
-            {local ? "Remove" : "Delete"}
+            {local ? t("Remove") : t("Delete")}
           </Button>
         )}
-        <DialogClose render={<Button type="button" variant="ghost" />}>Cancel</DialogClose>
+        <DialogClose render={<Button type="button" variant="ghost" />}>{t("Cancel")}</DialogClose>
         <Button type="submit" loading={saving}>
-          {profile ? "Save" : "Add profile"}
+          {profile ? t("Save") : t("Add profile")}
         </Button>
       </DialogFooter>
     </Form>
@@ -383,7 +392,9 @@ export function DeleteProfileDialog({
         (onDeleted ?? onClose)();
         toastManager.add({
           type: "success",
-          title: `${nuvio ? "Deleted" : "Removed"} ${profile.name}`,
+          title: nuvio
+            ? t("Deleted {name}", { name: profile.name })
+            : t("Removed {name}", { name: profile.name }),
         });
       },
       onError: (error) => {
@@ -392,7 +403,10 @@ export function DeleteProfileDialog({
           ...profileProblem(error),
           ...(nuvio
             ? {}
-            : { title: `Couldn’t remove ${profile.name}`, description: error.message }),
+            : {
+                title: t("Couldn’t remove {name}", { name: profile.name }),
+                description: error.message,
+              }),
         });
       },
     });
@@ -403,18 +417,25 @@ export function DeleteProfileDialog({
       <AlertDialogPopup>
         <AlertDialogHeader>
           <AlertDialogTitle>
-            {nuvio ? "Delete" : "Remove"} {shown?.name}?
+            {nuvio
+              ? t("Delete {name}?", { name: shown?.name ?? "" })
+              : t("Remove {name}?", { name: shown?.name ?? "" })}
           </AlertDialogTitle>
           <AlertDialogDescription>
             {nuvio
-              ? "Its library, progress, addons and settings are deleted from Nuvio, on every device. This can’t be undone."
-              : `Its library, progress and addons are deleted from ${thisDevice()}. They aren’t in Nuvio, so they can’t be brought back.`}
+              ? t(
+                  "Its library, progress, addons and settings are deleted from Nuvio, on every device. This can’t be undone.",
+                )
+              : t(
+                  "Its library, progress and addons are deleted from {device}. They aren’t in Nuvio, so they can’t be brought back.",
+                  { device: thisDevice() },
+                )}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
+          <AlertDialogClose render={<Button variant="ghost" />}>{t("Cancel")}</AlertDialogClose>
           <Button variant="destructive" loading={remove.isPending} onClick={confirm}>
-            {nuvio ? "Delete" : "Remove"}
+            {nuvio ? t("Delete") : t("Remove")}
           </Button>
         </AlertDialogFooter>
       </AlertDialogPopup>

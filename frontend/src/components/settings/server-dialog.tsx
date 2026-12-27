@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { toastManager } from "@/components/ui/toast";
 import { profilesQuery } from "@/lib/account";
+import { t } from "@/lib/i18n";
 import { useCurrentProfile } from "@/lib/profile";
 import { thisDevice } from "@/lib/platform";
 import {
@@ -91,7 +92,9 @@ function ServerForm({ server, onDone }: { server: Server; onDone: () => void }) 
         onDone();
         toastManager.add({
           type: "success",
-          title: saved.custom ? `Using ${serverName(saved.url)}` : "Using Nuvio’s server",
+          title: saved.custom
+            ? t("Using {server}", { server: serverName(saved.url) })
+            : t("Using Nuvio’s server"),
         });
         // Home, or the welcome screen if no profiles are left.
         if (!sameServer) void navigate({ to: "/" });
@@ -113,28 +116,29 @@ function ServerForm({ server, onDone }: { server: Server; onDone: () => void }) 
         onFormSubmit={submit}
       >
         <DialogHeader>
-          <DialogTitle>Server</DialogTitle>
+          <DialogTitle>{t("Server")}</DialogTitle>
           <DialogDescription>
-            Peli syncs through Nuvio’s server, or through your own Nuvio-compatible server, such as
-            one you host yourself.
+            {t(
+              "Peli syncs through Nuvio’s server, or through your own Nuvio-compatible server, such as one you host yourself.",
+            )}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel className="flex flex-col gap-5">
           <RadioGroup
-            aria-label="Server"
+            aria-label={t("Server")}
             value={own ? "own" : "nuvio"}
             onValueChange={(value) => setOwn(value === "own")}
           >
             <div className="flex items-center gap-2.5">
               <RadioGroupItem id="server-nuvio" value="nuvio" />
               <label htmlFor="server-nuvio" className="text-body">
-                Nuvio’s server
+                {t("Nuvio’s server")}
               </label>
             </div>
             <div className="flex items-center gap-2.5">
               <RadioGroupItem id="server-own" value="own" />
               <label htmlFor="server-own" className="text-body">
-                My own server
+                {t("My own server")}
               </label>
             </div>
           </RadioGroup>
@@ -142,7 +146,7 @@ function ServerForm({ server, onDone }: { server: Server; onDone: () => void }) 
           {own && (
             <>
               <Field name="url" className="items-stretch">
-                <FieldLabel>Address</FieldLabel>
+                <FieldLabel>{t("Address")}</FieldLabel>
                 <Input
                   type="url"
                   required
@@ -158,7 +162,7 @@ function ServerForm({ server, onDone }: { server: Server; onDone: () => void }) 
                 <FieldError />
               </Field>
               <Field name="key" className="items-stretch">
-                <FieldLabel>Publishable key (optional)</FieldLabel>
+                <FieldLabel>{t("Publishable key (optional)")}</FieldLabel>
                 <Input
                   type="password"
                   value={key}
@@ -169,9 +173,13 @@ function ServerForm({ server, onDone }: { server: Server; onDone: () => void }) 
                 <FieldError />
                 <FieldDescription>
                   {server.custom && server.hasKey
-                    ? "A key is saved for this server. Enter it again to keep it; left empty, the key the server publishes is used. "
-                    : "Leave it empty if the server publishes its key, as NuvioMedia/self-host does. "}
-                  Kept in {thisDevice()}’s keychain.
+                    ? t(
+                        "A key is saved for this server. Enter it again to keep it; left empty, the key the server publishes is used.",
+                      )
+                    : t(
+                        "Leave it empty if the server publishes its key, as NuvioMedia/self-host does.",
+                      )}{" "}
+                  {t("Kept in {device}’s keychain.", { device: thisDevice() })}
                 </FieldDescription>
               </Field>
             </>
@@ -187,18 +195,21 @@ function ServerForm({ server, onDone }: { server: Server; onDone: () => void }) 
           {checkedNow && test.isSuccess && (
             <Alert variant="success">
               <CircleCheck />
-              <AlertTitle>Connected</AlertTitle>
-              <AlertDescription>{serverName(url)} answers as a Nuvio server.</AlertDescription>
+              <AlertTitle>{t("Connected")}</AlertTitle>
+              <AlertDescription>
+                {t("{server} answers as a Nuvio server.", { server: serverName(url) })}
+              </AlertDescription>
             </Alert>
           )}
           {signsOut && (
             <Alert variant="warning">
               <LogOut />
-              <AlertTitle>Switching signs you out</AlertTitle>
+              <AlertTitle>{t("Switching signs you out")}</AlertTitle>
               <AlertDescription>
-                Your Nuvio profiles are removed from {thisDevice()}, with their library and
-                progress. Changes waiting to sync are sent first. The Guest profile stays. Then sign
-                in with an account on the new server.
+                {t(
+                  "Your Nuvio profiles are removed from {device}, with their library and progress. Changes waiting to sync are sent first. The Guest profile stays. Then sign in with an account on the new server.",
+                  { device: thisDevice() },
+                )}
               </AlertDescription>
             </Alert>
           )}
@@ -213,12 +224,12 @@ function ServerForm({ server, onDone }: { server: Server; onDone: () => void }) 
               disabled={url.trim() === ""}
               onClick={runTest}
             >
-              Test connection
+              {t("Test connection")}
             </Button>
           )}
-          <DialogClose render={<Button type="button" variant="ghost" />}>Cancel</DialogClose>
+          <DialogClose render={<Button type="button" variant="ghost" />}>{t("Cancel")}</DialogClose>
           <Button type="submit" loading={set.isPending}>
-            {signsOut ? "Sign out and switch" : sameServer ? "Save" : "Switch"}
+            {signsOut ? t("Sign out and switch") : sameServer ? t("Save") : t("Switch")}
           </Button>
         </DialogFooter>
       </Form>

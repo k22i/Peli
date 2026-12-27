@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { toastManager } from "@/components/ui/toast";
 import { maxNuvioProfiles, profilesQuery, useSwitchProfile } from "@/lib/account";
+import { t, tn } from "@/lib/i18n";
 import { useCurrentProfile } from "@/lib/profile";
 import { deviceSettingsQuery, useSaveDeviceSettings } from "@/lib/settings";
 import { thisDevice } from "@/lib/platform";
@@ -62,7 +63,10 @@ function Profiles() {
     switchProfile.mutate(profile, {
       onSuccess: () => void navigate({ to: "/" }),
       onError: () => {
-        toastManager.add({ type: "error", title: `Couldn’t switch to ${profile.name}` });
+        toastManager.add({
+          type: "error",
+          title: t("Couldn’t switch to {name}", { name: profile.name }),
+        });
       },
     });
   };
@@ -99,15 +103,15 @@ function Profiles() {
           onClick={() => router.history.back()}
         >
           <ArrowLeft />
-          Back
+          {t("Back")}
         </Button>
       )}
 
       <h1 className="text-center font-display text-[clamp(3rem,2rem+3vw,4.5rem)] leading-none tracking-[-0.01em]">
-        {managing ? "Manage profiles" : "Who’s watching?"}
+        {managing ? t("Manage profiles") : t("Who’s watching?")}
       </h1>
 
-      <ul aria-label="Profiles" className="flex flex-wrap justify-center gap-x-8 gap-y-10">
+      <ul aria-label={t("Profiles")} className="flex flex-wrap justify-center gap-x-8 gap-y-10">
         {!ready &&
           [0, 1].map((i) => (
             <li key={i}>
@@ -141,7 +145,7 @@ function Profiles() {
               >
                 <Plus className="size-9" strokeWidth={1.5} />
               </span>
-              <span className="min-h-10 type-item">Add profile</span>
+              <span className="min-h-10 type-item">{t("Add profile")}</span>
             </button>
           </li>
         )}
@@ -152,13 +156,18 @@ function Profiles() {
           <>
             {current.sessionEnded && (
               <p className="max-w-sm text-body text-balance text-muted-foreground">
-                Your Nuvio session ended. Sign in again to change your Nuvio profiles; they change
-                on every device.
+                {t(
+                  "Your Nuvio session ended. Sign in again to change your Nuvio profiles; they change on every device.",
+                )}
               </p>
             )}
             {current.signedIn && full && (
               <p className="max-w-sm text-body text-balance text-muted-foreground">
-                All {maxNuvioProfiles} Nuvio profiles are in use. Delete one to add another.
+                {tn(
+                  maxNuvioProfiles,
+                  "All {count} Nuvio profile is in use. Delete one to add another.",
+                  "All {count} Nuvio profiles are in use. Delete one to add another.",
+                )}
               </p>
             )}
             <Button
@@ -166,7 +175,7 @@ function Profiles() {
               className={cn(pillButton, glassButton)}
               onClick={() => setManaging(false)}
             >
-              Done
+              {t("Done")}
             </Button>
           </>
         ) : (
@@ -176,7 +185,7 @@ function Profiles() {
                 to="/sign-in"
                 className={cn(buttonVariants({ variant: "ghost" }), pillButton, glassButton)}
               >
-                Sign in to bring your Nuvio profiles
+                {t("Sign in to bring your Nuvio profiles")}
               </Link>
             )}
             {ready && list.length > 1 && <DontAskAgain />}
@@ -187,7 +196,7 @@ function Profiles() {
                 onClick={() => setManaging(true)}
               >
                 <Pencil />
-                Manage profiles
+                {t("Manage profiles")}
               </Button>
             )}
             {removableGuest && (
@@ -197,7 +206,7 @@ function Profiles() {
                 className="rounded-full before:rounded-full"
                 onClick={() => askParent(() => setRemoving(removableGuest))}
               >
-                Remove the Guest profile
+                {t("Remove the Guest profile")}
               </Button>
             )}
           </>
@@ -234,12 +243,12 @@ function DontAskAgain() {
           checked={on}
           onCheckedChange={(skipProfilePicker) => save.mutate({ ...settings, skipProfilePicker })}
         />
-        <span id={`${id}-label`}>Don’t ask again on {thisDevice()}</span>
+        <span id={`${id}-label`}>{t("Don’t ask again on {device}", { device: thisDevice() })}</span>
       </label>
       <p id={`${id}-hint`} className="min-h-5 text-small text-muted-foreground">
         {on
-          ? "Peli will open as the profile you pick. Switch from the profile menu."
-          : "Peli will ask who’s watching each time it opens."}
+          ? t("Peli will open as the profile you pick. Switch from the profile menu.")
+          : t("Peli will ask who’s watching each time it opens.")}
       </p>
     </div>
   );
@@ -270,17 +279,17 @@ function ProfileTile({
     profile.kids && !current ? (
       <span className="inline-flex items-center gap-1">
         <Lock className="size-3" aria-hidden />
-        Kids
+        {t("Kids")}
       </span>
     ) : profile.pinEnabled && !current ? (
       <span className="inline-flex items-center gap-1">
         <Lock className="size-3" aria-hidden />
-        PIN
+        {t("PIN")}
       </span>
     ) : profile.guest ? (
-      `On ${thisDevice()}`
+      t("On {device}", { device: thisDevice() })
     ) : current ? (
-      "Last used"
+      t("Last used")
     ) : undefined;
   return (
     <button
@@ -289,7 +298,7 @@ function ProfileTile({
       // oxlint-disable-next-line jsx-a11y/no-autofocus
       autoFocus={current && !managing}
       aria-current={current ? "true" : undefined}
-      aria-label={managing ? `Edit ${profile.name}` : profile.name}
+      aria-label={managing ? t("Edit {name}", { name: profile.name }) : profile.name}
       aria-describedby={note ? noteId : undefined}
       disabled={disabled}
       onClick={onPick}

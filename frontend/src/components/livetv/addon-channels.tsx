@@ -33,6 +33,7 @@ import {
   type MetaPreview,
 } from "@/lib/addon-protocol";
 import { canPage, catalogFilter } from "@/lib/browse";
+import { t } from "@/lib/i18n";
 import { useStreamAddons, useStreams } from "@/lib/streams";
 
 // Addons' live channels on Live TV (ADR-0071): a rail for each "tv" catalog,
@@ -82,8 +83,8 @@ function CatalogChannels({
         >
           <Input
             type="search"
-            aria-label={`Search ${title}`}
-            placeholder="Search"
+            aria-label={t("Search {name}", { name: title })}
+            placeholder={t("Search")}
             value={typed}
             onChange={(event) => {
               setTyped(event.target.value);
@@ -96,9 +97,9 @@ function CatalogChannels({
       )}
       {filter && (
         <ResponsiveSelect
-          aria-label={`Genre, ${title}`}
+          aria-label={t("Genre, {name}", { name: title })}
           items={[
-            ...(filter.required ? [] : [{ value: "", label: "All genres" }]),
+            ...(filter.required ? [] : [{ value: "", label: t("All genres") }]),
             ...filter.options.map((option) => ({ value: option, label: option })),
           ]}
           value={genre}
@@ -108,7 +109,7 @@ function CatalogChannels({
       )}
       {expandable && (
         <Button variant="ghost" size="sm" onClick={() => setAll(!all)}>
-          {all ? "Show less" : "Show all"}
+          {all ? t("Show less") : t("Show all")}
         </Button>
       )}
     </div>
@@ -200,7 +201,7 @@ function ChannelCard({
   return (
     <Card
       title={meta.name}
-      meta={player.opening === meta.id ? "Opening…" : undefined}
+      meta={player.opening === meta.id ? t("Opening…") : undefined}
       src={meta.poster}
       onClick={() => void player.play(meta)}
     />
@@ -218,18 +219,18 @@ function Status({
   empty: boolean;
   retry: () => void;
 }) {
-  if (pending) return <Spinner aria-label="Loading" className="mx-page" />;
+  if (pending) return <Spinner aria-label={t("Loading")} className="mx-page" />;
   if (failed) {
     return (
       <p className="flex items-center gap-3 px-page text-muted-foreground">
-        Couldn’t load these channels.
+        {t("Couldn’t load these channels.")}
         <Button variant="outline" size="sm" onClick={retry}>
-          Try again
+          {t("Try again")}
         </Button>
       </p>
     );
   }
-  if (empty) return <p className="px-page text-muted-foreground">No channels here.</p>;
+  if (empty) return <p className="px-page text-muted-foreground">{t("No channels here.")}</p>;
   return null;
 }
 
@@ -248,19 +249,19 @@ function StreamChoices({ channel }: { channel: NowPlayingChannel }) {
   const choices = sources.flatMap((source) =>
     (source.streams ?? []).filter(isPlayableStream).map((stream, index) => ({
       stream,
-      label: `${source.name} · ${stream.name?.split("\n")[0] ?? `Stream ${index + 1}`}`,
+      label: `${source.name} · ${stream.name?.split("\n")[0] ?? t("Stream {number}", { number: index + 1 })}`,
     })),
   );
   if (choices.length < 2) return null;
   const current = streamKey(channel.stream);
   return (
     <ResponsiveMenu
-      label="Streams"
-      header="Streams"
+      label={t("Streams")}
+      header={t("Streams")}
       align="end"
       side="top"
       trigger={{
-        render: <Button variant="ghost" size="icon" aria-label="Streams" />,
+        render: <Button variant="ghost" size="icon" aria-label={t("Streams")} />,
         children: <ListVideo />,
       }}
     >

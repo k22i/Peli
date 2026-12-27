@@ -2,7 +2,23 @@ import type { ReactNode } from "react";
 
 import type { Meta } from "@/lib/addon-protocol";
 import { PersonLink } from "@/components/title/person-link";
+import { t } from "@/lib/i18n";
 import type { Person, TmdbArt } from "@/lib/tmdb";
+
+// The rows' headings. TMDB's crew comes with these English names, which are
+// kept with its cached answer, so they are translated only here.
+const headings: Partial<Record<string, string>> = {
+  Cast: t("Cast", undefined, "actors"),
+  "Created by": t("Created by"),
+  "Directed by": t("Directed by"),
+  "Written by": t("Written by"),
+  "Music by": t("Music by"),
+  Genres: t("Genres"),
+  Country: t("Country"),
+  Network: t("Network"),
+  Studio: t("Studio"),
+  Awards: t("Awards"),
+};
 
 const names = (people: Person[]): ReactNode =>
   people.map((person, index) => (
@@ -48,7 +64,7 @@ export function About({
   return (
     <section aria-labelledby="about" className="flex flex-col gap-4 px-page">
       <h2 id="about" className="font-display text-[2.25rem] leading-none">
-        About
+        {t("About")}
       </h2>
       <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,24rem)] lg:gap-12">
         {meta.description && (
@@ -65,7 +81,7 @@ export function About({
           >
             {rows.map(({ label, value }) => (
               <div key={label} className="flex flex-col gap-1">
-                <dt className="type-eyebrow text-muted-foreground">{label}</dt>
+                <dt className="type-eyebrow text-muted-foreground">{headings[label] ?? label}</dt>
                 <dd>{value}</dd>
               </div>
             ))}

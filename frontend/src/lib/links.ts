@@ -6,6 +6,7 @@ import { useEffect, useEffectEvent } from "react";
 import { Service as Links, type Link } from "@bindings/links";
 import { toastManager } from "@/components/ui/toast";
 import { feature } from "@/lib/features";
+import { t } from "@/lib/i18n";
 import { codeLength, normalizeCode, useLastPartyToast } from "@/lib/party";
 import { currentProfileQuery } from "@/lib/profile";
 import { episodeNumbersFromId, titleParams, titlePath } from "@/lib/title";
@@ -46,7 +47,7 @@ export function useLinkHandler(ready: boolean) {
     // Another profile's title: there's no way into the picker that comes back
     // to it, so it opens here, except for kids.
     if (link.profileId && link.profileId !== profile?.id && profile?.kids === true) {
-      toastManager.add({ type: "info", title: "That link is for another profile." });
+      toastManager.add({ type: "info", title: t("That link is for another profile.") });
       return;
     }
     const episode = link.videoId ? episodeNumbersFromId(link.videoId, link.id) : undefined;

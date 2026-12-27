@@ -46,6 +46,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { nextLoopLabel } from "@/lib/ab-loop";
 import { chapterName } from "@/lib/chapters";
 import { haptic } from "@/lib/haptics";
+import { t, tn, tx } from "@/lib/i18n";
 import { formatTime, subtitleDelayText, trackLabel, type Track } from "@/lib/player";
 import type { PreviewImage } from "@/lib/previews";
 import { sleepChoices } from "@/lib/sleep-timer";
@@ -140,7 +141,7 @@ export function TouchTopRow({
         className,
       )}
     >
-      <GlassButton label="Back" bare onClick={onBack}>
+      <GlassButton label={t("Back")} bare onClick={onBack}>
         <ChevronLeft className="size-7!" />
       </GlassButton>
       {title && (
@@ -157,7 +158,7 @@ export function TouchTopRow({
       <div className="ms-auto flex shrink-0 items-center">
         {party && (
           <GlassButton
-            label="Watch party"
+            label={t("Watch party")}
             bare
             aria-expanded={party.open}
             onClick={party.onOpen}
@@ -174,7 +175,7 @@ export function TouchTopRow({
         )}
         {tracks && (
           <GlassButton
-            label="Audio and subtitles"
+            label={t("Audio and subtitles")}
             bare
             aria-expanded={tracks.open}
             aria-keyshortcuts="V"
@@ -190,12 +191,12 @@ export function TouchTopRow({
           </GlassButton>
         )}
         {onPip && (
-          <GlassButton label="Picture in Picture" bare onClick={onPip}>
+          <GlassButton label={t("Picture in Picture")} bare onClick={onPip}>
             <PictureInPicture2 />
           </GlassButton>
         )}
         {onLock && (
-          <GlassButton label="Lock the controls" bare onClick={onLock}>
+          <GlassButton label={t("Lock the controls")} bare onClick={onLock}>
             <Lock />
           </GlassButton>
         )}
@@ -243,7 +244,7 @@ export function TouchSpeedMenu({
   const shown = speedLabel(sameSpeed(speed, normalSpeed) ? normalSpeed : speed);
   return (
     <PlayerMenu
-      label={`Playback speed, ${speedLabel(speed)}`}
+      label={t("Playback speed, {speed}", { speed: speedLabel(speed) })}
       open={open}
       onOpenChange={onOpenChange}
       align="start"
@@ -251,7 +252,7 @@ export function TouchSpeedMenu({
       trigger={
         <span className="flex items-center gap-1.5">
           <Gauge aria-hidden />
-          <span className="tnum">{shown}</span> Speed
+          {tx("{speed} Speed", { speed: <span className="tnum">{shown}</span> })}
         </span>
       }
     >
@@ -262,12 +263,12 @@ export function TouchSpeedMenu({
 
 function SpeedItems({ picked, onChange }: { picked: number; onChange: (speed: number) => void }) {
   return (
-    <PlayerMenuRadioGroup label="Playback speed" value={picked} onChange={onChange}>
+    <PlayerMenuRadioGroup label={t("Playback speed")} value={picked} onChange={onChange}>
       {speeds.toReversed().map((each) => (
         <PlayerMenuRadioItem
           key={each}
           value={each}
-          hint={each === normalSpeed ? "Normal" : undefined}
+          hint={each === normalSpeed ? t("Normal") : undefined}
         >
           {speedLabel(each)}
         </PlayerMenuRadioItem>
@@ -288,10 +289,10 @@ export function TouchChaptersMenu({
   onOpenChange: (open: boolean) => void;
 }) {
   const current = chapters.current >= 0 ? chapters.chapters[chapters.current] : undefined;
-  const label = current ? chapterName(current, chapters.current) : "Chapters";
+  const label = current ? chapterName(current, chapters.current) : t("Chapters");
   return (
     <PlayerMenu
-      label={`Chapters, ${label}`}
+      label={t("Chapters, {chapter}", { chapter: label })}
       open={open}
       onOpenChange={onOpenChange}
       align="start"
@@ -303,7 +304,11 @@ export function TouchChaptersMenu({
         </span>
       }
     >
-      <PlayerMenuRadioGroup label="Chapters" value={chapters.current} onChange={chapters.onPick}>
+      <PlayerMenuRadioGroup
+        label={t("Chapters")}
+        value={chapters.current}
+        onChange={chapters.onPick}
+      >
         {chapters.chapters.map((chapter, index) => (
           <PlayerMenuRadioItem key={chapter.time} value={index} hint={formatTime(chapter.time)}>
             {chapterName(chapter, index)}
@@ -358,7 +363,7 @@ export function TouchMoreMenu({
   const { a, b } = loop?.loop ?? {};
   return (
     <PlayerMenu
-      label="More"
+      label={t("More")}
       open={open}
       onOpenChange={onOpenChange}
       side="bottom"
@@ -370,7 +375,7 @@ export function TouchMoreMenu({
         <>
           <PlayerSubmenu
             icon={<Gauge aria-hidden />}
-            label="Speed"
+            label={t("Speed")}
             hint={speedLabel(sameSpeed(speed.speed, normalSpeed) ? normalSpeed : speed.speed)}
           >
             <SpeedItems picked={picked} onChange={speed.onChange} />
@@ -382,15 +387,18 @@ export function TouchMoreMenu({
         <>
           <PlayerSubmenu
             icon={<ListOrdered aria-hidden />}
-            label="Chapters"
+            label={t("Chapters")}
             hint={
               chapters.current >= 0
-                ? `${chapters.current + 1} of ${chapters.chapters.length}`
+                ? t("{number} of {total}", {
+                    number: chapters.current + 1,
+                    total: chapters.chapters.length,
+                  })
                 : undefined
             }
           >
             <PlayerMenuRadioGroup
-              label="Chapters"
+              label={t("Chapters")}
               value={chapters.current}
               onChange={chapters.onPick}
             >
@@ -413,30 +421,30 @@ export function TouchMoreMenu({
           icon={fill.active ? <Minimize aria-hidden /> : <Maximize aria-hidden />}
           onClick={fill.onToggle}
         >
-          {fill.active ? "Original fit" : "Fill screen"}
+          {fill.active ? t("Original fit") : t("Fill screen")}
         </PlayerMenuItem>
       )}
       {onPicture && (
         <PlayerMenuItem icon={<SlidersHorizontal aria-hidden />} onClick={onPicture}>
-          Picture and sound
+          {t("Picture and sound")}
         </PlayerMenuItem>
       )}
       {onStreams && (
         <PlayerMenuItem icon={<ListVideo aria-hidden />} onClick={onStreams}>
-          Streams
+          {t("Streams")}
         </PlayerMenuItem>
       )}
       {loop && (
         <>
           <PlayerMenuSeparator />
-          <PlayerMenuGroup label="A–B loop">
+          <PlayerMenuGroup label={t("A–B loop")}>
             {a !== undefined && b !== undefined ? (
               <PlayerMenuItem
                 icon={<X aria-hidden />}
                 hint={`${formatTime(a)}–${formatTime(b)}`}
                 onClick={loop.onClear}
               >
-                Stop looping
+                {t("Stop looping")}
               </PlayerMenuItem>
             ) : (
               <PlayerMenuItem icon={<Repeat aria-hidden />} onClick={loop.onNext}>
@@ -446,10 +454,10 @@ export function TouchMoreMenu({
             {a !== undefined && b === undefined && (
               <PlayerMenuItem
                 icon={<X aria-hidden />}
-                hint={`A at ${formatTime(a)}`}
+                hint={t("A at {time}", { time: formatTime(a) })}
                 onClick={loop.onClear}
               >
-                Forget A
+                {t("Forget A")}
               </PlayerMenuItem>
             )}
           </PlayerMenuGroup>
@@ -458,17 +466,27 @@ export function TouchMoreMenu({
       {onScreenshot && (
         <>
           <PlayerMenuSeparator />
-          <PlayerMenuGroup label="Screenshot">
+          <PlayerMenuGroup label={t("Screenshot")}>
             <PlayerMenuItem icon={<Camera aria-hidden />} onClick={() => onScreenshot(true)}>
-              Take a screenshot
+              {t("Take a screenshot")}
             </PlayerMenuItem>
-            <PlayerMenuItem onClick={() => onScreenshot(false)}>Without subtitles</PlayerMenuItem>
+            <PlayerMenuItem onClick={() => onScreenshot(false)}>
+              {t("Without subtitles")}
+            </PlayerMenuItem>
           </PlayerMenuGroup>
         </>
       )}
       <PlayerMenuSeparator />
-      <PlayerSubmenu icon={<Moon aria-hidden />} label="Sleep timer" hint={sleep.hint ?? "Off"}>
-        <PlayerMenuRadioGroup label="Sleep timer" value={sleep.choice} onChange={sleep.onChange}>
+      <PlayerSubmenu
+        icon={<Moon aria-hidden />}
+        label={t("Sleep timer")}
+        hint={sleep.hint ?? t("Off")}
+      >
+        <PlayerMenuRadioGroup
+          label={t("Sleep timer")}
+          value={sleep.choice}
+          onChange={sleep.onChange}
+        >
           {sleepChoices
             .filter((each) => each.value !== "episode" || sleep.episodeKnown)
             .map((each) => (
@@ -481,25 +499,28 @@ export function TouchMoreMenu({
       <PlayerMenuCheckboxItem checked={stats.open} onChange={stats.onToggle}>
         <span className="flex items-center gap-3">
           <Activity aria-hidden className="size-4.5" />
-          Playback stats
+          {t("Playback stats")}
         </span>
       </PlayerMenuCheckboxItem>
       {shortcuts && (
         <PlayerMenuCheckboxItem checked={shortcuts.open} onChange={shortcuts.onToggle}>
           <span className="flex items-center gap-3">
             <Keyboard aria-hidden className="size-4.5" />
-            Keyboard shortcuts
+            {t("Keyboard shortcuts")}
           </span>
         </PlayerMenuCheckboxItem>
       )}
       {onReport && (
         <PlayerMenuItem icon={<LifeBuoy aria-hidden />} onClick={onReport}>
-          Report a problem
+          {t("Report a problem")}
         </PlayerMenuItem>
       )}
     </PlayerMenu>
   );
 }
+
+// Words of a sentence that only a screen reader gets.
+const spoken = (children: ReactNode) => <span className="sr-only">{children}</span>;
 
 // The level HUD of a brightness or volume swipe (#131, Netflix's): a thin
 // vertical capsule 32 pt inside the safe edge on the side being changed,
@@ -537,11 +558,10 @@ export function LevelHud({
       </div>
       {side === "volume" ? (
         <output className="text-xs font-[600] tnum">
-          <span className="sr-only">Volume </span>
-          {percent} %
+          {tx("<sr>Volume </sr>{percent} %", { sr: spoken, percent })}
         </output>
       ) : (
-        <p className="text-xs font-[600] tnum">{percent} %</p>
+        <p className="text-xs font-[600] tnum">{t("{percent} %", { percent })}</p>
       )}
     </div>
   );
@@ -561,7 +581,7 @@ export function SkipRipple({ side, seconds }: { side: -1 | 1; seconds: number })
     >
       <p className="flex items-center gap-1.5 text-[0.9375rem] font-[650] text-white drop-shadow-[0_1px_8px_rgb(0_0_0/0.6)]">
         {side < 0 && <FastForward aria-hidden className="size-4.5 rotate-180 fill-current" />}
-        {seconds} seconds
+        {tn(seconds, "{count} second", "{count} seconds")}
         {side > 0 && <FastForward aria-hidden className="size-4.5 fill-current" />}
       </p>
     </div>
@@ -599,7 +619,7 @@ export function LockPill({ shown, onUnlock }: { shown: boolean; onUnlock: () => 
       <button
         type="button"
         data-testid="lock-pill"
-        aria-label="Controls locked. Hold to unlock"
+        aria-label={t("Controls locked. Hold to unlock")}
         className="material-media relative flex h-11 items-center gap-2 overflow-hidden rounded-full px-4 text-[0.8125rem] font-[600] text-white outline-none select-none [-webkit-touch-callout:none]"
         onPointerDown={(event) => {
           event.stopPropagation();
@@ -627,7 +647,7 @@ export function LockPill({ shown, onUnlock }: { shown: boolean; onUnlock: () => 
           )}
         />
         <Lock aria-hidden className="relative size-4" />
-        <span className="relative">Controls locked · Hold to unlock</span>
+        <span className="relative">{t("Controls locked · Hold to unlock")}</span>
       </button>
     </div>
   );
@@ -653,7 +673,7 @@ export function BackGestureIndicator({ progress, armed }: { progress: number; ar
         )}
       >
         <ChevronLeft aria-hidden className="size-4.5" />
-        <span>Back</span>
+        <span>{t("Back")}</span>
       </div>
     </div>
   );
@@ -684,7 +704,7 @@ export function ScrubLabel({
   cancelling?: boolean | undefined;
 }) {
   const delta = Math.round(to) - Math.round(from);
-  const rateText = rate === 0.25 ? "Fine scrubbing" : rate === 0.5 ? "Half-speed" : undefined;
+  const rateText = rate === 0.25 ? t("Fine scrubbing") : rate === 0.5 ? t("Half-speed") : undefined;
   return (
     <div
       aria-hidden
@@ -705,7 +725,7 @@ export function ScrubLabel({
         <p className="text-[2.75rem] leading-none font-[650] text-white tnum">{formatTime(to)}</p>
         <p className="text-[0.9375rem] font-[600] text-white/80 tnum">
           {cancelling ? (
-            "Release to cancel"
+            t("Release to cancel")
           ) : (
             <>
               {delta < 0 ? "−" : "+"}
@@ -818,7 +838,7 @@ function SideSheet({
         <h2 className="min-w-0 flex-1 truncate text-[0.9375rem] font-[650]">{label}</h2>
         <button
           type="button"
-          aria-label="Close"
+          aria-label={t("Close")}
           onClick={onClose}
           className="grid size-11 shrink-0 place-items-center rounded-full text-white/75 outline-none active:bg-white/10 focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4.5"
         >
@@ -978,10 +998,10 @@ export function TracksSheet({
   const groups = byLanguage(addonSubtitles, preferredLanguage);
   const hasSubtitles = subtitleTracks.length > 0 || addonSubtitles.length > 0 || addonLoading;
   return (
-    <SideSheet label="Audio and subtitles" onClose={onClose}>
+    <SideSheet label={t("Audio and subtitles")} onClose={onClose}>
       <div className="flex min-h-0 flex-1 gap-1">
         {audioTracks.length > 0 && (
-          <Column title="Audio">
+          <Column title={t("Audio")}>
             {audioTracks.map((track) => {
               const { name, detail } = trackLabel(track);
               return (
@@ -997,8 +1017,8 @@ export function TracksSheet({
           </Column>
         )}
         {hasSubtitles && (
-          <Column title="Subtitles">
-            <CheckRow selected={subtitleId === 0} onPick={() => onPickTrack(0)} title="Off" />
+          <Column title={t("Subtitles")}>
+            <CheckRow selected={subtitleId === 0} onPick={() => onPickTrack(0)} title={t("Off")} />
             {fileTracks.map((track) => {
               const { name, detail } = trackLabel(track);
               return (
@@ -1025,7 +1045,7 @@ export function TracksSheet({
                     title={subtitle.name || `${group.label} ${index + 1}`}
                     detail={
                       addonKey === subtitle.key && summary?.synced
-                        ? `Synced · ${subtitle.addon}`
+                        ? t("Synced · {addon}", { addon: subtitle.addon })
                         : subtitle.addon
                     }
                   />
@@ -1035,7 +1055,7 @@ export function TracksSheet({
             {addonLoading && (
               <p className="flex items-center gap-2 px-1.5 pt-3 text-[0.75rem] text-white/55">
                 <Spinner className="size-3" />
-                Asking your addons…
+                {t("Asking your addons…")}
               </p>
             )}
           </Column>
@@ -1043,15 +1063,15 @@ export function TracksSheet({
       </div>
       {subtitleTracks.length > 0 && (
         <footer className="flex shrink-0 flex-col gap-1 border-t border-white/10 p-2">
-          <SheetLink onClick={onStyle}>Subtitle style…</SheetLink>
+          <SheetLink onClick={onStyle}>{t("Subtitle style…")}</SheetLink>
           <SheetLink onClick={() => setTiming(!timing)} expanded={timing}>
-            Timing…
+            {t("Timing…")}
             <span className="ms-auto text-white/55 tnum">{subtitleDelayText(delay)}</span>
           </SheetLink>
           {timing && (
             <fieldset className="m-0 flex min-w-0 items-center gap-2 border-0 px-1 py-0">
-              <legend className="sr-only">Subtitle timing</legend>
-              <GlassButton label="Earlier" bare {...holdStep(-0.1)}>
+              <legend className="sr-only">{t("Subtitle timing")}</legend>
+              <GlassButton label={t("Earlier")} bare {...holdStep(-0.1)}>
                 <Minus />
               </GlassButton>
               <p className="flex-1 text-center text-[0.8125rem] font-[600] tnum">
@@ -1066,10 +1086,10 @@ export function TracksSheet({
                   }}
                   className="h-8 shrink-0 rounded-full bg-white/10 px-2.5 text-[0.75rem] font-[620] text-white/85 outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-white/18"
                 >
-                  Reset
+                  {t("Reset")}
                 </button>
               )}
-              <GlassButton label="Later" bare {...holdStep(0.1)}>
+              <GlassButton label={t("Later")} bare {...holdStep(0.1)}>
                 <Plus />
               </GlassButton>
             </fieldset>
@@ -1084,7 +1104,7 @@ export function TracksSheet({
                   onClick={onOriginalTiming}
                   className="mt-1 flex h-9 items-center self-start rounded-full bg-white/10 px-3 text-[0.75rem] font-[620] text-white outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-white/16"
                 >
-                  Use original timing
+                  {t("Use original timing")}
                 </button>
               )}
             </div>

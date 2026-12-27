@@ -1,6 +1,7 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { toastManager } from "@/components/ui/toast";
+import { t } from "@/lib/i18n";
 import { Service as Store, type TitleAdjustments } from "@bindings/store";
 
 export type { TitleAdjustments };
@@ -58,7 +59,7 @@ export function useSaveTitleAdjustments(profileId: number, contentId: string) {
     },
     onError: (_error, _adjustments, context) => {
       queryClient.setQueryData(queryKey, context?.previous ?? null);
-      toastManager.add({ type: "error", title: "Couldn’t keep that for this title" });
+      toastManager.add({ type: "error", title: t("Couldn’t keep that for this title") });
     },
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: adjustedTitlesQuery(profileId).queryKey }),

@@ -7,6 +7,7 @@ import { Artwork } from "@/components/media/artwork";
 import { useRovingItem } from "@/components/media/roving";
 import { openOnContextKey, TitleMenu } from "@/components/media/title-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { t } from "@/lib/i18n";
 import type { MenuTitle } from "@/lib/title-actions";
 import { usePrefetchTitle } from "@/lib/title-prefetch";
 import { cn } from "@/lib/utils";
@@ -194,7 +195,7 @@ export function WatchProgress({ value, className }: { value: number; className?:
           style={{ width: `${percent}%` }}
         />
       </div>
-      <span className="sr-only">{percent}% watched</span>
+      <span className="sr-only">{t("{percent}% watched", { percent })}</span>
     </>
   );
 }

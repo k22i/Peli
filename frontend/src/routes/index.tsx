@@ -37,6 +37,7 @@ import {
 import { browseTarget, isAnimeCatalog } from "@/lib/browse";
 import { useDownloads } from "@/lib/downloads";
 import { folderParams, folderPath } from "@/lib/folder";
+import { t } from "@/lib/i18n";
 import {
   collectionsQuery,
   homeLayoutQuery,
@@ -92,7 +93,7 @@ function Home() {
   usePullToRefresh(() => refreshSynced(client));
   return (
     <>
-      <h1 className="sr-only">Home</h1>
+      <h1 className="sr-only">{t("Home")}</h1>
       {profile ? <HomeRows profile={profile} /> : <HomeSkeleton />}
     </>
   );
@@ -138,7 +139,7 @@ function HomeRows({ profile }: { profile: Profile }) {
     return (
       noAddons || (
         <p className="p-8 text-center text-body text-muted-foreground">
-          Titles you save and watch show up here.
+          {t("Titles you save and watch show up here.")}
         </p>
       )
     );
@@ -179,7 +180,7 @@ function HomeRows({ profile }: { profile: Profile }) {
         <RowGroup>
           {watching.entries.length > 0 && (
             <Row
-              title="Continue watching"
+              title={t("Continue watching")}
               card="landscape"
               items={watching.entries}
               getKey={(entry) => entry.key}
@@ -211,10 +212,10 @@ function HomeRows({ profile }: { profile: Profile }) {
               }}
             >
               <Row
-                title="Your library"
+                title={t("Your library")}
                 action={
                   <Link to="/library" className={rowLinkClassName}>
-                    See all
+                    {t("See all")}
                     <ChevronRight aria-hidden />
                   </Link>
                 }
@@ -379,7 +380,13 @@ function CatalogHero({
           ?.focus({ preventScroll: true });
       }
       followDash.current = false;
-      setAnnounced(`${to + 1} of ${count}: ${metas[to]?.name ?? ""}`);
+      setAnnounced(
+        t("{position} of {total}: {name}", {
+          position: to + 1,
+          total: count,
+          name: metas[to]?.name ?? "",
+        }),
+      );
     }, ms);
   };
   const goLater = useEffectEvent((by: number) => go(by));
@@ -526,7 +533,7 @@ function CatalogHero({
     <>
       <PlayButton
         resume={entry?.kind === "resume"}
-        label={entry ? continueWatchingActionLabel(entry) : "Play"}
+        label={entry ? continueWatchingActionLabel(entry) : t("Play")}
         onClick={() => void playHero()}
       />
       <DetailsButton title={meta} />
@@ -679,7 +686,7 @@ function MarqueeDots({
           key={titles[dot]?.id ?? dot}
           type="button"
           data-marquee-dot
-          aria-label={`Show ${titles[dot]?.name ?? dot + 1}`}
+          aria-label={t("Show {name}", { name: titles[dot]?.name ?? dot + 1 })}
           aria-current={dot === index || undefined}
           onClick={() => onPick(dot)}
           className={cn(
@@ -716,7 +723,7 @@ function WatchingHero({
     <Hero
       size="feature"
       title={title}
-      eyebrow="Continue watching"
+      eyebrow={t("Continue watching")}
       meta={episode ? [<span key="episode">{episode}</span>] : []}
       synopsis={synopsis}
       backdrop={art}
@@ -743,7 +750,7 @@ function DetailsButton({ title }: { title: TitlePreview }) {
   return (
     <Button size="xl" variant="media" onClick={() => open(title)}>
       <Info />
-      Details
+      {t("Details")}
     </Button>
   );
 }
@@ -760,7 +767,7 @@ function PlayButton({
   return (
     <Button size="xl" variant="light" className="min-w-36 ios-compact:min-w-0" onClick={onClick}>
       {resume ? <RotateCcw /> : <Play className="fill-current" />}
-      {label ?? (resume ? "Resume" : "Play")}
+      {label ?? (resume ? t("Resume") : t("Play"))}
     </Button>
   );
 }
@@ -847,7 +854,7 @@ function CatalogRowView({
         action={
           target && (
             <Link to={target.to} search={{ catalog: target.catalog }} className={rowLinkClassName}>
-              Browse all
+              {t("Browse all")}
               <ChevronRight aria-hidden />
             </Link>
           )

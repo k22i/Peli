@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
 
+import { t } from "@/lib/i18n";
+
 // Where subtitles sit, as the player draws them: mpv puts the main ones, and
 // the screen draws the second line (dual subtitles) over the video, above them.
 // Both follow the same few numbers, which are mpv's own at its 720-line
@@ -32,7 +34,8 @@ export const nudgeSize = (size: number, by: number) =>
   clamp(Math.round(size + by), minSize, maxSize);
 
 // "At the bottom", "Raised 6 %".
-export const liftText = (lift: number) => (lift === 0 ? "At the bottom" : `Raised ${lift} %`);
+export const liftText = (lift: number) =>
+  lift === 0 ? t("At the bottom") : t("Raised {lift} %", { lift });
 
 // How much of the window's bottom the controls cover, in rem: the dock's top
 // edge and a gap. The mini player's dock is a smaller card.

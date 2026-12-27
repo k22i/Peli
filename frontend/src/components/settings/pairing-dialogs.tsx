@@ -20,6 +20,7 @@ import { ResponsiveSelect } from "@/components/ui/responsive-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { toastManager } from "@/components/ui/toast";
+import { t, tx } from "@/lib/i18n";
 import {
   appliedMessage,
   Pairing,
@@ -112,22 +113,26 @@ function AddDevice() {
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Add to another device</DialogTitle>
+        <DialogTitle>{t("Add to another device")}</DialogTitle>
         <DialogDescription>
           {sentTo
-            ? "Done."
+            ? t("Done.")
             : code
-              ? "Scan this code with Peli on the other device: Settings › Integrations › Copy from another device."
-              : "Copy SIMKL, AniList and the TMDB key to your other device over this Wi-Fi. Nothing passes through a server."}
+              ? t(
+                  "Scan this code with Peli on the other device: Settings › Integrations › Copy from another device.",
+                )
+              : t(
+                  "Copy SIMKL, AniList and the TMDB key to your other device over this Wi-Fi. Nothing passes through a server.",
+                )}
         </DialogDescription>
       </DialogHeader>
       <DialogPanel className="flex flex-col gap-5">
         {sentTo ? (
           <div className="flex flex-col items-center gap-3 text-center">
             <Check className="size-8 text-sun-ink" aria-hidden />
-            <p className="font-medium">Sent to {sentTo.deviceName}</p>
+            <p className="font-medium">{t("Sent to {name}", { name: sentTo.deviceName })}</p>
             <p className="text-body text-muted-foreground">
-              If that wasn’t you, disconnect SIMKL here and choose Everywhere.
+              {t("If that wasn’t you, disconnect SIMKL here and choose Everywhere.")}
             </p>
           </div>
         ) : code ? (
@@ -136,7 +141,9 @@ function AddDevice() {
           <Spinner className="mx-auto size-6 text-muted-foreground" />
         ) : nothing ? (
           <p className="text-body text-muted-foreground">
-            Nothing to send yet. Connect SIMKL or AniList on a profile here, or add a TMDB key.
+            {t(
+              "Nothing to send yet. Connect SIMKL or AniList on a profile here, or add a TMDB key.",
+            )}
           </p>
         ) : (
           <div className="flex flex-col gap-3">
@@ -146,8 +153,8 @@ function AddDevice() {
                 id={`pair-profile-${p.profileId}`}
                 label={p.name}
                 description={[
-                  [p.simkl && "SIMKL", p.anilist && "AniList"].filter(Boolean).join(" and "),
-                  p.localOnly && "the other device picks a profile for it",
+                  serviceNames(p.simkl, p.anilist),
+                  p.localOnly && t("the other device picks a profile for it"),
                 ]
                   .filter(Boolean)
                   .join(" · ")}
@@ -158,20 +165,20 @@ function AddDevice() {
             {offer.data?.tmdbKey && (
               <ChoiceRow
                 id="pair-tmdb"
-                label="TMDB key"
-                description="For logos, backdrops and cast photos."
+                label={t("TMDB key")}
+                description={t("For logos, backdrops and cast photos.")}
                 checked={withTmdb}
                 onChange={setTmdb}
               />
             )}
-            <p className="text-small text-muted-foreground">Kids profiles are never sent.</p>
+            <p className="text-small text-muted-foreground">{t("Kids profiles are never sent.")}</p>
           </div>
         )}
         {problem && <ProblemAlert problem={problem} />}
       </DialogPanel>
       <DialogFooter>
         <DialogClose render={<Button type="button" variant="ghost" />}>
-          {sentTo ? "Close" : "Cancel"}
+          {sentTo ? t("Close") : t("Cancel")}
         </DialogClose>
         {!sentTo && !code && isIOS() && !nothing && (
           <Button
@@ -182,7 +189,7 @@ function AddDevice() {
             onClick={() => scan.mutate()}
           >
             <ScanLine />
-            Scan a Mac’s code
+            {t("Scan a Mac’s code")}
           </Button>
         )}
         {!sentTo && (!code || expired || problem) && !nothing && (
@@ -193,7 +200,7 @@ function AddDevice() {
             onClick={() => start.mutate()}
           >
             {code ? <RefreshCw /> : null}
-            {code ? "New code" : "Show code"}
+            {code ? t("New code") : t("Show code")}
           </Button>
         )}
       </DialogFooter>
@@ -236,6 +243,12 @@ function ChoiceRow({
   );
 }
 
+// The services a profile has, or would have replaced; "" for neither.
+function serviceNames(simkl: unknown, anilist: unknown): string {
+  if (simkl && anilist) return t("SIMKL and AniList");
+  return simkl ? "SIMKL" : anilist ? "AniList" : "";
+}
+
 // The QR code, the phrase (a Mac sending), and the countdown.
 function ShowCode({
   code,
@@ -253,26 +266,29 @@ function ShowCode({
       <div className="relative size-52 rounded-2xl bg-white p-3">
         <img
           src={qrImage(code.size, code.path)}
-          alt="Pairing code"
+          alt={t("Pairing code")}
           className={expired ? "size-full opacity-15 blur-[2px]" : "size-full"}
         />
         {expired && (
           <p className="absolute inset-0 m-auto flex items-center justify-center font-medium text-neutral-900">
-            The code expired
+            {t("The code expired")}
           </p>
         )}
       </div>
       {sending && code.phrase && !expired && (
         <div className="flex flex-col items-center gap-1 text-center">
-          <p className="text-small text-muted-foreground">On another Mac, type these words:</p>
+          <p className="text-small text-muted-foreground">
+            {t("On another Mac, type these words:")}
+          </p>
           <p className="font-mono text-lg font-medium select-text">{code.phrase}</p>
         </div>
       )}
       {!expired && (
         <p className="flex items-center gap-2 text-body text-muted-foreground">
           <Spinner className="size-4" aria-hidden />
-          Waiting for the other device ·{" "}
-          <span className="tabular-nums">{formatLeft(secondsLeft)}</span>
+          {tx("Waiting for the other device · {left}", {
+            left: <span className="tabular-nums">{formatLeft(secondsLeft)}</span>,
+          })}
         </p>
       )}
     </div>
@@ -295,7 +311,7 @@ function ProblemAlert({ problem }: { problem: PairingProblem }) {
               onClick={() => void Shell.OpenAppSettings()}
             >
               <Settings2 />
-              Open Settings
+              {t("Open Settings")}
             </Button>
           )}
         </AlertDescription>
@@ -357,26 +373,27 @@ function ScanToCopy({ onSummary }: { onSummary: (s: Summary) => void }) {
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Copy from another device</DialogTitle>
+        <DialogTitle>{t("Copy from another device")}</DialogTitle>
         <DialogDescription>
-          On the device that has your connections, open Settings › Integrations › Add to another
-          device, then scan its code. Both need the same Wi-Fi.
+          {t(
+            "On the device that has your connections, open Settings › Integrations › Add to another device, then scan its code. Both need the same Wi-Fi.",
+          )}
         </DialogDescription>
       </DialogHeader>
       <DialogPanel className="flex flex-col gap-4">
         {scan.isPending && (
           <p className="flex items-center gap-2 text-body text-muted-foreground">
             <Spinner className="size-4" aria-hidden />
-            Copying…
+            {t("Copying…")}
           </p>
         )}
         {problem && <ProblemAlert problem={problem} />}
       </DialogPanel>
       <DialogFooter>
-        <DialogClose render={<Button type="button" variant="ghost" />}>Cancel</DialogClose>
+        <DialogClose render={<Button type="button" variant="ghost" />}>{t("Cancel")}</DialogClose>
         <Button type="button" loading={scan.isPending} onClick={() => scan.mutate()}>
           <ScanLine />
-          Scan code
+          {t("Scan code")}
         </Button>
       </DialogFooter>
     </>
@@ -414,10 +431,11 @@ function ShowToCopy({ onSummary }: { onSummary: (s: Summary) => void }) {
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Copy from another device</DialogTitle>
+        <DialogTitle>{t("Copy from another device")}</DialogTitle>
         <DialogDescription>
-          On your iPhone or iPad, open Settings › Integrations › Add to another device, tap Scan a
-          Mac’s code, and point it at this code. Both need the same Wi-Fi.
+          {t(
+            "On your iPhone or iPad, open Settings › Integrations › Add to another device, tap Scan a Mac’s code, and point it at this code. Both need the same Wi-Fi.",
+          )}
         </DialogDescription>
       </DialogHeader>
       <DialogPanel className="flex flex-col gap-5">
@@ -435,7 +453,7 @@ function ShowToCopy({ onSummary }: { onSummary: (s: Summary) => void }) {
             }}
           >
             <label htmlFor="pair-phrase" className="text-small text-muted-foreground">
-              Copying from another Mac? Type the six words it shows.
+              {t("Copying from another Mac? Type the six words it shows.")}
             </label>
             <div className="flex gap-2">
               <Input
@@ -446,7 +464,7 @@ function ShowToCopy({ onSummary }: { onSummary: (s: Summary) => void }) {
                 autoCorrect="off"
                 autoCapitalize="none"
                 spellCheck={false}
-                placeholder="six words"
+                placeholder={t("six words")}
               />
               <Button
                 type="submit"
@@ -454,7 +472,7 @@ function ShowToCopy({ onSummary }: { onSummary: (s: Summary) => void }) {
                 disabled={phrase.trim().split(/\s+/).length < 6}
                 loading={typed.isPending}
               >
-                Copy
+                {t("Copy")}
               </Button>
             </div>
           </form>
@@ -462,11 +480,11 @@ function ShowToCopy({ onSummary }: { onSummary: (s: Summary) => void }) {
         {problem && <ProblemAlert problem={problem} />}
       </DialogPanel>
       <DialogFooter>
-        <DialogClose render={<Button type="button" variant="ghost" />}>Cancel</DialogClose>
+        <DialogClose render={<Button type="button" variant="ghost" />}>{t("Cancel")}</DialogClose>
         {(expired || start.error || wait.error) && (
           <Button type="button" loading={start.isPending} onClick={() => start.mutate()}>
             <RefreshCw />
-            New code
+            {t("New code")}
           </Button>
         )}
       </DialogFooter>
@@ -483,14 +501,14 @@ function ConfirmCopy({ summary, onDone }: { summary: Summary; onDone: () => void
   );
   const [tmdb, setTmdb] = useState(summary.tmdbKey);
   const clash = useMemo(() => {
-    const chosen = Object.values(targets).filter((t) => t !== 0);
+    const chosen = Object.values(targets).filter((id) => id !== 0);
     return new Set(chosen).size !== chosen.length;
   }, [targets]);
-  const anything = Object.values(targets).some((t) => t !== 0) || tmdb;
+  const anything = Object.values(targets).some((id) => id !== 0) || tmdb;
   const confirm = useMutation({
     mutationFn: () =>
       Pairing.Confirm({
-        targets: Object.fromEntries(Object.entries(targets).filter(([, t]) => t !== 0)),
+        targets: Object.fromEntries(Object.entries(targets).filter(([, id]) => id !== 0)),
         tmdbKey: tmdb,
       }),
     onSuccess: (applied) => {
@@ -501,24 +519,24 @@ function ConfirmCopy({ summary, onDone }: { summary: Summary; onDone: () => void
     },
   });
   const problem = pairingProblem(confirm.error, false);
-  const from = summary.sender.deviceName || "your other device";
+  const from = summary.sender.deviceName || t("your other device");
 
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Copy from {from}?</DialogTitle>
+        <DialogTitle>{t("Copy from {name}?", { name: from })}</DialogTitle>
         <DialogDescription>
-          Choose where each profile’s connections go. Kids profiles are never copied.
+          {t("Choose where each profile’s connections go. Kids profiles are never copied.")}
         </DialogDescription>
       </DialogHeader>
       <DialogPanel className="flex flex-col gap-4">
         {sent.map((p) => {
           const target = targets[p.index] ?? 0;
           const choice = (p.choices ?? []).find((c) => c.profileId === target);
-          const replaces = [
-            choice?.simkl && p.simklUser && "SIMKL",
-            choice?.anilist && p.anilistUser && "AniList",
-          ].filter(Boolean);
+          const replaces = serviceNames(
+            choice?.simkl && p.simklUser,
+            choice?.anilist && p.anilistUser,
+          );
           const id = `pair-target-${p.index}`;
           return (
             <div key={p.index} className="flex flex-col gap-1.5">
@@ -535,20 +553,23 @@ function ConfirmCopy({ summary, onDone }: { summary: Summary; onDone: () => void
                       value: String(c.profileId),
                       label: c.name,
                     })),
-                    { value: "0", label: "Skip" },
+                    { value: "0", label: t("Skip") },
                   ]}
                   value={String(target)}
                   onValueChange={(next) =>
                     next !== null && setTargets({ ...targets, [p.index]: Number(next) })
                   }
-                  title={`Where ${p.name} goes`}
+                  title={t("Where {name} goes", { name: p.name })}
                   aria-labelledby={`${id}-label`}
                   className="w-36"
                 />
               </div>
-              {replaces.length > 0 && (
+              {replaces !== "" && (
                 <p className="text-small text-muted-foreground">
-                  Replaces {choice?.name}’s {replaces.join(" and ")} connection here.
+                  {t("Replaces {name}’s {services} connection here.", {
+                    name: choice?.name ?? "",
+                    services: replaces,
+                  })}
                 </p>
               )}
             </div>
@@ -557,11 +578,11 @@ function ConfirmCopy({ summary, onDone }: { summary: Summary; onDone: () => void
         {summary.tmdbKey && (
           <ChoiceRow
             id="pair-take-tmdb"
-            label="TMDB key"
+            label={t("TMDB key")}
             description={
               summary.replacesTmdbKey
-                ? "Replaces the key on this device."
-                : "For logos, backdrops and cast photos."
+                ? t("Replaces the key on this device.")
+                : t("For logos, backdrops and cast photos.")
             }
             checked={tmdb}
             onChange={setTmdb}
@@ -569,20 +590,20 @@ function ConfirmCopy({ summary, onDone }: { summary: Summary; onDone: () => void
         )}
         {clash && (
           <p className="text-small text-destructive-foreground">
-            Two profiles are going to the same profile here. Pick another, or skip one.
+            {t("Two profiles are going to the same profile here. Pick another, or skip one.")}
           </p>
         )}
         {problem && <ProblemAlert problem={problem} />}
       </DialogPanel>
       <DialogFooter>
-        <DialogClose render={<Button type="button" variant="ghost" />}>Cancel</DialogClose>
+        <DialogClose render={<Button type="button" variant="ghost" />}>{t("Cancel")}</DialogClose>
         <Button
           type="button"
           disabled={clash || !anything}
           loading={confirm.isPending}
           onClick={() => confirm.mutate()}
         >
-          Copy
+          {t("Copy")}
         </Button>
       </DialogFooter>
     </>

@@ -1,5 +1,6 @@
 import { ImageOffIcon, Loader2Icon } from "lucide-react";
 
+import { t } from "@/lib/i18n";
 import type { PreviewImage } from "@/lib/previews";
 import { cn } from "@/lib/utils";
 
@@ -41,7 +42,7 @@ export function PreviewFrame({
       {preview.failed ? (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/40 text-white/80">
           <ImageOffIcon aria-hidden className="size-5" />
-          <span className="text-[0.6875rem] font-semibold">No preview</span>
+          <span className="text-[0.6875rem] font-semibold">{t("No preview")}</span>
         </div>
       ) : (
         preview.loading && (

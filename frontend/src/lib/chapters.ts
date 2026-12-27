@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import type { PlayerState } from "@/lib/player";
 
 // The file's chapters (Go's State.chapters, mpv's chapter-list): the More
@@ -38,5 +39,5 @@ export function nextChapter(
 
 // "Opening Credits", or "Chapter 3" for one without a name.
 export function chapterName(chapter: Chapter, index: number): string {
-  return chapter.title.trim() || `Chapter ${index + 1}`;
+  return chapter.title.trim() || t("Chapter {number}", { number: index + 1 });
 }

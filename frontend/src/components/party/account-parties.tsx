@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { toastManager } from "@/components/ui/toast";
+import { t, tn } from "@/lib/i18n";
 import {
   errorCode,
   mediaLabel,
@@ -28,10 +29,10 @@ export function AccountParties() {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-small font-[590] text-muted-foreground">On this account</p>
+        <p className="text-small font-[590] text-muted-foreground">{t("On this account")}</p>
         <Button variant="ghost" size="sm" disabled={fetching} onClick={() => void refresh()}>
           <RefreshCw aria-hidden className={fetching ? "motion-safe:animate-spin" : undefined} />
-          Refresh
+          {t("Refresh")}
         </Button>
       </div>
       {pending ? (
@@ -40,11 +41,12 @@ export function AccountParties() {
         </div>
       ) : parties.length === 0 ? (
         <p className="text-small text-muted-foreground">
-          No one on this account is watching together right now. Start something and press W to host
-          one.
+          {t(
+            "No one on this account is watching together right now. Start something and press W to host one.",
+          )}
         </p>
       ) : (
-        <ul aria-label="Parties on this account" className="flex flex-col gap-2">
+        <ul aria-label={t("Parties on this account")} className="flex flex-col gap-2">
           {parties.map((party) => (
             <AccountPartyRow key={party.id} party={party} />
           ))}
@@ -64,7 +66,7 @@ function AccountPartyRow({ party }: { party: AccountParty }) {
       setJoining(false);
       toastManager.add({
         type: "error",
-        title: "Couldn’t join the watch party",
+        title: t("Couldn’t join the watch party"),
         description: partyProblem(errorCode(error)),
       });
     });
@@ -86,9 +88,11 @@ function AccountPartyRow({ party }: { party: AccountParty }) {
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="truncate text-body font-[590]">{mediaLabel(party.media)}</p>
         <p className="truncate text-small text-muted-foreground">
-          {party.host ? `Hosted by ${party.host} · ` : ""}
+          {party.host ? `${t("Hosted by {host}", { host: party.host })} · ` : ""}
           <span className="tnum">
-            {party.members} of {party.maxMembers} seats
+            {tn(party.maxMembers, "{members} of {count} seat", "{members} of {count} seats", {
+              members: party.members,
+            })}
           </span>
         </p>
       </div>
@@ -99,7 +103,7 @@ function AccountPartyRow({ party }: { party: AccountParty }) {
         onClick={submit}
       >
         {joining ? <Spinner /> : <Users />}
-        {full ? "Full" : "Join"}
+        {full ? t("Full") : t("Join")}
       </Button>
     </li>
   );

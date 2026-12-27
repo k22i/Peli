@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { viaProxy } from "@/lib/artwork-url";
 import { castProblem, useCast, useCastActions, type CastState } from "@/lib/cast";
+import { t, tn } from "@/lib/i18n";
 import { formatTime, latestOnly, useAhead } from "@/lib/player";
 import { cn } from "@/lib/utils";
 
@@ -61,7 +62,7 @@ function Bar({ state }: { state: CastState }) {
   const [dragged, setDragged] = useState<number>();
   const [sendVolume] = useState(() => latestOnly(async (to: number) => actions.setVolume(to)));
 
-  const tv = state.device?.name ?? "the TV";
+  const tv = state.device?.name;
   const failed = state.status === "error";
   const over = failed || state.status === "ended";
   const connecting = state.status === "connecting" || state.status === "loading";
@@ -69,14 +70,24 @@ function Bar({ state }: { state: CastState }) {
   const status = failed
     ? castProblem(state.error)
     : state.status === "ended"
-      ? `Finished on ${tv}`
+      ? tv === undefined
+        ? t("Finished on the TV")
+        : t("Finished on {tv}", { tv })
       : state.status === "connecting"
-        ? `Connecting to ${tv}…`
+        ? tv === undefined
+          ? t("Connecting to the TV…")
+          : t("Connecting to {tv}…", { tv })
         : state.status === "loading"
-          ? `Loading on ${tv}…`
+          ? tv === undefined
+            ? t("Loading on the TV…")
+            : t("Loading on {tv}…", { tv })
           : state.status === "buffering"
-            ? `Buffering on ${tv}…`
-            : `Playing on ${tv}`;
+            ? tv === undefined
+              ? t("Buffering on the TV…")
+              : t("Buffering on {tv}…", { tv })
+            : tv === undefined
+              ? t("Playing on the TV")
+              : t("Playing on {tv}", { tv });
   const known = state.duration > 0;
   const at = dragged ?? position;
   const seek = (to: number) => {
@@ -88,7 +99,7 @@ function Bar({ state }: { state: CastState }) {
   return (
     <section
       ref={measure}
-      aria-label="Playing on a TV"
+      aria-label={t("Playing on a TV")}
       className={cn(
         "material-bar hairline fixed end-3 start-[calc(var(--ipad-sidebar,0px)+0.75rem)] bottom-(--cast-bar-bottom) z-30 mx-auto flex max-w-2xl flex-col gap-2 rounded-3xl p-3 shadow-pop",
         "starting:opacity-0 motion-safe:transition-[translate,opacity] motion-safe:duration-300 motion-safe:starting:translate-y-4",
@@ -125,10 +136,10 @@ function Bar({ state }: { state: CastState }) {
         </div>
         {failed && actions.canRetry() && (
           <Button variant="secondary" onClick={() => actions.retry(state.position)}>
-            Try again
+            {t("Try again")}
           </Button>
         )}
-        <Control label={over ? "Close" : "Stop playing on the TV"} onClick={actions.stop}>
+        <Control label={over ? t("Close") : t("Stop playing on the TV")} onClick={actions.stop}>
           <X />
         </Control>
       </div>
@@ -137,12 +148,17 @@ function Bar({ state }: { state: CastState }) {
           <div className="flex items-center gap-2 text-small tnum">
             <span className="min-w-[5ch]">{formatTime(at)}</span>
             <Range
-              label="Seek"
+              label={t("Seek")}
               value={known ? Math.min(at, state.duration) : 0}
               max={known ? state.duration : 1}
               step={skip}
               disabled={!known || connecting}
-              text={(value) => `${formatTime(value)} of ${formatTime(state.duration)}`}
+              text={(value) =>
+                t("{position} of {duration}", {
+                  position: formatTime(value),
+                  duration: formatTime(state.duration),
+                })
+              }
               onChange={setDragged}
               onCommit={(to) => {
                 setDragged(undefined);
@@ -156,14 +172,14 @@ function Bar({ state }: { state: CastState }) {
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2">
             <Control
-              label={`Back ${skip} seconds`}
+              label={tn(skip, "Back {count} second", "Back {count} seconds")}
               onClick={() => seek(position - skip)}
               disabled={!known || connecting}
             >
               <RotateCcw />
             </Control>
             <Control
-              label={paused ? "Play" : "Pause"}
+              label={paused ? t("Play") : t("Pause")}
               disabled={connecting}
               onClick={() => {
                 setPaused(!paused);
@@ -174,7 +190,7 @@ function Bar({ state }: { state: CastState }) {
               {paused ? <Play className="fill-current" /> : <Pause className="fill-current" />}
             </Control>
             <Control
-              label={`Forward ${skip} seconds`}
+              label={tn(skip, "Forward {count} second", "Forward {count} seconds")}
               onClick={() => seek(position + skip)}
               disabled={!known || connecting}
             >
@@ -182,7 +198,7 @@ function Bar({ state }: { state: CastState }) {
             </Control>
             <div className="ms-auto flex items-center gap-1">
               <Control
-                label={muted ? "Unmute" : "Mute"}
+                label={muted ? t("Unmute") : t("Mute")}
                 onClick={() => {
                   setMuted(!muted);
                   actions.setMuted(!muted);
@@ -191,11 +207,11 @@ function Bar({ state }: { state: CastState }) {
                 {muted ? <VolumeX /> : <Volume2 />}
               </Control>
               <Range
-                label="TV volume"
+                label={t("TV volume")}
                 value={muted ? 0 : volume}
                 max={1}
                 step={0.05}
-                text={(value) => `${Math.round(value * 100)} %`}
+                text={(value) => t("{percent} %", { percent: Math.round(value * 100) })}
                 onChange={(to) => {
                   setVolume(to);
                   sendVolume(to);

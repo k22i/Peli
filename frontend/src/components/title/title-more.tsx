@@ -28,6 +28,7 @@ import {
 import type { Meta, Video } from "@/lib/addon-protocol";
 import { downloadState, pressDownload, type TitleDownloads } from "@/lib/download-pick";
 import { statusOf, statusText } from "@/lib/downloads";
+import { t } from "@/lib/i18n";
 import { openURL } from "@/lib/open-url";
 import { ratingValues, titleRef, useTrackingControls } from "@/lib/tracking";
 
@@ -84,14 +85,14 @@ export function TitleMoreMenu({
         popupClassName="w-60"
         align="end"
         trigger={{
-          render: <Button variant="media" size="icon-xl" aria-label="More" />,
+          render: <Button variant="media" size="icon-xl" aria-label={t("More")} />,
           children: <Ellipsis />,
         }}
       >
         {trailer && !profile.kids && (
           <ResponsiveMenuItem onClick={() => void openURL(trailer)}>
             <Film />
-            Trailer
+            {t("Trailer")}
           </ResponsiveMenuItem>
         )}
         {download && <DownloadItems download={download} />}
@@ -106,16 +107,16 @@ export function TitleMoreMenu({
             }}
           >
             {onWatchlist ? <BookmarkCheck /> : <Bookmark />}
-            {onWatchlist ? "On watchlist" : "Add to watchlist"}
+            {onWatchlist ? t("On watchlist") : t("Add to watchlist")}
           </ResponsiveMenuItem>
         )}
         {available && (
           <ResponsiveMenuSub
-            title="Rate"
+            title={t("Rate")}
             label={
               <>
                 <Star className={rating > 0 ? "fill-current" : undefined} />
-                {rating > 0 ? `Your rating: ${rating}` : "Rate"}
+                {rating > 0 ? t("Your rating: {rating}", { rating }) : t("Rate")}
               </>
             }
           >
@@ -133,7 +134,7 @@ export function TitleMoreMenu({
               <>
                 <ResponsiveMenuSeparator />
                 <ResponsiveMenuItem onClick={() => setRating.mutate(0)}>
-                  Clear rating
+                  {t("Clear rating")}
                 </ResponsiveMenuItem>
               </>
             )}
@@ -141,7 +142,7 @@ export function TitleMoreMenu({
         )}
         <ResponsiveMenuItem disabled={markDisabled} onClick={onToggleWatched}>
           {watched ? <EyeOff /> : <Eye />}
-          {watched ? "Mark unwatched" : "Mark watched"}
+          {watched ? t("Mark unwatched") : t("Mark watched")}
         </ResponsiveMenuItem>
         {canShare() && (
           <ResponsiveMenuItem
@@ -150,7 +151,7 @@ export function TitleMoreMenu({
             }
           >
             <Share />
-            Share
+            {t("Share")}
           </ResponsiveMenuItem>
         )}
       </ResponsiveMenu>
@@ -181,7 +182,7 @@ function DownloadItems({ download }: { download: MenuDownload }) {
         onClick={() => pressDownload(state, download.downloads)}
       >
         <ArrowDown />
-        {finding ? state.control.label : "Download"}
+        {finding ? state.control.label : t("Download")}
       </ResponsiveMenuItem>
     );
   }
@@ -195,12 +196,12 @@ function DownloadItems({ download }: { download: MenuDownload }) {
       {(status === "paused" || status === "failed") && (
         <ResponsiveMenuItem onClick={() => pressDownload(state, download.downloads)}>
           <RotateCcw />
-          Resume download
+          {t("Resume download")}
         </ResponsiveMenuItem>
       )}
       <ResponsiveMenuItem onClick={() => void download.downloads.actions.remove([record.id])}>
         <Trash2 />
-        Remove download
+        {t("Remove download")}
       </ResponsiveMenuItem>
     </>
   );

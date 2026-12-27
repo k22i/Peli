@@ -52,6 +52,7 @@ import { endsAt, endsAtLabel, remainingSeconds, useClock } from "@/lib/ends-at";
 import { useLoadedAddons } from "@/lib/home";
 import { libraryQuery } from "@/lib/library";
 import { openURL } from "@/lib/open-url";
+import { t } from "@/lib/i18n";
 import { usePlay } from "@/lib/playback";
 import { currentProfileQuery } from "@/lib/profile";
 import { warmRanking } from "@/lib/ranking";
@@ -179,9 +180,11 @@ function LoadFailed({ onRetry }: { onRetry: () => void }) {
     <div className="pt-16">
       <Notice
         icon={Clapperboard}
-        title="Couldn’t load this title"
-        description="None of your addons answered for it. They may be down, or you may be offline."
-        action={<Button onClick={onRetry}>Try again</Button>}
+        title={t("Couldn’t load this title")}
+        description={t(
+          "None of your addons answered for it. They may be down, or you may be offline.",
+        )}
+        action={<Button onClick={onRetry}>{t("Try again")}</Button>}
       />
     </div>
   );
@@ -252,9 +255,11 @@ function LoadedTitle({
     if (allMain.length > 1) {
       toastManager.add({
         type: "success",
-        title: nextWatched ? `Marked ${meta.name} watched` : `Marked ${meta.name} unwatched`,
+        title: nextWatched
+          ? t("Marked {name} watched", { name: meta.name })
+          : t("Marked {name} unwatched", { name: meta.name }),
         actionProps: {
-          children: "Undo",
+          children: t("Undo"),
           onClick: () => {
             void (async () => {
               const prevKeys = new Set(
@@ -309,7 +314,7 @@ function LoadedTitle({
               </Button>
             )}
             <RoundAction
-              label={saved ? "In library" : "Add to library"}
+              label={saved ? t("In library") : t("Add to library")}
               disabled={
                 library === undefined || saveToLibrary.isPending || removeFromLibrary.isPending
               }
@@ -318,7 +323,7 @@ function LoadedTitle({
               {saved ? <Check /> : <Plus />}
             </RoundAction>
             <RoundAction
-              label={watched ? "Watched" : "Mark watched"}
+              label={watched ? t("Watched") : t("Mark watched")}
               disabled={setWatched.isPending || (series && mainEpisodes(list).length === 0)}
               onClick={toggleWatched}
             >
@@ -354,7 +359,7 @@ function LoadedTitle({
                 A kids profile doesn't leave the app. */}
             {!compact && art?.trailer && !profile.kids && (
               <RoundAction
-                label="Trailer"
+                label={t("Trailer")}
                 disabled={false}
                 onClick={() => void openURL(art.trailer!)}
               >
@@ -485,17 +490,20 @@ function RemoveDownloadDialog({
     <AlertDialog open={download !== undefined} onOpenChange={onOpenChange}>
       <AlertDialogPopup>
         <AlertDialogHeader>
-          <AlertDialogTitle>Remove the download?</AlertDialogTitle>
+          <AlertDialogTitle>{t("Remove the download?")}</AlertDialogTitle>
           <AlertDialogDescription>
             {download
-              ? `${downloadLabel(download)} is deleted from this device. You can download it again from the stream list.`
+              ? t(
+                  "{name} is deleted from this device. You can download it again from the stream list.",
+                  { name: downloadLabel(download) },
+                )
               : ""}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
+          <AlertDialogClose render={<Button variant="ghost" />}>{t("Cancel")}</AlertDialogClose>
           <Button variant="destructive" onClick={onConfirm}>
-            Remove
+            {t("Remove")}
           </Button>
         </AlertDialogFooter>
       </AlertDialogPopup>

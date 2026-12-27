@@ -31,6 +31,7 @@ import {
 import { toastManager } from "@/components/ui/toast";
 import { profilesQuery, useSwitchProfile } from "@/lib/account";
 import { feature } from "@/lib/features";
+import { t } from "@/lib/i18n";
 import { currentPlatform, isTouch } from "@/lib/platform";
 import { useCurrentProfile } from "@/lib/profile";
 
@@ -47,14 +48,14 @@ export function ProfileMenu() {
   return (
     <>
       <ResponsiveMenu
-        label={`Profile: ${profile.name}`}
+        label={t("Profile: {name}", { name: profile.name })}
         header={<ProfileHeading profile={profile} sheet />}
         side="bottom"
         align="end"
         sideOffset={8}
         popupClassName="w-72"
         trigger={{
-          "aria-label": `Profile: ${profile.name}`,
+          "aria-label": t("Profile: {name}", { name: profile.name }),
           className:
             "group/profile flex items-center gap-1.5 rounded-full p-0.5 pe-2 pointer-coarse:min-h-11 pointer-coarse:ps-2 outline-none transition-colors duration-(--duration-fast) hover:bg-foreground/8 focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-foreground/10",
           children: (
@@ -76,12 +77,12 @@ export function ProfileMenu() {
               onClick={() => ask(parentSteps(profile), () => void navigate({ to: "/addons" }))}
             >
               <Puzzle />
-              Addons
+              {t("Addons")}
             </ResponsiveMenuItem>
           ) : (
             <ResponsiveMenuLinkItem render={<Link to="/addons" />}>
               <Puzzle />
-              Addons
+              {t("Addons")}
             </ResponsiveMenuLinkItem>
           )}
           {/* Watch parties (ADR-0051) need a Nuvio profile, and kids
@@ -89,7 +90,7 @@ export function ProfileMenu() {
           {feature("party") && profile.signedIn && !profile.kids && (
             <ResponsiveMenuLinkItem render={<Link to="/party" />}>
               <PartyPopper />
-              Watch party
+              {t("Watch party")}
             </ResponsiveMenuLinkItem>
           )}
           {/* The app shell's shortcut. */}
@@ -98,7 +99,7 @@ export function ProfileMenu() {
             aria-keyshortcuts={mac ? "Meta+Comma" : "Control+Comma"}
           >
             <Settings />
-            Settings
+            {t("Settings")}
             {!isTouch() && <ResponsiveMenuShortcut>{mac ? "⌘," : "Ctrl+,"}</ResponsiveMenuShortcut>}
           </ResponsiveMenuLinkItem>
         </ResponsiveMenuGroup>
@@ -108,14 +109,14 @@ export function ProfileMenu() {
             render={<Link to="/sign-in" search={{ reason: "session-ended" }} />}
           >
             <LogIn />
-            Sign in again
+            {t("Sign in again")}
           </ResponsiveMenuLinkItem>
         )}
         {/* Guests (#23) can sign in later; their profile stays as it is. */}
         {!profile.signedIn && !profile.sessionEnded && (
           <ResponsiveMenuLinkItem render={<Link to="/sign-in" />}>
             <LogIn />
-            Sign in to Nuvio
+            {t("Sign in to Nuvio")}
           </ResponsiveMenuLinkItem>
         )}
         {/* After a session ended, signing out still removes the account's
@@ -123,7 +124,7 @@ export function ProfileMenu() {
         {(profile.signedIn || profile.sessionEnded) && (
           <ResponsiveMenuItem onClick={() => setSigningOut(true)}>
             <LogOut />
-            Sign out
+            {t("Sign out")}
           </ResponsiveMenuItem>
         )}
       </ResponsiveMenu>
@@ -175,10 +176,10 @@ function ProfileHeading({
 
 // The header's second line: whose profile it is and how it syncs.
 function statusLine(profile: { kids: boolean; signedIn: boolean; sessionEnded: boolean }): string {
-  if (profile.kids) return "Kids profile";
-  if (profile.signedIn) return "Signed in to Nuvio";
-  if (profile.sessionEnded) return "Session ended";
-  return "Not signed in";
+  if (profile.kids) return t("Kids profile");
+  if (profile.signedIn) return t("Signed in to Nuvio");
+  if (profile.sessionEnded) return t("Session ended");
+  return t("Not signed in");
 }
 
 // Every profile on this device, the current one checked (#24). Picking one
@@ -197,7 +198,10 @@ function SwitchProfileMenu({ currentId }: { currentId: number | undefined }) {
     ask(pinSteps(current, profile, "switch"), () =>
       switchProfile.mutate(profile, {
         onError: () => {
-          toastManager.add({ type: "error", title: `Couldn’t switch to ${profile.name}` });
+          toastManager.add({
+            type: "error",
+            title: t("Couldn’t switch to {name}", { name: profile.name }),
+          });
         },
       }),
     );
@@ -206,12 +210,12 @@ function SwitchProfileMenu({ currentId }: { currentId: number | undefined }) {
   return (
     <>
       <ResponsiveMenuSub
-        title="Switch profile"
+        title={t("Switch profile")}
         popupClassName="w-56"
         label={
           <>
             <Users />
-            Switch profile
+            {t("Switch profile")}
           </>
         }
       >
@@ -228,7 +232,7 @@ function SwitchProfileMenu({ currentId }: { currentId: number | undefined }) {
         <ResponsiveMenuSeparator />
         <ResponsiveMenuLinkItem render={<Link to="/profiles" search={{ manage: true }} />}>
           <UserCog />
-          Manage profiles
+          {t("Manage profiles")}
         </ResponsiveMenuLinkItem>
       </ResponsiveMenuSub>
       {dialog}

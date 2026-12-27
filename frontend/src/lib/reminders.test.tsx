@@ -27,7 +27,6 @@ vi.mock("@bindings/store", () => ({
     CacheGet: async (key: string) => cache.get(key) ?? "",
     CacheSet: async (key: string, value: string) => void cache.set(key, value),
     CacheDelete: async (key: string) => void cache.delete(key),
-    Profiles: () => Promise.resolve([{ id: 1 }]),
     Watched: () => Promise.resolve([]),
     FinishedProgress: () => Promise.resolve([]),
   },
@@ -163,15 +162,6 @@ describe("ReminderSync", () => {
       await vi.advanceTimersByTimeAsync(100);
     });
     expect(scheduled().at(-1)).toEqual([1, []]);
-  });
-
-  it("clears the reminders of a profile that is gone", async () => {
-    const kept = { spoilers: false, locked: false, checked: {}, reminders: [] };
-    cache.set("reminders", JSON.stringify({ 1: kept, 7: kept }));
-    settings(false);
-    await start();
-    expect(scheduled()).toContainEqual([7, []]);
-    expect(cache.get("reminders") ?? "").not.toContain('"7"');
   });
 
   it("leaves the schedule alone while details haven't loaded", async () => {

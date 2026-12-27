@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { profilesQuery } from "@/lib/account";
 import { backupContents, useOpenBackup, useRestoreBackup, useSaveBackup } from "@/lib/backup";
+import { t } from "@/lib/i18n";
 import { useCurrentProfile } from "@/lib/profile";
 import { useCompactShell } from "@/lib/shell-mode";
 
@@ -34,22 +35,22 @@ export function BackupRows({ profileId }: { profileId: number }) {
   if (profile.kids) return null;
 
   const restoreHelp = profile.guest
-    ? "Merges a backup file into this profile."
+    ? t("Merges a backup file into this profile.")
     : hasGuest
-      ? "Nuvio keeps this profile; to restore a backup, choose Switch profile, then Guest."
-      : "Nuvio keeps this profile; to restore a backup, sign out and continue as a guest.";
+      ? t("Nuvio keeps this profile; to restore a backup, choose Switch profile, then Guest.")
+      : t("Nuvio keeps this profile; to restore a backup, sign out and continue as a guest.");
 
   return (
-    <SettingsGroup title="Backup">
+    <SettingsGroup title={t("Backup")}>
       <SettingRow
         id="backup-save"
-        label="Save a backup"
-        description="Library, progress and settings, in a file you keep."
+        label={t("Save a backup")}
+        description={t("Library, progress and settings, in a file you keep.")}
       >
         <Button
           variant="outline"
           size="sm"
-          aria-label="Save a backup"
+          aria-label={t("Save a backup")}
           loading={save.isPending}
           onClick={() => {
             // Off each time: including addons is a choice made per file.
@@ -57,28 +58,28 @@ export function BackupRows({ profileId }: { profileId: number }) {
             setSaving(true);
           }}
         >
-          Save
+          {t("Save")}
         </Button>
       </SettingRow>
-      <SettingRow id="backup-restore" label="Restore a backup" description={restoreHelp}>
+      <SettingRow id="backup-restore" label={t("Restore a backup")} description={restoreHelp}>
         <Button
           variant="outline"
           size="sm"
-          aria-label="Restore a backup"
+          aria-label={t("Restore a backup")}
           aria-describedby="backup-restore-description"
           disabled={!profile.guest}
           loading={open.isPending}
           onClick={() => open.mutate(undefined, { onSuccess: setOpened })}
         >
-          Restore
+          {t("Restore")}
         </Button>
       </SettingRow>
 
       <Question
         open={saving}
         onClose={() => setSaving(false)}
-        title="Save a backup"
-        description="Your library, progress, watched marks and settings."
+        title={t("Save a backup")}
+        description={t("Your library, progress, watched marks and settings.")}
         action={
           <Button
             onClick={() => {
@@ -86,17 +87,17 @@ export function BackupRows({ profileId }: { profileId: number }) {
               save.mutate(addons);
             }}
           >
-            Save
+            {t("Save")}
           </Button>
         }
       >
         <div className="flex items-center justify-between gap-4">
           <div className="flex flex-col gap-0.5">
             <span id="backup-addons-label" className="type-item">
-              Include addons
+              {t("Include addons")}
             </span>
             <p id="backup-addons-description" className="text-small text-muted-foreground">
-              Addon addresses can contain your debrid key, so keep the file private.
+              {t("Addon addresses can contain your debrid key, so keep the file private.")}
             </p>
           </div>
           <Switch
@@ -111,10 +112,12 @@ export function BackupRows({ profileId }: { profileId: number }) {
       <Question
         open={opened !== null}
         onClose={() => setOpened(null)}
-        title="Restore this backup?"
+        title={t("Restore this backup?")}
         description={
           opened &&
-          `${backupContents(opened)} Settings are replaced; library and progress are merged.`
+          t("{contents} Settings are replaced; library and progress are merged.", {
+            contents: backupContents(opened),
+          })
         }
         action={
           <Button
@@ -124,7 +127,7 @@ export function BackupRows({ profileId }: { profileId: number }) {
               opened && restore.mutate(opened.token, { onSettled: () => setOpened(null) })
             }
           >
-            Restore
+            {t("Restore")}
           </Button>
         }
       />
@@ -154,7 +157,7 @@ function Question({
   };
   const cancel = (
     <Button variant="ghost" onClick={onClose}>
-      Cancel
+      {t("Cancel")}
     </Button>
   );
 

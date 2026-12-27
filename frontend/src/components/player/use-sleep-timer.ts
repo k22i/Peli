@@ -1,16 +1,26 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import type { PlaybackControls } from "@/components/player/use-playback-controls";
+import { t } from "@/lib/i18n";
 import { Player } from "@/lib/player";
 import {
   fadeFor,
   fadedVolume,
-  sleepChoices,
   sleepLeft,
   sleepOff,
   sleepTimerFor,
+  type SleepChoice,
   type SleepTimer,
 } from "@/lib/sleep-timer";
+
+// What picking a choice says.
+const picked: Record<SleepChoice, string> = {
+  off: t("Sleep timer off"),
+  episode: t("Sleep timer: end of episode"),
+  "15": t("Sleep timer: 15 minutes"),
+  "30": t("Sleep timer: 30 minutes"),
+  "60": t("Sleep timer: 60 minutes"),
+};
 
 // The sleep timer (More): the volume fades over its last seconds, then
 // playback pauses and the volume comes back for the next play.
@@ -67,7 +77,7 @@ export function useSleepTimer({
         Player.SetPaused(true).catch(() => {});
       }
       unfade();
-      setNotice({ text: "The sleep timer paused playback" });
+      setNotice({ text: t("The sleep timer paused playback") });
       return;
     }
     if (left > fadeFor || paused || muted) return unfade();
@@ -82,12 +92,9 @@ export function useSleepTimer({
     },
     [],
   );
-  const changeSleep = (choice: (typeof sleepChoices)[number]["value"]) => {
+  const changeSleep = (choice: SleepChoice) => {
     onSleepChange(sleepTimerFor(choice, fileKey, Date.now()));
-    const name = sleepChoices.find((each) => each.value === choice)?.name ?? "";
-    setNotice({
-      text: choice === "off" ? "Sleep timer off" : `Sleep timer: ${name.toLowerCase()}`,
-    });
+    setNotice({ text: picked[choice] });
   };
   return { sleepFor, changeSleep };
 }

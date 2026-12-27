@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { downloadsQuery, playableQuery, statusOf, type Download } from "@/lib/downloads";
 import { useLoadedAddons } from "@/lib/home";
+import { t } from "@/lib/i18n";
 import { skipSegments, useOnlineSegments, type Segment } from "@/lib/markers";
 import { countdownFrom, nextEpisode } from "@/lib/next-episode";
 import type { PlayerState, Watching } from "@/lib/player";
@@ -125,7 +126,7 @@ function nextDownloadedEpisode(
   if (!match) return undefined;
   return {
     id: match.videoId,
-    title: match.episodeName || `Episode ${match.episode}`,
+    title: match.episodeName || t("Episode {number}", { number: match.episode }),
     season: match.season,
     episode: match.episode,
   };

@@ -4,6 +4,7 @@ import { PinOff, X } from "lucide-react";
 import { PartyChat } from "@/components/party/party-chat";
 import { PartyPanel } from "@/components/party/party-panel";
 import { Button } from "@/components/ui/button";
+import { t } from "@/lib/i18n";
 import { useParty, type SharedStream } from "@/lib/party";
 import { deviceSettingsQuery, useSaveDeviceSettings } from "@/lib/settings";
 import { useCompactShell } from "@/lib/shell-mode";
@@ -60,23 +61,23 @@ export function PartyDock({
   const party = useParty()?.party ?? undefined;
   return (
     <aside
-      aria-label="Watch party"
+      aria-label={t("Watch party")}
       data-slot="party-dock"
       // The player is white-on-dark: the dock is too, as the sheet is.
       className="material-bar dark flex h-full w-[22rem] flex-col overflow-hidden border-s border-white/10 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-foreground"
     >
       <header className="flex shrink-0 items-center gap-1 py-2 ps-4 pe-2">
-        <h2 className="min-w-0 flex-1 truncate text-body font-[650]">Watch party</h2>
+        <h2 className="min-w-0 flex-1 truncate text-body font-[650]">{t("Watch party")}</h2>
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="Undock"
-          title="Undock"
+          aria-label={t("Undock")}
+          title={t("Undock")}
           onClick={() => setDocked(false)}
         >
           <PinOff />
         </Button>
-        <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose}>
+        <Button variant="ghost" size="icon-sm" aria-label={t("Close")} onClick={onClose}>
           <X />
         </Button>
       </header>
@@ -98,7 +99,7 @@ export function PartyDock({
         </div>
       ) : (
         <p className="px-4 pb-4 text-small text-muted-foreground">
-          Nobody’s in a party. Press W to start one or join with a code.
+          {t("Nobody’s in a party. Press W to start one or join with a code.")}
         </p>
       )}
     </aside>

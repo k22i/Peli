@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { t } from "@/lib/i18n";
 import { lastPartyQuery, useForgetLastParty, useGoBackToParty } from "@/lib/party";
 import { profileKnown, useCurrentProfile } from "@/lib/profile";
 
@@ -18,7 +19,9 @@ export function GoBackCard() {
   const forget = useForgetLastParty();
   const [joining, setJoining] = useState(false);
   if (!last || profile.kids) return null;
-  const heading = `Go back to ${last.title || "your watch party"}`;
+  const heading = last.title
+    ? t("Go back to {title}", { title: last.title })
+    : t("Go back to your watch party");
   return (
     <section
       aria-label={heading}
@@ -36,10 +39,10 @@ export function GoBackCard() {
           }}
         >
           {joining && <Spinner />}
-          Join
+          {t("Join")}
         </Button>
         <Button variant="ghost" className="pointer-coarse:min-h-11" onClick={forget}>
-          Dismiss
+          {t("Dismiss")}
         </Button>
       </div>
     </section>

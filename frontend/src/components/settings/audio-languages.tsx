@@ -4,6 +4,7 @@ import { useState } from "react";
 import { SettingRow } from "@/components/settings/settings-section";
 import { Button } from "@/components/ui/button";
 import { ResponsiveSelect } from "@/components/ui/responsive-select";
+import { locale, t } from "@/lib/i18n";
 import {
   addLanguage,
   audioLanguageLimit,
@@ -30,22 +31,28 @@ export function AudioLanguagesRow({
   const [announcement, setAnnouncement] = useState("");
   const full = value.length >= audioLanguageLimit;
   const items = [
-    { value: "", label: "Add a language" },
+    { value: "", label: t("Add a language") },
     ...languages
       .filter((code) => !value.includes(code))
       .map((code) => ({ value: code, label: languageName(code) }))
-      .toSorted((a, b) => a.label.localeCompare(b.label)),
+      .toSorted((a, b) => a.label.localeCompare(b.label, locale())),
   ];
 
   const move = (code: string, by: -1 | 1) => {
     const next = moveLanguage(value, code, by);
     if (next.join() === value.join()) return;
     onChange(next);
-    setAnnouncement(`${languageName(code)} is number ${next.indexOf(code) + 1} of ${next.length}`);
+    setAnnouncement(
+      t("{name} is number {position} of {total}", {
+        name: languageName(code),
+        position: next.indexOf(code) + 1,
+        total: next.length,
+      }),
+    );
   };
   const remove = (code: string) => {
     onChange(removeLanguage(value, code));
-    setAnnouncement(`${languageName(code)} removed`);
+    setAnnouncement(t("{name} removed", { name: languageName(code) }));
     // The buttons that held focus are gone: the add control is the next stop.
     document.getElementById(addId)?.focus();
   };
@@ -54,8 +61,10 @@ export function AudioLanguagesRow({
     <>
       <SettingRow
         id="audio-languages"
-        label="Audio languages"
-        description="Streams in the first language rank highest, then the next. Playback starts with the first the video has; with none, the original."
+        label={t("Audio languages")}
+        description={t(
+          "Streams in the first language rank highest, then the next. Playback starts with the first the video has; with none, the original.",
+        )}
       >
         <ResponsiveSelect
           items={items}
@@ -64,7 +73,12 @@ export function AudioLanguagesRow({
           onValueChange={(next) => {
             if (!next) return;
             onChange(addLanguage(value, next));
-            setAnnouncement(`${languageName(next)} added, number ${value.length + 1}`);
+            setAnnouncement(
+              t("{name} added, number {position}", {
+                name: languageName(next),
+                position: value.length + 1,
+              }),
+            );
           }}
 
           id={addId}
@@ -74,7 +88,10 @@ export function AudioLanguagesRow({
         />
       </SettingRow>
       {value.length > 0 && (
-        <ol aria-label="Audio languages, most preferred first" className="flex flex-col divide-y">
+        <ol
+          aria-label={t("Audio languages, most preferred first")}
+          className="flex flex-col divide-y"
+        >
           {value.map((code, index) => {
             const name = languageName(code);
             return (
@@ -86,7 +103,7 @@ export function AudioLanguagesRow({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={`Move ${name} earlier`}
+                  aria-label={t("Move {name} earlier", { name })}
                   aria-disabled={index === 0}
                   className="aria-disabled:opacity-40"
                   onClick={() => move(code, -1)}
@@ -96,7 +113,7 @@ export function AudioLanguagesRow({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={`Move ${name} later`}
+                  aria-label={t("Move {name} later", { name })}
                   aria-disabled={index === value.length - 1}
                   className="aria-disabled:opacity-40"
                   onClick={() => move(code, 1)}
@@ -106,7 +123,7 @@ export function AudioLanguagesRow({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={`Remove ${name}`}
+                  aria-label={t("Remove {name}", { name })}
                   onClick={() => remove(code)}
                 >
                   <XIcon />

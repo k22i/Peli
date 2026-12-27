@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Users } from "lucide-react";
 
+import { t, tn } from "@/lib/i18n";
 import { useParty, usePartyChat } from "@/lib/party";
 
 // A pill beside the profile menu while this device is in a watch party
@@ -15,7 +16,16 @@ export function PartyStatus() {
   return (
     <Link
       to="/party"
-      aria-label={`Watch party, ${count} ${count === 1 ? "person" : "people"}${unread > 0 ? `, ${unread} unread` : ""}`}
+      aria-label={
+        unread > 0
+          ? tn(
+              count,
+              "Watch party, {count} person, {unread} unread",
+              "Watch party, {count} people, {unread} unread",
+              { unread },
+            )
+          : tn(count, "Watch party, {count} person", "Watch party, {count} people")
+      }
       className="relative flex h-7 items-center gap-1.5 rounded-full bg-sun/14 px-2.5 text-small font-[590] text-sun-ink outline-none transition-colors hover:bg-sun/22 focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:top-1/2 pointer-coarse:after:h-11 pointer-coarse:after:-translate-y-1/2 pointer-coarse:after:content-[''] [&_svg]:size-3.5 [&_svg]:shrink-0"
     >
       <Users aria-hidden />
@@ -23,7 +33,7 @@ export function PartyStatus() {
         {count}
       </span>
       <span aria-hidden className="hidden lg:inline">
-        Watch party
+        {t("Watch party")}
       </span>
       {unread > 0 && (
         <span

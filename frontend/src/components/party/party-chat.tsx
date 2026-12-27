@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "re
 
 import { ProfileAvatar } from "@/components/account/profile-avatar";
 import { Button } from "@/components/ui/button";
+import { locale, t } from "@/lib/i18n";
 import {
   activityText,
   Party,
@@ -19,7 +20,7 @@ import { cn } from "@/lib/utils";
 const maxLength = 500;
 
 // "2:04 PM", in this device's own conventions.
-const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const clock = new Intl.DateTimeFormat(locale(), { hour: "numeric", minute: "2-digit" });
 
 // The party's chat: oldest at the top, the newest kept in view as they come
 // unless the user scrolled up to read. While it shows, nothing counts as
@@ -73,7 +74,7 @@ export function PartyChat({ className }: { className?: string }) {
       <div
         ref={list}
         role="log"
-        aria-label="Chat"
+        aria-label={t("Chat")}
         aria-live="polite"
         onScroll={(event) => {
           const el = event.currentTarget;
@@ -84,9 +85,9 @@ export function PartyChat({ className }: { className?: string }) {
         {items.length === 0 ? (
           <div className="m-auto flex max-w-60 flex-col items-center gap-2 py-10 text-center">
             <MessagesSquare aria-hidden className="size-6 text-muted-foreground" />
-            <p className="text-body font-[590]">No messages yet</p>
+            <p className="text-body font-[590]">{t("No messages yet")}</p>
             <p className="text-small text-muted-foreground">
-              Only people in this party can see the chat.
+              {t("Only people in this party can see the chat.")}
             </p>
           </div>
         ) : (
@@ -110,8 +111,8 @@ export function PartyChat({ className }: { className?: string }) {
       </div>
       <form onSubmit={send} className="flex items-center gap-2 border-t border-foreground/8 pt-3">
         <input
-          aria-label="Message"
-          placeholder="Message"
+          aria-label={t("Message")}
+          placeholder={t("Message")}
           value={draft}
           maxLength={maxLength}
           onChange={(event) => setDraft(event.target.value)}
@@ -126,7 +127,7 @@ export function PartyChat({ className }: { className?: string }) {
           type="submit"
           size="icon-lg"
           className="rounded-full pointer-coarse:min-h-11 pointer-coarse:min-w-11"
-          aria-label="Send"
+          aria-label={t("Send")}
           disabled={!draft.trim()}
         >
           <SendHorizontal />
@@ -186,7 +187,7 @@ function ChatMessage({ message, grouped }: { message: Message; grouped: boolean 
             className="flex items-center gap-1 px-2 text-[0.6875rem] font-[590] text-destructive-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
           >
             <RotateCw aria-hidden className="size-3" />
-            Not sent. Try again
+            {t("Not sent. Try again")}
           </button>
         )}
       </div>

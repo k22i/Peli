@@ -68,6 +68,7 @@ import {
   useDownloads,
 } from "@/lib/downloads";
 import { useLoadedAddons } from "@/lib/home";
+import { t, tn } from "@/lib/i18n";
 import { usePlay } from "@/lib/playback";
 import { currentProfileQuery } from "@/lib/profile";
 import { collapsedTiers, type Candidate, type RankedView, type Tier } from "@/lib/ranking";
@@ -139,9 +140,9 @@ const jumpLabels: Partial<Record<Tier, string>> = { "Low quality": "CAM / TS" };
 
 export function jumpTargets(rows: readonly ListRow[]): Jump[] {
   return rows.flatMap((row, index): Jump[] => {
-    if (row.kind === "top") return [{ index, key: "top", label: "Top pick", count: null }];
+    if (row.kind === "top") return [{ index, key: "top", label: t("Top pick"), count: null }];
     if (row.kind !== "group") return [];
-    const label = jumpLabels[row.tier] ?? row.tier;
+    const label = jumpLabels[row.tier] ?? tierLabel(row.tier);
     return [{ index, key: `group:${row.tier}`, label, count: row.count }];
   });
 }
@@ -400,7 +401,7 @@ export function StreamList({
           {empty}
           <ol
             ref={list}
-            aria-label="Streams"
+            aria-label={t("Streams")}
             className="relative px-page"
             style={{ height: virtualizer.getTotalSize() }}
           >
@@ -476,7 +477,7 @@ function JumpStrip({
   onJump: (jump: Jump) => void;
 }) {
   return (
-    <nav aria-label="Stream groups">
+    <nav aria-label={t("Stream groups")}>
       <ScrollRail>
         <ul className="flex shrink-0 items-center gap-1">
           {jumps.map((jump, index) => {
@@ -543,8 +544,8 @@ type RowProps = {
 };
 
 const groupNotes: Partial<Record<Tier, string>> = {
-  "Low quality": "Filmed in a cinema: real, but poor picture and sound",
-  "Likely fake": "Another episode, another year, too small or not a video",
+  "Low quality": t("Filmed in a cinema: real, but poor picture and sound"),
+  "Likely fake": t("Another episode, another year, too small or not a video"),
 };
 
 // A quality group's heading: its name and how many streams it holds. The
@@ -602,7 +603,7 @@ function GroupHeading({
 function streamName(candidate: Candidate) {
   const { parsed } = candidate;
   return {
-    quality: resolutionLabel(parsed) ?? "Unknown quality",
+    quality: resolutionLabel(parsed) ?? t("Unknown quality"),
     source: sourceLabel(parsed),
   };
 }
@@ -645,10 +646,10 @@ function StreamRow({
     <button
       type="button"
       tabIndex={rowProps.tabIndex}
-      aria-label="File name"
+      aria-label={t("File name")}
       aria-expanded={named}
       aria-controls={named ? nameId : undefined}
-      title="File name (I)"
+      title={t("File name (I)")}
       onClick={onToggleName}
       onFocus={rowProps.onFocus}
       onKeyDown={rowProps.onKeyDown}
@@ -674,7 +675,7 @@ function StreamRow({
               className="-m-1 flex min-w-0 flex-1 cursor-pointer flex-col items-start gap-2 rounded-2xl p-1 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span className="flex items-center gap-2 text-small font-semibold text-sun-ink">
-                <span className="type-eyebrow">Top pick</span>
+                <span className="type-eyebrow">{t("Top pick")}</span>
                 {note && (
                   <>
                     <span aria-hidden>·</span>
@@ -686,7 +687,7 @@ function StreamRow({
                     <span aria-hidden>·</span>
                     <span className="flex items-center gap-1">
                       <History aria-hidden className="size-3.5" />
-                      Same source as last time
+                      {t("Same source as last time")}
                     </span>
                   </>
                 )}
@@ -718,7 +719,7 @@ function StreamRow({
             className="flex h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-full bg-sun text-[0.9375rem] font-[620] text-sun-foreground shadow-[0_8px_24px_-10px_var(--sun)] outline-none transition-[scale,filter] duration-(--duration-fast) focus-visible:ring-2 focus-visible:ring-ring motion-safe:active:scale-[0.98]"
           >
             <Play aria-hidden className="size-4 fill-current" />
-            Play
+            {t("Play")}
           </button>
         </div>
         {named && <RawNames id={nameId} candidate={candidate} />}
@@ -789,7 +790,7 @@ function StreamRow({
           >
             <span className="flex min-w-0 flex-1 flex-col items-start gap-2.5">
               <span className="flex items-center gap-2 text-small font-semibold text-sun-ink">
-                <span className="type-eyebrow">Top pick</span>
+                <span className="type-eyebrow">{t("Top pick")}</span>
                 {note && (
                   <>
                     <span aria-hidden>·</span>
@@ -801,7 +802,7 @@ function StreamRow({
                     <span aria-hidden>·</span>
                     <span className="flex items-center gap-1">
                       <History aria-hidden className="size-3.5" />
-                      Same source as last time
+                      {t("Same source as last time")}
                     </span>
                   </>
                 )}
@@ -829,7 +830,7 @@ function StreamRow({
               className="hidden h-12 shrink-0 items-center gap-2.5 rounded-full bg-sun px-6 text-[0.9375rem] font-[620] text-sun-foreground shadow-[0_8px_24px_-10px_var(--sun)] transition-[scale,filter] duration-(--duration-fast) group-hover/top:brightness-105 sm:flex"
             >
               <Play className="size-4 fill-current" />
-              Play
+              {t("Play")}
               <Kbd className="bg-sun-foreground/16 text-sun-foreground">P</Kbd>
             </span>
           </button>
@@ -875,7 +876,7 @@ function Playing() {
   return (
     <span className="flex items-center gap-1 text-small font-semibold text-sun-ink">
       <Play aria-hidden className="size-3.5 fill-current" />
-      Playing
+      {t("Playing")}
     </span>
   );
 }
@@ -883,7 +884,7 @@ function Playing() {
 function PartyMatched() {
   return (
     <span className="shrink-0 rounded-full bg-sun/14 px-2 py-0.5 text-[0.75rem] font-[590] text-sun-ink">
-      Matches party’s file
+      {t("Matches party’s file")}
     </span>
   );
 }
@@ -1002,11 +1003,9 @@ function Facts({ candidate, className }: { candidate: Candidate; className?: str
     sizeText(parsed),
     bitrateLabel(parsed, runtime),
     languagesLabel(parsed),
-    alternates.length === 1
-      ? "1 more copy"
-      : alternates.length > 1
-        ? `${alternates.length} more copies`
-        : null,
+    alternates.length > 0
+      ? tn(alternates.length, "{count} more copy", "{count} more copies")
+      : null,
   ].filter(Boolean);
   if (facts.length === 0) return null;
   return (
@@ -1026,11 +1025,9 @@ function Details({ candidate, addon }: { candidate: Candidate; addon: string }) 
     sizeText(parsed),
     bitrateLabel(parsed, runtime),
     languagesLabel(parsed),
-    alternates.length === 1
-      ? "1 more copy"
-      : alternates.length > 1
-        ? `${alternates.length} more copies`
-        : null,
+    alternates.length > 0
+      ? tn(alternates.length, "{count} more copy", "{count} more copies")
+      : null,
   ].filter(Boolean);
   return (
     <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-muted-foreground">
@@ -1063,18 +1060,18 @@ function RawNames({ id, candidate }: { id: string; candidate: Candidate }) {
         </ul>
       ) : (
         <p className="min-w-0 flex-1 text-body text-muted-foreground">
-          The addon doesn’t name the file.
+          {t("The addon doesn’t name the file.")}
         </p>
       )}
       {names.length > 0 && (
         <button
           type="button"
-          aria-label={copied ? "Copied" : "Copy file name"}
-          title={copied ? "Copied" : "Copy file name"}
+          aria-label={copied ? t("Copied") : t("Copy file name")}
+          title={copied ? t("Copied") : t("Copy file name")}
           onClick={() =>
             void navigator.clipboard.writeText(names.join("\n")).then(
               () => setCopied(true),
-              () => toastManager.add({ type: "error", title: "Couldn’t copy the file name" }),
+              () => toastManager.add({ type: "error", title: t("Couldn’t copy the file name") }),
             )
           }
           className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground outline-none transition-colors hover:bg-foreground/8 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
@@ -1189,10 +1186,11 @@ function RowMenu({ candidate, children }: { candidate: Candidate; children: Reac
   const [removing, setRemoving] = useState<DownloadRecord | null>(null);
   // A torrent, a copy with no link, can't be downloaded at all (ADR-0064).
   if (!downloads || !downloadable(candidate.stream)) return <>{children}</>;
+  const quality = resolutionLabel(candidate.parsed);
   return (
     <>
       <ResponsiveContextMenu
-        label={`${resolutionLabel(candidate.parsed) ?? "Stream"} options`}
+        label={quality === null ? t("Stream options") : t("{quality} options", { quality })}
         popupClassName="material-pop w-60"
         items={
           <RowDownloadItems
@@ -1241,7 +1239,7 @@ function RowDownloadItems({
     return (
       <ResponsiveMenuItem disabled={starting} onClick={() => downloads.save(candidate)}>
         {starting ? <Spinner aria-hidden className="size-4" /> : <Download aria-hidden />}
-        {starting ? "Starting download…" : "Download this stream"}
+        {starting ? t("Starting download…") : t("Download this stream")}
       </ResponsiveMenuItem>
     );
   }
@@ -1254,7 +1252,7 @@ function RowDownloadItems({
       <>
         <ResponsiveMenuItem disabled>
           <Check aria-hidden />
-          Downloaded
+          {t("Downloaded")}
         </ResponsiveMenuItem>
         <ResponsiveMenuSeparator />
         {type && (
@@ -1269,18 +1267,18 @@ function RowDownloadItems({
             }
           >
             <Play aria-hidden />
-            Play downloaded copy
+            {t("Play downloaded copy")}
           </ResponsiveMenuItem>
         )}
         <ResponsiveMenuItem
           onClick={() => void navigate({ to: "/library", search: { view: "downloads" } })}
         >
           <Library aria-hidden />
-          Show in Library
+          {t("Show in Library")}
         </ResponsiveMenuItem>
         <ResponsiveMenuItem variant="destructive" onClick={() => onRemove(record)}>
           <Trash2 aria-hidden />
-          Remove download
+          {t("Remove download")}
         </ResponsiveMenuItem>
       </>
     );
@@ -1288,14 +1286,17 @@ function RowDownloadItems({
   // Where a partial download is: "Queued", "Downloading · 40 %", "Paused ·
   // 40 %", "Waiting for Wi-Fi", or what went wrong with it.
   const done = percent(record);
-  const progress = done === undefined ? "" : ` · ${done} %`;
   const text =
     status === "downloading"
-      ? `Downloading${progress}`
+      ? done === undefined
+        ? t("Downloading")
+        : t("Downloading · {percent} %", { percent: done })
       : status === "paused"
-        ? `Paused${progress}`
+        ? done === undefined
+          ? t("Paused")
+          : t("Paused · {percent} %", { percent: done })
         : status === "failed"
-          ? `Download failed: ${reasonText(record.reason)}`
+          ? t("Download failed: {reason}", { reason: reasonText(record.reason) })
           : statusText(record);
   const stopped = status === "paused" || status === "failed";
   return (
@@ -1308,24 +1309,24 @@ function RowDownloadItems({
       {stopped && (
         <ResponsiveMenuItem onClick={() => void actions.resume(record.id)}>
           <RotateCcw aria-hidden />
-          {status === "failed" ? "Retry download" : "Resume download"}
+          {status === "failed" ? t("Retry download") : t("Resume download")}
         </ResponsiveMenuItem>
       )}
       {status !== "failed" && (
         <ResponsiveMenuItem onClick={() => openDownloadTray()}>
           <Download aria-hidden />
-          Show downloads
+          {t("Show downloads")}
         </ResponsiveMenuItem>
       )}
       {!stopped && (
         <ResponsiveMenuItem onClick={() => void actions.pause(record.id)}>
           <Pause aria-hidden />
-          Pause download
+          {t("Pause download")}
         </ResponsiveMenuItem>
       )}
       <ResponsiveMenuItem variant="destructive" onClick={() => void actions.remove([record.id])}>
         <X aria-hidden />
-        Cancel download
+        {t("Cancel download")}
       </ResponsiveMenuItem>
     </>
   );
@@ -1351,15 +1352,18 @@ function RemoveDownloadDialog({
     <AlertDialog open onOpenChange={onOpenChange}>
       <AlertDialogPopup>
         <AlertDialogHeader>
-          <AlertDialogTitle>Remove the download?</AlertDialogTitle>
+          <AlertDialogTitle>{t("Remove the download?")}</AlertDialogTitle>
           <AlertDialogDescription>
-            {`${downloadLabel(download)} is deleted from this device. You can download it again from the stream list.`}
+            {t(
+              "{name} is deleted from this device. You can download it again from the stream list.",
+              { name: downloadLabel(download) },
+            )}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
+          <AlertDialogClose render={<Button variant="ghost" />}>{t("Cancel")}</AlertDialogClose>
           <Button variant="destructive" onClick={confirm}>
-            Remove
+            {t("Remove")}
           </Button>
         </AlertDialogFooter>
       </AlertDialogPopup>

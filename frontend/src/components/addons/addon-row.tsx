@@ -26,6 +26,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { type Manifest, manifestQuery } from "@/lib/addon-protocol";
+import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 // One installed addon in the manager (#38): its name, version, what it
@@ -119,7 +120,7 @@ export function AddonRow({
     >
       <button
         type="button"
-        aria-label={`Reorder ${name}`}
+        aria-label={t("Reorder {name}", { name })}
         aria-describedby="addon-reorder-help"
         className="mt-1 grid size-8 shrink-0 cursor-grab place-items-center rounded-lg text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
         onPointerDown={() => setArmed(true)}
@@ -159,7 +160,7 @@ export function AddonRow({
               v{manifest.data.version}
             </span>
           )}
-          {isBuiltinAddon(addon.url) && <StreamBadge>Built in</StreamBadge>}
+          {isBuiltinAddon(addon.url) && <StreamBadge>{t("Built in")}</StreamBadge>}
           {manifest.isPending && <Spinner className="size-3.5 self-center text-muted-foreground" />}
         </div>
         {manifest.data?.description && (
@@ -170,7 +171,9 @@ export function AddonRow({
         {manifest.data && <ManifestFacts manifest={manifest.data} />}
         {/* The host only: the path can hold the user's settings and keys. */}
         {isBuiltinAddon(addon.url) ? (
-          <span className="truncate text-small text-muted-foreground/80">On this device only</span>
+          <span className="truncate text-small text-muted-foreground/80">
+            {t("On this device only")}
+          </span>
         ) : (
           <span className="truncate tnum text-small text-muted-foreground/80">
             {host(addon.url)}
@@ -180,17 +183,17 @@ export function AddonRow({
           <p className="mt-1 flex items-start gap-1.5 text-body text-destructive-foreground">
             <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
             <span>
-              Couldn’t load its manifest. {manifest.error.message}{" "}
+              {t("Couldn’t load its manifest.")} {manifest.error.message}{" "}
               {isBuiltinAddon(addon.url)
-                ? "It stays installed."
-                : "It stays installed, here and on your other devices."}
+                ? t("It stays installed.")
+                : t("It stays installed, here and on your other devices.")}
             </span>
           </p>
         )}
       </div>
 
       <Switch
-        aria-label={`Use ${name}`}
+        aria-label={t("Use {name}", { name })}
         className="mt-2.5"
         checked={addon.enabled}
         onCheckedChange={actions.enable}
@@ -201,7 +204,15 @@ export function AddonRow({
         popupClassName="w-48"
         trigger={{
           className: "mt-1",
-          render: <Button variant="ghost" size="icon-sm" aria-label={`More for ${name}`} />,
+          // The configure dialog returns focus here by data-addon-more.
+          render: (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              data-addon-more
+              aria-label={t("More for {name}", { name })}
+            />
+          ),
           children: <Ellipsis aria-hidden />,
         }}
       >
@@ -209,31 +220,31 @@ export function AddonRow({
           <>
             <ResponsiveMenuItem onClick={() => actions.configure(manifest.data)}>
               <Settings2 aria-hidden />
-              Configure…
+              {t("Configure…")}
             </ResponsiveMenuItem>
             <ResponsiveMenuSeparator />
           </>
         )}
         <ResponsiveMenuItem disabled={index === 0} onClick={() => actions.move(0)}>
           <ArrowUpToLine aria-hidden />
-          Move to top
+          {t("Move to top")}
         </ResponsiveMenuItem>
         <ResponsiveMenuItem disabled={index === 0} onClick={() => actions.move(index - 1)}>
           <ArrowUp aria-hidden />
-          Move up
+          {t("Move up")}
         </ResponsiveMenuItem>
         <ResponsiveMenuItem disabled={index === count - 1} onClick={() => actions.move(index + 1)}>
           <ArrowDown aria-hidden />
-          Move down
+          {t("Move down")}
         </ResponsiveMenuItem>
         <ResponsiveMenuItem disabled={index === count - 1} onClick={() => actions.move(count - 1)}>
           <ArrowDownToLine aria-hidden />
-          Move to bottom
+          {t("Move to bottom")}
         </ResponsiveMenuItem>
         <ResponsiveMenuSeparator />
         <ResponsiveMenuItem variant="destructive" onClick={actions.remove}>
           <Trash2 aria-hidden />
-          Remove
+          {t("Remove")}
         </ResponsiveMenuItem>
       </ResponsiveMenu>
     </li>

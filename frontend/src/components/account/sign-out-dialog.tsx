@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { toastManager } from "@/components/ui/toast";
 import { parentSteps, usePinSteps } from "@/components/account/pin-dialog";
 import { useSignOut } from "@/lib/account";
+import { t } from "@/lib/i18n";
 import { thisDevice } from "@/lib/platform";
 import { useCurrentProfile } from "@/lib/profile";
 
@@ -36,12 +37,16 @@ export function SignOutDialog({
     signOut.mutate(undefined, {
       onSuccess: () => {
         onOpenChange(false);
-        toastManager.add({ type: "success", title: "Signed out of Nuvio" });
+        toastManager.add({ type: "success", title: t("Signed out of Nuvio") });
         // Home, or the welcome screen if no profiles are left.
         void navigate({ to: "/" });
       },
       onError: (error) => {
-        toastManager.add({ type: "error", title: "Couldn’t sign out", description: error.message });
+        toastManager.add({
+          type: "error",
+          title: t("Couldn’t sign out"),
+          description: error.message,
+        });
       },
     });
 
@@ -52,17 +57,18 @@ export function SignOutDialog({
       <AlertDialog open={open} onOpenChange={onOpenChange}>
         <AlertDialogPopup>
           <AlertDialogHeader>
-            <AlertDialogTitle>Sign out of Nuvio?</AlertDialogTitle>
+            <AlertDialogTitle>{t("Sign out of Nuvio?")}</AlertDialogTitle>
             <AlertDialogDescription>
-              Your Nuvio profiles are removed from {thisDevice()}, with their library and progress.
-              They come back when you sign in again. Changes still waiting to sync are sent first;
-              anything that can't be sent, such as when you are offline, is lost.
+              {t(
+                "Your Nuvio profiles are removed from {device}, with their library and progress. They come back when you sign in again. Changes still waiting to sync are sent first; anything that can't be sent, such as when you are offline, is lost.",
+                { device: thisDevice() },
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
+            <AlertDialogClose render={<Button variant="ghost" />}>{t("Cancel")}</AlertDialogClose>
             <Button variant="destructive" loading={signOut.isPending} onClick={confirm}>
-              Sign out
+              {t("Sign out")}
             </Button>
           </AlertDialogFooter>
         </AlertDialogPopup>

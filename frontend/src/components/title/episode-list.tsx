@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/responsive-menu";
 import { findingText } from "@/lib/download-pick";
 import { percent, statusOf, statusText } from "@/lib/downloads";
+import { locale, t } from "@/lib/i18n";
 import { useCompactShell } from "@/lib/shell-mode";
 import { episodeCode, isAired, type Episode, type TitleState } from "@/lib/title";
 import { cn } from "@/lib/utils";
@@ -38,7 +39,7 @@ const rowPx = 252;
 const rowCompactPx = 124;
 const gapPx = 8;
 
-const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+const date = new Intl.DateTimeFormat(locale(), { dateStyle: "medium" });
 
 // What an episode's context menu does beyond the row's own actions.
 export type EpisodeMenu = {
@@ -180,7 +181,7 @@ export function EpisodeList({
             size="sm"
             onClick={() => virtualizer.scrollToIndex(nextIndex, { align: "start" })}
           >
-            Jump to {episodeCode(nextEp)}
+            {t("Jump to {episode}", { episode: episodeCode(nextEp) })}
           </Button>
         </div>
       )}
@@ -267,7 +268,7 @@ function EpisodeRow({
   // An unaired episode has no download.
   const download = aired ? downloads?.of(episode) : undefined;
   const code = episodeCode(episode);
-  const title = episode.title || `Episode ${episode.episode}`;
+  const title = episode.title || t("Episode {number}", { number: episode.episode });
   const released = episode.released ? Date.parse(episode.released) : Number.NaN;
   const runtime = typeof episode["runtime"] === "string" ? episode["runtime"] : undefined;
   // "S1 · E3 · 52 min · 4 Mar 2008"; unaired, the air date takes the runtime's
@@ -275,8 +276,22 @@ function EpisodeRow({
   const line = [
     code,
     aired ? runtime : undefined,
-    Number.isNaN(released) ? undefined : `${aired ? "" : "Airs "}${date.format(released)}`,
+    Number.isNaN(released)
+      ? undefined
+      : aired
+        ? date.format(released)
+        : t("Airs {date}", { date: date.format(released) }),
   ].filter(Boolean);
+  // What the row is called: its code and title, then what has become of it.
+  let name = `${code}: ${title}`;
+  if (watched) name = t("{name}, watched", { name });
+  else if (entry) name = t("{name}, in progress", { name });
+  if (download) {
+    name =
+      statusOf(download) === "done"
+        ? t("{name}, downloaded", { name })
+        : t("{name}, downloading", { name });
+  }
 
   const row = (
     <div className="group/episode flex items-center gap-4 rounded-2xl p-3 ios-compact:gap-1 ios-compact:p-1.5 transition-[background-color,scale] duration-(--duration-fast) hover:bg-foreground/4 motion-safe:has-[[data-episode-index]:active]:scale-[0.995]">
@@ -284,9 +299,7 @@ function EpisodeRow({
         type="button"
         data-episode-index={index}
         disabled={!aired}
-        aria-label={`${code}: ${title}${
-          watched ? ", watched" : entry ? ", in progress" : ""
-        }${download ? (statusOf(download) === "done" ? ", downloaded" : ", downloading") : ""}`}
+        aria-label={name}
         onClick={onPlay}
         onKeyDown={(event) => {
           if (!openOnContextKey(event)) onKeyDown(event);
@@ -341,7 +354,7 @@ function EpisodeRow({
             {line.join(" · ")}
             {isNext && !watched && !entry && (
               <span className="rounded-full bg-sun/14 px-2 py-0.5 text-[0.6875rem] font-[590] text-sun-ink">
-                Up next
+                {t("Up next")}
               </span>
             )}
           </span>
@@ -366,8 +379,8 @@ function EpisodeRow({
         <Button
           variant="ghost"
           size="icon"
-          aria-label={`Reveal ${code}`}
-          title="Reveal the picture and description"
+          aria-label={t("Reveal {episode}", { episode: code })}
+          title={t("Reveal the picture and description")}
           className="opacity-70 group-hover/episode:opacity-100"
           onClick={(event) => {
             // The button goes once it's revealed: keep focus on the row (or
@@ -396,7 +409,7 @@ function EpisodeRow({
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={`More for ${code}`}
+                aria-label={t("More for {name}", { name: code })}
                 disabled={busy}
                 className="opacity-70 group-hover/episode:opacity-100"
               />
@@ -408,11 +421,11 @@ function EpisodeRow({
             <>
               <ResponsiveMenuItem onClick={() => menu.onPlayFromStart(episode)}>
                 <Play aria-hidden className="fill-current" />
-                Play from start
+                {t("Play from start")}
               </ResponsiveMenuItem>
               <ResponsiveMenuItem onClick={() => menu.onClearProgress(episode)}>
                 <X aria-hidden />
-                Clear progress
+                {t("Clear progress")}
               </ResponsiveMenuItem>
               <ResponsiveMenuSeparator />
             </>
@@ -420,12 +433,12 @@ function EpisodeRow({
           {downloads && <DownloadMenuItems episode={episode} downloads={downloads} />}
           <ResponsiveMenuItem onClick={() => onMark(!watched)}>
             {watched ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
-            {watched ? "Mark unwatched" : "Mark watched"}
+            {watched ? t("Mark unwatched") : t("Mark watched")}
           </ResponsiveMenuItem>
           {earlier !== undefined && (
             <ResponsiveMenuItem onClick={() => onMarkEarlier(!earlier)}>
               <Check aria-hidden />
-              {earlier ? "Mark earlier episodes unwatched" : "Mark earlier episodes watched"}
+              {earlier ? t("Mark earlier episodes unwatched") : t("Mark earlier episodes watched")}
             </ResponsiveMenuItem>
           )}
         </ResponsiveMenu>
@@ -446,12 +459,12 @@ function EpisodeRow({
         <>
           <ResponsiveMenuItem onClick={onPlay}>
             {entry ? <RotateCcw aria-hidden /> : <Play aria-hidden className="fill-current" />}
-            {entry ? "Resume" : "Play"}
+            {entry ? t("Resume") : t("Play")}
           </ResponsiveMenuItem>
           {entry && (
             <ResponsiveMenuItem onClick={() => menu.onPlayFromStart(episode)}>
               <Play aria-hidden className="fill-current" />
-              Play from start
+              {t("Play from start")}
             </ResponsiveMenuItem>
           )}
           {downloads && (
@@ -463,7 +476,7 @@ function EpisodeRow({
           <ResponsiveMenuSeparator />
           <ResponsiveMenuItem disabled={busy} onClick={() => onMark(!watched)}>
             {watched ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
-            {watched ? "Mark unwatched" : "Mark watched"}
+            {watched ? t("Mark unwatched") : t("Mark watched")}
           </ResponsiveMenuItem>
           {through !== undefined && (
             <ResponsiveMenuItem
@@ -471,7 +484,7 @@ function EpisodeRow({
               onClick={() => menu.onMarkThrough(episode, !through)}
             >
               <Check aria-hidden />
-              {through ? "Mark all up to here unwatched" : "Mark all up to here watched"}
+              {through ? t("Mark all up to here unwatched") : t("Mark all up to here watched")}
             </ResponsiveMenuItem>
           )}
           <ResponsiveMenuItem
@@ -479,14 +492,14 @@ function EpisodeRow({
             onClick={() => menu.onMarkSeason(!menu.seasonWatched)}
           >
             <Check aria-hidden />
-            {menu.seasonWatched ? "Mark season unwatched" : "Mark season watched"}
+            {menu.seasonWatched ? t("Mark season unwatched") : t("Mark season watched")}
           </ResponsiveMenuItem>
           {entry && (
             <>
               <ResponsiveMenuSeparator />
               <ResponsiveMenuItem onClick={() => menu.onClearProgress(episode)}>
                 <X aria-hidden />
-                Clear progress
+                {t("Clear progress")}
               </ResponsiveMenuItem>
             </>
           )}
@@ -550,7 +563,7 @@ function DownloadMenuItems({
     return (
       <ResponsiveMenuItem disabled={finding} onClick={() => downloads.download(episode)}>
         <ArrowDown aria-hidden />
-        {finding ? findingText : "Download"}
+        {finding ? findingText : t("Download")}
       </ResponsiveMenuItem>
     );
   }
@@ -565,12 +578,12 @@ function DownloadMenuItems({
       {stopped && (
         <ResponsiveMenuItem onClick={() => downloads.resume(download)}>
           <RotateCcw aria-hidden />
-          Resume download
+          {t("Resume download")}
         </ResponsiveMenuItem>
       )}
       <ResponsiveMenuItem onClick={() => downloads.remove(download)}>
         <Trash2 aria-hidden />
-        Remove download
+        {t("Remove download")}
       </ResponsiveMenuItem>
     </>
   );

@@ -49,6 +49,7 @@ import {
   MenuTrigger,
 } from "@/components/ui/menu";
 import { haptic } from "@/lib/haptics";
+import { t } from "@/lib/i18n";
 import { lastPointerType } from "@/lib/input-devices";
 import { useCompactShell } from "@/lib/shell-mode";
 import { cn } from "@/lib/utils";
@@ -700,7 +701,7 @@ export function ResponsiveMenuSub({
           <>
             <SheetRow data-sheet-focus={`back:${id}`} onClick={() => nav?.back()}>
               <ChevronLeft aria-hidden className="text-sun-ink!" />
-              <span className="text-sun-ink">Back</span>
+              <span className="text-sun-ink">{t("Back")}</span>
             </SheetRow>
             <SheetLabel>{title}</SheetLabel>
           </>

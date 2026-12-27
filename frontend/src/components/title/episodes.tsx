@@ -31,6 +31,7 @@ import {
 import { downloadSeason, downloadTarget, type TitleDownloads } from "@/lib/download-pick";
 import { downloadFor, formatBytes, statusOf } from "@/lib/downloads";
 import { haptic } from "@/lib/haptics";
+import { t, tn } from "@/lib/i18n";
 import type { Meta } from "@/lib/addon-protocol";
 import { useCompactShell } from "@/lib/shell-mode";
 import {
@@ -169,11 +170,11 @@ export function Episodes({
             id="episodes"
             className="col-start-1 row-start-1 ps-page font-display text-[2.25rem] leading-none motion-safe:transition-[padding,font-size] motion-safe:duration-(--duration-base) motion-safe:ease-out-soft group-data-stuck/header:ps-[calc(var(--spacing-page)+3.25rem)] group-data-stuck/header:text-[1.75rem] ios-compact:text-[1.375rem] ios-compact:group-data-stuck/header:ps-page ios-compact:group-data-stuck/header:text-[1.375rem]"
           >
-            Episodes
+            {t("Episodes")}
           </h2>
           {seasons.length > 1 && seasons.length <= chipSeasons ? (
             <ChipRail
-              aria-label="Seasons"
+              aria-label={t("Seasons")}
               railClassName="col-span-2 row-start-2"
               value={[String(season)]}
               onValueChange={(value: string[]) => {
@@ -204,7 +205,7 @@ export function Episodes({
                   <Button
                     variant="ghost"
                     size="icon-lg"
-                    aria-label={`More for ${seasonLabel(season)}`}
+                    aria-label={t("More for {name}", { name: seasonLabel(season) })}
                     className="col-start-2 row-start-1 me-1 size-11 sm:size-11"
                   />
                 ),
@@ -216,7 +217,7 @@ export function Episodes({
                 onClick={() => onMark(episodeMarks(meta, aired), !seasonWatched)}
               >
                 <Check />
-                {seasonWatched ? "Mark season unwatched" : "Mark season watched"}
+                {seasonWatched ? t("Mark season unwatched") : t("Mark season watched")}
               </ResponsiveMenuItem>
               {download && (
                 <SeasonDownloadItems
@@ -237,7 +238,7 @@ export function Episodes({
                 onClick={() => onMark(episodeMarks(meta, aired), !seasonWatched)}
               >
                 <Check className={seasonWatched ? "text-sun-ink opacity-100" : undefined} />
-                {seasonWatched ? "Mark season unwatched" : "Mark season watched"}
+                {seasonWatched ? t("Mark season unwatched") : t("Mark season watched")}
               </Button>
               {download && (
                 <SeasonDownloadButtons
@@ -351,7 +352,7 @@ function SeasonSelect({
         onChange(Number(next));
       }}
     >
-      <SelectTrigger aria-label="Season" className="w-44">
+      <SelectTrigger aria-label={t("Season")} className="w-44">
         <SelectValue />
       </SelectTrigger>
       <SelectPopup>
@@ -381,12 +382,12 @@ function SeasonDownloadItems({
         onClick={() => downloadSeason(download.downloads, meta, download.metaAddon, aired)}
       >
         <ArrowDown />
-        Download season
+        {t("Download season")}
       </ResponsiveMenuItem>
       {seasonDownloads.length > 0 && (
         <ResponsiveMenuItem onClick={() => onRemove(seasonDownloads)}>
           <Trash2 />
-          Remove season downloads
+          {t("Remove season downloads")}
         </ResponsiveMenuItem>
       )}
     </>
@@ -410,12 +411,12 @@ function SeasonDownloadButtons({
         onClick={() => downloadSeason(download.downloads, meta, download.metaAddon, aired)}
       >
         <ArrowDown />
-        Download season
+        {t("Download season")}
       </Button>
       {seasonDownloads.length > 0 && (
         <Button variant="ghost" onClick={() => onRemove(seasonDownloads)}>
           <Trash2 />
-          Remove season downloads
+          {t("Remove season downloads")}
         </Button>
       )}
     </>
@@ -447,11 +448,18 @@ function RemoveDownloadsDialog({
     (sum, item) => sum + (item.total > 0 ? item.total : item.bytes),
     0,
   );
-  const title = count <= 1 ? "Remove the download?" : `Remove ${count} downloads?`;
-  const detail =
-    totalBytes > 0
-      ? `Frees ${formatBytes(totalBytes)}. You’ll need a connection to download ${count <= 1 ? "it" : "them"} again.`
-      : `You’ll need a connection to download ${count <= 1 ? "it" : "them"} again.`;
+  const title =
+    count <= 1
+      ? t("Remove the download?")
+      : tn(count, "Remove {count} download?", "Remove {count} downloads?");
+  const size = totalBytes > 0 ? formatBytes(totalBytes) : undefined;
+  const detail = size
+    ? count <= 1
+      ? t("Frees {size}. You’ll need a connection to download it again.", { size })
+      : t("Frees {size}. You’ll need a connection to download them again.", { size })
+    : count <= 1
+      ? t("You’ll need a connection to download it again.")
+      : t("You’ll need a connection to download them again.");
   return (
     <AlertDialog open={items !== undefined} onOpenChange={(open) => !open && onCancel()}>
       <AlertDialogPopup>
@@ -460,14 +468,14 @@ function RemoveDownloadsDialog({
           <AlertDialogDescription>{detail}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogClose render={<Button variant="outline" />}>Cancel</AlertDialogClose>
+          <AlertDialogClose render={<Button variant="outline" />}>{t("Cancel")}</AlertDialogClose>
           <Button
             variant="destructive"
             onClick={() => {
               if (items) onConfirm(items);
             }}
           >
-            Remove
+            {t("Remove")}
           </Button>
         </AlertDialogFooter>
       </AlertDialogPopup>

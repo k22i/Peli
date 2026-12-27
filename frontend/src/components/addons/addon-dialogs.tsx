@@ -21,6 +21,7 @@ import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { type Manifest, manifestQuery } from "@/lib/addon-protocol";
 import { addonLink, configureUrl } from "@/lib/addons";
+import { t } from "@/lib/i18n";
 
 // Installing an addon by its address, and reconfiguring one (#38). Both read
 // the manifest first, fresh from the addon, and save nothing until it reads:
@@ -35,10 +36,10 @@ export function ManifestFacts({ manifest }: { manifest: Manifest }) {
   const resources = [...new Set(manifest.resources.map((r) => r.name))];
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 tnum text-small text-muted-foreground">
-      <dt className={label}>Types</dt>
-      <dd className="text-foreground/80">{manifest.types.join(", ") || "none"}</dd>
-      <dt className={label}>Resources</dt>
-      <dd className="text-foreground/80">{resources.join(", ") || "none"}</dd>
+      <dt className={label}>{t("Types")}</dt>
+      <dd className="text-foreground/80">{manifest.types.join(", ") || t("none")}</dd>
+      <dt className={label}>{t("Resources")}</dt>
+      <dd className="text-foreground/80">{resources.join(", ") || t("none")}</dd>
     </dl>
   );
 }
@@ -61,7 +62,7 @@ function useManifestCheck() {
   return useMutation({
     mutationFn: async (input: string) => {
       const url = addonLink(input);
-      if (!url) throw new Error("That isn’t an addon address.");
+      if (!url) throw new Error(t("That isn’t an addon address."));
       // Not retried: someone is waiting, and a typo won't fix itself.
       const manifest = await queryClient.fetchQuery({
         ...manifestQuery(url),
@@ -87,7 +88,7 @@ function AddressField({
 }) {
   return (
     <Field name="url" className="items-stretch">
-      <FieldLabel>Address</FieldLabel>
+      <FieldLabel>{t("Address")}</FieldLabel>
       <Input
         type="text"
         inputMode="url"
@@ -128,15 +129,16 @@ function NeedsConfiguring({ url }: { url: string }) {
   return (
     <Alert variant="warning">
       <Settings2 />
-      <AlertTitle>Configure it first</AlertTitle>
+      <AlertTitle>{t("Configure it first")}</AlertTitle>
       <AlertDescription className="flex flex-col items-start gap-2">
         <span>
-          This addon answers nothing until it is set up. Its configure page opens in your browser;
-          when it gives you an address, paste it above.
+          {t(
+            "This addon answers nothing until it is set up. Its configure page opens in your browser; when it gives you an address, paste it above.",
+          )}
         </span>
         <Button size="sm" variant="outline" type="button" onClick={() => openConfigure(url)}>
           <ExternalLink aria-hidden />
-          Open configure page
+          {t("Open configure page")}
         </Button>
       </AlertDescription>
     </Alert>
@@ -209,36 +211,39 @@ function InstallForm({
   return (
     <Form className="contents" onFormSubmit={submit}>
       <DialogHeader>
-        <DialogTitle>Install an addon</DialogTitle>
+        <DialogTitle>{t("Install an addon")}</DialogTitle>
         <DialogDescription>
-          Paste the addon’s address: its manifest URL or a stremio:// link. Peli comes with no
-          addons; you choose your own.
+          {t(
+            "Paste the addon’s address: its manifest URL or a stremio:// link. Peli comes with no addons; you choose your own.",
+          )}
         </DialogDescription>
       </DialogHeader>
       <DialogPanel className="flex flex-col gap-5">
         <AddressField
           value={input}
           onChange={setInput}
-          description="An address with your settings in it can hold an account key, so Peli shows only its host."
+          description={t(
+            "An address with your settings in it can hold an account key, so Peli shows only its host.",
+          )}
         />
         {current?.isError && (
-          <Problem title="Couldn’t read that addon" description={current.error.message} />
+          <Problem title={t("Couldn’t read that addon")} description={current.error.message} />
         )}
         {checked && !duplicate && <CheckedAddon checked={checked} />}
         {duplicate && (
           <Problem
-            title="Already installed"
-            description="This profile already has an addon at that address."
+            title={t("Already installed")}
+            description={t("This profile already has an addon at that address.")}
           />
         )}
         {checked && needsConfig && !duplicate && <NeedsConfiguring url={checked.url} />}
       </DialogPanel>
       <DialogFooter>
         <DialogClose render={<Button type="button" variant="ghost" size="lg" />}>
-          Cancel
+          {t("Cancel")}
         </DialogClose>
         <Button type="submit" size="lg" loading={check.isPending} disabled={input.trim() === ""}>
-          {ready ? "Install" : "Check"}
+          {ready ? t("Install") : t("Check")}
         </Button>
       </DialogFooter>
     </Form>
@@ -275,7 +280,7 @@ export function ConfigureDialog({
         finalFocus={() =>
           lastUrl
             ? document.querySelector<HTMLElement>(
-                `[data-addon-url="${CSS.escape(lastUrl)}"] [aria-label^="More for"]`,
+                `[data-addon-url="${CSS.escape(lastUrl)}"] [data-addon-more]`,
               )
             : null
         }
@@ -305,7 +310,7 @@ function ConfigureForm({
   installed: readonly Addon[];
   onSave: (addon: Addon) => void;
 }) {
-  const name = addon.name || manifest?.name || "this addon";
+  const name = addon.name || manifest?.name;
   const [input, setInput] = useState("");
   const check = useManifestCheck();
   const [checkedInput, setCheckedInput] = useState<string>();
@@ -329,10 +334,13 @@ function ConfigureForm({
   return (
     <Form className="contents" onFormSubmit={submit}>
       <DialogHeader>
-        <DialogTitle>Configure {name}</DialogTitle>
+        <DialogTitle>
+          {name ? t("Configure {name}", { name }) : t("Configure this addon")}
+        </DialogTitle>
         <DialogDescription>
-          Change its settings on the addon’s own page, in your browser. When it gives you a new
-          address, paste it here. The addon keeps its place in your list.
+          {t(
+            "Change its settings on the addon’s own page, in your browser. When it gives you a new address, paste it here. The addon keeps its place in your list.",
+          )}
         </DialogDescription>
       </DialogHeader>
       <DialogPanel className="flex flex-col gap-5">
@@ -343,37 +351,48 @@ function ConfigureForm({
           onClick={() => openConfigure(addon.url)}
         >
           <ExternalLink aria-hidden />
-          Open configure page
+          {t("Open configure page")}
         </Button>
         <AddressField
           value={input}
           onChange={setInput}
-          description="The address the configure page gives you, often with “Copy link” or “Install”."
+          description={t(
+            "The address the configure page gives you, often with “Copy link” or “Install”.",
+          )}
         />
         {current?.isError && (
-          <Problem title="Couldn’t read that addon" description={current.error.message} />
+          <Problem title={t("Couldn’t read that addon")} description={current.error.message} />
         )}
         {checked && !other && !duplicate && <CheckedAddon checked={checked} />}
         {other && (
           <Problem
-            title="That’s a different addon"
-            description={`It’s ${checked.manifest.name}, not ${name}. Install it as a new addon instead.`}
+            title={t("That’s a different addon")}
+            description={
+              name
+                ? t("It’s {found}, not {name}. Install it as a new addon instead.", {
+                    found: checked.manifest.name,
+                    name,
+                  })
+                : t("It’s {found}, not this addon. Install it as a new addon instead.", {
+                    found: checked.manifest.name,
+                  })
+            }
           />
         )}
         {duplicate && !other && (
           <Problem
-            title="Already installed"
-            description="This profile already has an addon at that address."
+            title={t("Already installed")}
+            description={t("This profile already has an addon at that address.")}
           />
         )}
         {checked && needsConfig && !other && !duplicate && <NeedsConfiguring url={checked.url} />}
       </DialogPanel>
       <DialogFooter>
         <DialogClose render={<Button type="button" variant="ghost" size="lg" />}>
-          Cancel
+          {t("Cancel")}
         </DialogClose>
         <Button type="submit" size="lg" loading={check.isPending} disabled={input.trim() === ""}>
-          {ready ? "Save" : "Check"}
+          {ready ? t("Save") : t("Check")}
         </Button>
       </DialogFooter>
     </Form>

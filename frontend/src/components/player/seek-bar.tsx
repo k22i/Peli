@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState, type PointerEvent } from "
 import type { Loop } from "@/lib/ab-loop";
 import { chapterAt, type Chapter } from "@/lib/chapters";
 import { haptic } from "@/lib/haptics";
+import { t } from "@/lib/i18n";
 import { segmentNames, type Segment } from "@/lib/markers";
 import { PreviewFrame } from "@/components/player/preview-frame";
 import { formatTime } from "@/lib/player";
@@ -348,8 +349,13 @@ export function SeekBar({
                 ),
             )}
           <Slider.Thumb
-            aria-label="Seek"
-            getAriaValueText={(_, value) => `${formatTime(value)} of ${formatTime(duration)}`}
+            aria-label={t("Seek")}
+            getAriaValueText={(_, value) =>
+              t("{position} of {duration}", {
+                position: formatTime(value),
+                duration: formatTime(duration),
+              })
+            }
             className={cn(
               touch
                 ? "size-3 rounded-full bg-white shadow-[0_1px_6px_rgb(0_0_0/0.5)] outline-none transition-[width,height] duration-200 group-data-dragging/seek:size-4.5 group-data-held/seek:size-4.5 has-focus-visible:ring-2 has-focus-visible:ring-white/60"

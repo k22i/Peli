@@ -1,4 +1,5 @@
 import type { DeviceSettings, Quality, TitleAdjustments } from "@bindings/store";
+import { t } from "@/lib/i18n";
 
 export type { Quality };
 
@@ -8,37 +9,37 @@ export type { Quality };
 // (build/libmpv/smoke/bench_darwin.c).
 
 export const scalingPresets = [
-  { id: "fast", name: "Fast" },
-  { id: "balanced", name: "Balanced" },
-  { id: "high", name: "High" },
+  { id: "fast", name: t("Fast") },
+  { id: "balanced", name: t("Balanced") },
+  { id: "high", name: t("High") },
 ] as const;
 
 export const debandLevels = [
-  { id: "off", name: "Off" },
-  { id: "low", name: "Low" },
-  { id: "medium", name: "Medium" },
-  { id: "high", name: "High" },
+  { id: "off", name: t("Off") },
+  { id: "low", name: t("Low") },
+  { id: "medium", name: t("Medium") },
+  { id: "high", name: t("High") },
 ] as const;
 
 export const upscalers = [
-  { id: "off", name: "Off" },
+  { id: "off", name: t("Off") },
   { id: "fsr", name: "FSR" },
   { id: "anime4k", name: "Anime4K" },
 ] as const;
 
 export const deinterlaceModes = [
-  { id: "auto", name: "Auto" },
-  { id: "on", name: "On" },
-  { id: "off", name: "Off" },
+  { id: "auto", name: t("Auto") },
+  { id: "on", name: t("On") },
+  { id: "off", name: t("Off") },
 ] as const;
 
 export const toneMappings = [
-  { id: "auto", name: "Auto" },
-  { id: "bt.2390", name: "Natural" },
-  { id: "spline", name: "Bright" },
-  { id: "hable", name: "Filmic" },
-  { id: "mobius", name: "Soft" },
-  { id: "clip", name: "Clip" },
+  { id: "auto", name: t("Auto") },
+  { id: "bt.2390", name: t("Natural") },
+  { id: "spline", name: t("Bright") },
+  { id: "hable", name: t("Filmic") },
+  { id: "mobius", name: t("Soft") },
+  { id: "clip", name: t("Clip") },
 ] as const;
 
 // The store's bounds; 0 is mpv's own guess.
@@ -66,16 +67,21 @@ export function qualityOf(
 }
 
 export const scalingHint: Record<string, string> = {
-  fast: "Simple scaling: the least power, a little softer.",
-  balanced: "mpv's own scaling, sharp and light.",
-  high: "The sharpest scaling. About 2½ times the GPU work of Balanced: fine on its own, too much with motion smoothing on a 120 Hz screen.",
+  fast: t("Simple scaling: the least power, a little softer."),
+  balanced: t("mpv's own scaling, sharp and light."),
+  high: t(
+    "The sharpest scaling. About 2½ times the GPU work of Balanced: fine on its own, too much with motion smoothing on a 120 Hz screen.",
+  ),
 };
 
 export const upscalerHint: Record<string, string> = {
-  off: "Video smaller than the window is scaled as above.",
-  fsr: "AMD's FSR: crisper edges for video smaller than the window. About twice the GPU work of plain scaling.",
-  anime4k:
+  off: t("Video smaller than the window is scaled as above."),
+  fsr: t(
+    "AMD's FSR: crisper edges for video smaller than the window. About twice the GPU work of plain scaling.",
+  ),
+  anime4k: t(
     "For animation smaller than the window: cleans up line art as it upscales. The heaviest option; meant for 1080p and below.",
+  ),
 };
 
 // A warning when the choices are more than a 120 Hz screen can draw in
@@ -84,10 +90,12 @@ export const upscalerHint: Record<string, string> = {
 export function heavyWarning(quality: Quality): string | undefined {
   if (!quality.motionSmoothing) return undefined;
   if (quality.upscaler === "anime4k" || quality.scaling === "high") {
-    return "With motion smoothing, this may drop frames on a 120 Hz screen. Try Balanced scaling.";
+    return t(
+      "With motion smoothing, this may drop frames on a 120 Hz screen. Try Balanced scaling.",
+    );
   }
   return undefined;
 }
 
 // "Auto" or "400 nits".
-export const peakLabel = (peak: number) => (peak === 0 ? "Auto" : `${peak} nits`);
+export const peakLabel = (peak: number) => (peak === 0 ? t("Auto") : t("{peak} nits", { peak }));

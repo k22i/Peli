@@ -39,6 +39,7 @@ import {
 import { useTouchGestures } from "@/components/player/use-touch-gestures";
 import { VideoSurface } from "@/components/player/video-surface";
 import { feature, useFeature } from "@/lib/features";
+import { t } from "@/lib/i18n";
 import { useHardwareKeyboard, usePointerAttached } from "@/lib/input-devices";
 import { Party } from "@/lib/party";
 import { castMedia } from "@/lib/cast";
@@ -66,13 +67,13 @@ import { cn } from "@/lib/utils";
 // trying the same stream again can help.
 const failures: Record<string, { title: string; description: string; retry: boolean }> = {
   expired: {
-    title: "The link expired",
-    description: "Try again for a new link from the addon, or choose another stream.",
+    title: t("The link expired"),
+    description: t("Try again for a new link from the addon, or choose another stream."),
     retry: true,
   },
   unsupported: {
-    title: "Peli can’t play this file",
-    description: "Its format isn’t one Peli’s player reads. Choose another stream.",
+    title: t("Peli can’t play this file"),
+    description: t("Its format isn’t one Peli’s player reads. Choose another stream."),
     retry: false,
   },
 };
@@ -80,8 +81,8 @@ const failures: Record<string, { title: string; description: string; retry: bool
 // cursor hide, while playing.
 const idleAfter = 3000;
 const failed = {
-  title: "The stream stopped",
-  description: "It couldn’t be loaded. Try again, or choose another stream.",
+  title: t("The stream stopped"),
+  description: t("It couldn’t be loaded. Try again, or choose another stream."),
   retry: true,
 };
 

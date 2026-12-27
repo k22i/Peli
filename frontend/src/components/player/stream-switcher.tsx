@@ -18,6 +18,7 @@ import { StreamsSummary, usePlayKey } from "@/components/streams/streams-page";
 import { filteredListProps } from "@/components/streams/stream-toolbar";
 import type { Stream } from "@/lib/addon-protocol";
 import { formatBytes, playableQuery, type Playable } from "@/lib/downloads";
+import { t } from "@/lib/i18n";
 import { sharedStreamLabel, type SharedStream } from "@/lib/party";
 import { useCompactShell } from "@/lib/shell-mode";
 import { cn } from "@/lib/utils";
@@ -123,12 +124,12 @@ export function StreamSwitcher({
       <BottomSheet
         open={open}
         onOpenChange={onOpenChange}
-        label="Streams"
+        label={t("Streams")}
         header={
           <>
-            <BottomSheetTitle>Streams</BottomSheetTitle>
+            <BottomSheetTitle>{t("Streams")}</BottomSheetTitle>
             <p className="px-5 pb-3 text-center text-small text-muted-foreground">
-              Another stream plays from where this one is.
+              {t("Another stream plays from where this one is.")}
             </p>
             {status && <div className="px-5 pb-3">{statusLine}</div>}
           </>
@@ -147,8 +148,8 @@ export function StreamSwitcher({
         className="dark max-w-lg text-foreground [--spacing-page:--spacing(3)]"
       >
         <SheetHeader className="px-6 pb-3">
-          <SheetTitle>Streams</SheetTitle>
-          <SheetDescription>Another stream plays from where this one is.</SheetDescription>
+          <SheetTitle>{t("Streams")}</SheetTitle>
+          <SheetDescription>{t("Another stream plays from where this one is.")}</SheetDescription>
           {statusLine}
         </SheetHeader>
         {content}
@@ -199,7 +200,7 @@ export function StreamChoices({
       )}
       {offline ? (
         <p className="px-6 py-4 text-body text-muted-foreground">
-          Other streams need a connection.
+          {t("Other streams need a connection.")}
         </p>
       ) : (
         <Streams
@@ -229,7 +230,7 @@ function SharedStreamRow({
   const detail =
     [shared.name, shared.filename, shared.videoSize > 0 ? formatBytes(shared.videoSize) : ""]
       .filter(Boolean)
-      .join(" · ") || "Shared by the host";
+      .join(" · ") || t("Shared by the host");
   return (
     <div className="px-6 pb-3">
       <button
@@ -246,7 +247,7 @@ function SharedStreamRow({
           <span className="font-medium">{sharedStreamLabel(shared)}</span>
           <span className="truncate text-small text-muted-foreground">{detail}</span>
         </span>
-        {playing && <span className="text-small text-muted-foreground">Playing</span>}
+        {playing && <span className="text-small text-muted-foreground">{t("Playing")}</span>}
       </button>
     </div>
   );
@@ -279,10 +280,10 @@ function DownloadedCopy({
       >
         <Download aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="font-medium">Downloaded</span>
+          <span className="font-medium">{t("Downloaded")}</span>
           {detail && <span className="truncate text-small text-muted-foreground">{detail}</span>}
         </span>
-        {playing && <span className="text-small text-muted-foreground">Playing</span>}
+        {playing && <span className="text-small text-muted-foreground">{t("Playing")}</span>}
       </button>
     </div>
   );
@@ -334,7 +335,7 @@ function Streams({
         {loading ? (
           <Spinner className="size-6" />
         ) : (
-          "None of your enabled addons serves streams for this."
+          t("None of your enabled addons serves streams for this.")
         )}
       </div>
     );

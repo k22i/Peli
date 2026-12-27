@@ -6,6 +6,7 @@ import {
   type SubtitleStyle,
 } from "@/components/player/subtitle-panel";
 import { touchChromeRem } from "@/components/player/touch-chrome";
+import { t } from "@/lib/i18n";
 import { latestOnly, Player, type PlayerState } from "@/lib/player";
 import type {
   useSaveDeviceSettings,
@@ -89,7 +90,7 @@ export function useSubtitleStyle({
       saveSettings.mutate({ ...settings, subtitleStyle: style } satisfies ProfileSettings);
     } else return;
     setSubStyle(undefined);
-    setNotice({ text: "Saved as your subtitle style" });
+    setNotice({ text: t("Saved as your subtitle style") });
   };
   // R raises the subtitles and Shift+R lowers them; G shrinks them and
   // Shift+G grows them. Each shows at once and says where it left them.
@@ -100,13 +101,21 @@ export function useSubtitleStyle({
     if (lifted === style.lift && sized === style.size) {
       return setNotice({
         text: size
-          ? `Subtitles at their ${size < 0 ? "smallest" : "largest"}`
-          : `Subtitles as ${lift > 0 ? "high" : "low"} as they go`,
+          ? size < 0
+            ? t("Subtitles at their smallest")
+            : t("Subtitles at their largest")
+          : lift > 0
+            ? t("Subtitles as high as they go")
+            : t("Subtitles as low as they go"),
       });
     }
     restyle({ ...style, lift: lifted, size: sized });
     if (lift) setNudgedAt(Date.now());
-    setNotice({ text: size ? `Subtitle size ${sized} %` : `Subtitles: ${liftText(lifted)}` });
+    setNotice({
+      text: size
+        ? t("Subtitle size {percent} %", { percent: sized })
+        : t("Subtitles: {position}", { position: liftText(lifted) }),
+    });
   };
 
   return { style, restyle, styler, styleUnsaved, saveStyle, nudgedAt, nudgeSubtitles };

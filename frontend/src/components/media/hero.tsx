@@ -13,6 +13,7 @@ import { useArtUnderBar } from "@/components/shell/bar-tone";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isBright, isDarkLogo, regionTone, useArtTone, type Region } from "@/lib/art-tone";
 import { sharper, viaProxy } from "@/lib/artwork-url";
+import { t } from "@/lib/i18n";
 import { useCompactShell } from "@/lib/shell-mode";
 import { cn } from "@/lib/utils";
 
@@ -289,7 +290,7 @@ function Overview({ text }: { text: string }) {
           onClick={() => setOpen(!open)}
           className="-my-2 min-h-11 text-[0.9375rem] font-[620] text-white outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          {open ? "Less" : "More"}
+          {open ? t("Less") : t("More")}
         </button>
       )}
     </div>

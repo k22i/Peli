@@ -12,6 +12,7 @@ import {
   type MetaPreview,
 } from "@/lib/addon-protocol";
 import { visibleAddonsQuery } from "@/lib/addons";
+import { t } from "@/lib/i18n";
 import { profileKnown } from "@/lib/profile";
 
 // Home's layout and collections, pulled from Nuvio's apps (#35) and read
@@ -217,11 +218,11 @@ export function homeRows<A extends LoadedAddon>(
 }
 
 const typeNames: Record<string, string> = {
-  movie: "Movies",
-  series: "Shows",
-  anime: "Anime",
-  channel: "Channels",
-  tv: "TV",
+  movie: t("Movies"),
+  series: t("Shows"),
+  anime: t("Anime"),
+  channel: t("Channels"),
+  tv: t("TV"),
 };
 
 // A content type as the app names it: "series" is Shows.

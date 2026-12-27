@@ -2,6 +2,7 @@ import { Slider } from "@base-ui/react/slider";
 import { Minus, Plus, RotateCcw } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 
+import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 // The controls of the player's sheets (the subtitle panel, Picture & sound):
@@ -167,7 +168,7 @@ export function Stepper({
   return (
     <div className="flex items-center gap-3">
       <RoundStep
-        label={`Smaller ${label.toLowerCase()}`}
+        label={t("Smaller {name}", { name: label.toLowerCase() })}
         disabled={value <= min}
         onClick={() => onChange(Math.max(min, value - step * 2))}
       >
@@ -184,7 +185,7 @@ export function Stepper({
         />
       </div>
       <RoundStep
-        label={`Larger ${label.toLowerCase()}`}
+        label={t("Larger {name}", { name: label.toLowerCase() })}
         disabled={value >= max}
         onClick={() => onChange(Math.min(max, value + step * 2))}
       >
@@ -300,7 +301,7 @@ export function SectionHead({
           className="flex h-8 items-center gap-1.5 rounded-full px-3 text-small font-[560] text-white/75 outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5"
         >
           <RotateCcw aria-hidden />
-          Reset
+          {t("Reset")}
         </button>
       )}
     </div>

@@ -16,6 +16,7 @@ import type {
 import { Service as Plugins } from "@bindings/plugins";
 import type { ContentType, Meta, Stream } from "@/lib/addon-protocol";
 import { feature } from "@/lib/features";
+import { t } from "@/lib/i18n";
 import { useCurrentProfile } from "@/lib/profile";
 import { videoNumbers } from "@/lib/ranking";
 import { tmdbRef, useTmdbId } from "@/lib/tmdb";
@@ -73,22 +74,31 @@ export const pluginsOverviewQuery = (profileId: number) =>
 export function pluginEditProblem(error: unknown): { title: string; description: string } {
   switch (pluginCode(error)) {
     case "bad_address":
-      return { title: "That isn’t a repository address", description: "Paste its manifest link." };
+      return {
+        title: t("That isn’t a repository address"),
+        description: t("Paste its manifest link."),
+      };
     case "not_a_repository":
       return {
-        title: "No plugins found",
-        description: "That address isn’t a plugin repository, or lists nothing Peli can run.",
+        title: t("No plugins found"),
+        description: t("That address isn’t a plugin repository, or lists nothing Peli can run."),
       };
     case "unreachable":
-      return { title: "Couldn’t read it", description: "Check the address and your connection." };
+      return {
+        title: t("Couldn’t read it"),
+        description: t("Check the address and your connection."),
+      };
     case "already_installed":
-      return { title: "Already installed", description: "That repository is in the list." };
+      return { title: t("Already installed"), description: t("That repository is in the list.") };
     case "kids_profile":
-      return { title: "Not for kids profiles", description: "Kids profiles don’t use plugins." };
+      return {
+        title: t("Not for kids profiles"),
+        description: t("Kids profiles don’t use plugins."),
+      };
     case "off":
-      return { title: "Plugins are off", description: "Turn plugins on first." };
+      return { title: t("Plugins are off"), description: t("Turn plugins on first.") };
     default:
-      return { title: "Couldn’t change plugins", description: "Try again." };
+      return { title: t("Couldn’t change plugins"), description: t("Try again.") };
   }
 }
 
@@ -140,15 +150,15 @@ export type PluginErrorKind =
   | "not_enabled";
 
 const messages: Record<PluginErrorKind, string> = {
-  timeout: "The plugin didn’t answer.",
-  memory: "The plugin used too much memory.",
-  failed: "The plugin failed.",
-  bad_answer: "The plugin answered something Peli can’t read.",
-  stalled: "The plugin stopped without answering.",
-  crashed: "The plugin stopped unexpectedly.",
-  invalid_plugin: "This plugin can’t run in Peli.",
-  unreachable: "The plugin couldn’t be downloaded.",
-  not_enabled: "This plugin is turned off.",
+  timeout: t("The plugin didn’t answer."),
+  memory: t("The plugin used too much memory."),
+  failed: t("The plugin failed."),
+  bad_answer: t("The plugin answered something Peli can’t read."),
+  stalled: t("The plugin stopped without answering."),
+  crashed: t("The plugin stopped unexpectedly."),
+  invalid_plugin: t("This plugin can’t run in Peli."),
+  unreachable: t("The plugin couldn’t be downloaded."),
+  not_enabled: t("This plugin is turned off."),
 };
 
 // A plugin call that failed, by internal/plugins' code. The message is for
@@ -201,7 +211,7 @@ export function pluginQuery(
 
 // Whether a plugin answers for a kind of title, as its manifest says.
 export function serves(plugin: Plugin, media: string): boolean {
-  const types = (plugin.supportedTypes ?? []).map((t) => t.toLowerCase());
+  const types = (plugin.supportedTypes ?? []).map((type) => type.toLowerCase());
   if (types.length === 0) return true;
   return (
     types.includes(media) ||

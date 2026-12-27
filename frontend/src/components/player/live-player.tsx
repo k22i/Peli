@@ -17,6 +17,7 @@ import { AddonStreamMenu } from "@/components/livetv/addon-channels";
 import { SeekBar } from "@/components/player/seek-bar";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { locale, t } from "@/lib/i18n";
 import {
   channelsIn,
   clockLabel,
@@ -105,7 +106,8 @@ export function LivePlayer({ live }: { live: LivePlay }) {
   const upcoming = nowNext?.next ?? undefined;
   // The programme being replayed, else the guide's title when there is one,
   // else the channel. An addon channel's name is the state's title.
-  const heading = (catchUp || live.addon ? stateTitle : now?.title || channel?.name) || "Live TV";
+  const heading =
+    (catchUp || live.addon ? stateTitle : now?.title || channel?.name) || t("Live TV");
   const channelName = channel?.name ?? "";
 
   const state = usePlayerState();
@@ -264,9 +266,9 @@ export function LivePlayer({ live }: { live: LivePlay }) {
       {failed && (
         <div className="absolute inset-0 grid place-items-center p-6">
           <div className="rounded-2xl bg-black/70 p-6 text-center backdrop-blur">
-            <h2 className="text-lg font-semibold">Channel unavailable</h2>
+            <h2 className="text-lg font-semibold">{t("Channel unavailable")}</h2>
             <p className="mt-1 text-white/70">
-              {channelName || heading} isn&rsquo;t playing right now.
+              {t("{name} isn’t playing right now.", { name: channelName || heading })}
             </p>
             {!live.addon && (
               <div className="mt-4 flex justify-center gap-2">
@@ -284,11 +286,11 @@ export function LivePlayer({ live }: { live: LivePlay }) {
                   }}
                   disabled={channel === undefined}
                 >
-                  Try again
+                  {t("Try again")}
                 </Button>
                 {next && (
                   <Button variant="outline" onClick={() => playNeighbour(1)}>
-                    Next channel
+                    {t("Next channel")}
                   </Button>
                 )}
               </div>
@@ -299,7 +301,7 @@ export function LivePlayer({ live }: { live: LivePlay }) {
 
       {(state.loading || state.buffering) && !failed && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center">
-          <Spinner aria-label="Loading" className="size-8" />
+          <Spinner aria-label={t("Loading")} className="size-8" />
         </div>
       )}
 
@@ -314,14 +316,14 @@ export function LivePlayer({ live }: { live: LivePlay }) {
               : "pt-3 pr-5 pl-[5.75rem]",
           )}
         >
-          <Button variant="ghost" size="icon" aria-label="Back" onClick={leave}>
+          <Button variant="ghost" size="icon" aria-label={t("Back")} onClick={leave}>
             <ChevronLeft />
           </Button>
           <div className="flex min-w-0 flex-col gap-1">
             <p className="flex items-center gap-2 text-small font-medium">
               {!catchUp && (
                 <span className="rounded-sm bg-red-600 px-1.5 py-0.5 text-[0.6875rem] font-bold tracking-wide">
-                  LIVE
+                  {t("LIVE")}
                 </span>
               )}
               {channel && (
@@ -340,8 +342,14 @@ export function LivePlayer({ live }: { live: LivePlay }) {
             )}
             {now && (
               <p className="text-small text-white/70 tnum">
-                {clockLabel(now.start)}–{clockLabel(now.stop)}
-                {upcoming && ` · Next ${clockLabel(upcoming.start)} ${upcoming.title}`}
+                {upcoming
+                  ? t("{start}–{stop} · Next {nextStart} {title}", {
+                      start: clockLabel(now.start),
+                      stop: clockLabel(now.stop),
+                      nextStart: clockLabel(upcoming.start),
+                      title: upcoming.title,
+                    })
+                  : `${clockLabel(now.start)}–${clockLabel(now.stop)}`}
               </p>
             )}
           </div>
@@ -350,7 +358,7 @@ export function LivePlayer({ live }: { live: LivePlay }) {
         <div className="absolute inset-x-0 bottom-0 flex flex-col gap-3 p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
           {touch && !live.addon && (
             <nav
-              aria-label="Channels"
+              aria-label={t("Channels")}
               className="mx-auto flex items-center gap-3 rounded-full bg-black/50 px-4 py-2 backdrop-blur"
               onPointerDown={(event) => {
                 event.stopPropagation();
@@ -398,7 +406,7 @@ export function LivePlayer({ live }: { live: LivePlay }) {
                     catchUp ? goLive() : void Player.Seek(state.duration).catch(() => {})
                   }
                 >
-                  Go live
+                  {t("Go live")}
                 </Button>
               )}
             </div>
@@ -408,7 +416,7 @@ export function LivePlayer({ live }: { live: LivePlay }) {
             <Button
               variant="ghost"
               size="icon"
-              aria-label={state.paused ? "Play" : "Pause"}
+              aria-label={state.paused ? t("Play") : t("Pause")}
               onClick={togglePause}
             >
               {state.paused ? <Play /> : <Pause />}
@@ -417,7 +425,7 @@ export function LivePlayer({ live }: { live: LivePlay }) {
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label="Previous channel"
+                aria-label={t("Previous channel")}
                 onClick={() => playNeighbour(-1)}
                 disabled={previous === undefined}
               >
@@ -428,7 +436,7 @@ export function LivePlayer({ live }: { live: LivePlay }) {
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label="Next channel"
+                aria-label={t("Next channel")}
                 onClick={() => playNeighbour(1)}
                 disabled={next === undefined}
               >
@@ -438,7 +446,7 @@ export function LivePlayer({ live }: { live: LivePlay }) {
             <Button
               variant="ghost"
               size="icon"
-              aria-label={state.muted ? "Unmute" : "Mute"}
+              aria-label={state.muted ? t("Unmute") : t("Mute")}
               onClick={toggleMute}
             >
               {state.muted ? <VolumeX /> : <Volume2 />}
@@ -451,7 +459,7 @@ export function LivePlayer({ live }: { live: LivePlay }) {
                 min={0}
                 max={100}
                 step={1}
-                aria-label="Volume"
+                aria-label={t("Volume")}
                 value={volume}
                 onChange={(event) => changeVolume(Number(event.target.value))}
                 className="w-24 accent-white"
@@ -463,7 +471,7 @@ export function LivePlayer({ live }: { live: LivePlay }) {
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={state.fullscreen ? "Exit full screen" : "Full screen"}
+                aria-label={state.fullscreen ? t("Exit full screen") : t("Full screen")}
                 onClick={toggleFullscreen}
               >
                 {state.fullscreen ? <Minimize /> : <Maximize />}
@@ -476,7 +484,7 @@ export function LivePlayer({ live }: { live: LivePlay }) {
   );
 }
 
-const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" });
+const weekday = new Intl.DateTimeFormat(locale(), { weekday: "short" });
 
 // The seek bar asks when a drag begins and ends; nothing here fades for a
 // scrub.

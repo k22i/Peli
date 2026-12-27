@@ -1,5 +1,7 @@
 import { System } from "@wailsio/runtime";
 
+import { t } from "@/lib/i18n";
+
 export type Platform = "mac" | "windows" | "linux" | "ios" | "browser";
 
 // The OS the Wails runtime reports. "browser" covers tests and `vp dev` in a
@@ -26,13 +28,14 @@ const iosUserAgent = /\bPeliIOS\b/;
 
 // How the screens that talk about where things are kept name the device.
 export function thisDevice(): string {
-  return `this ${deviceName()}`;
+  if (!isIOS()) return t("this computer");
+  return deviceName() === "iPad" ? t("this iPad") : t("this iPhone");
 }
 
 // "iPhone" or "iPad" in the app, "computer" elsewhere. iPadOS can report a Mac
 // user agent, so a touch screen on a "Macintosh" counts as an iPad.
 export function deviceName(): string {
-  if (!isIOS()) return "computer";
+  if (!isIOS()) return t("computer");
   const ipad =
     /\biPad\b/.test(navigator.userAgent) ||
     (/\bMacintosh\b/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);

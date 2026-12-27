@@ -6,6 +6,7 @@ import type { ProfileSettings } from "@bindings/store";
 import { toastManager } from "@/components/ui/toast";
 import type { ContentType, Meta, Stream } from "@/lib/addon-protocol";
 import { playableQuery, type Download, type Playable } from "@/lib/downloads";
+import { t } from "@/lib/i18n";
 import { loadOptions, Player } from "@/lib/player";
 import { isIOS } from "@/lib/platform";
 import { currentProfileQuery } from "@/lib/profile";
@@ -61,7 +62,7 @@ export const isDownloadSource = (source: Pick<Source, "origin"> | undefined) =>
   source?.origin?.startsWith("download:") === true;
 
 // What Play says offline, for a title that isn't downloaded.
-export const offlineMessage = "You’re offline. Only downloaded titles play now.";
+export const offlineMessage = t("You’re offline. Only downloaded titles play now.");
 
 export type PlayerHistory = NonNullable<HistoryState["player"]>;
 
@@ -226,8 +227,8 @@ export function usePlay() {
       } catch {
         toastManager.add({
           type: "error",
-          title: `Can’t play ${target.title}`,
-          description: "Peli’s player couldn’t start. Try again, or restart Peli.",
+          title: t("Can’t play {title}", { title: target.title }),
+          description: t("Peli’s player couldn’t start. Try again, or restart Peli."),
         });
       }
     })();
