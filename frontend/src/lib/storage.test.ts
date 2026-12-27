@@ -5,13 +5,15 @@ import { describe, expect, it } from "vite-plus/test";
 
 // Webview storage is a plain file in the app-data directory, so it must never
 // hold tokens (#15). What is kept there is small and not secret: the stale
-// theme choice theme.ts clears (#143), the iPad's sidebar choice and the
+// theme choice theme.ts clears (#143), the iPad's sidebar choice, the app's
+// language, which has to be known before Go answers (i18n.ts), and the
 // drop-src retest flag (dev-loop.ts, artwork.tsx); everything else goes
 // through the Go store, and secrets through the keychain (lib/secrets.ts).
 const allowed = new Set([
   "lib/theme.ts",
   "lib/sidebar-choice.ts",
   "lib/dev-loop.ts",
+  "lib/i18n.ts",
   "components/media/artwork.tsx",
 ]);
 const webStorage = /\b(localStorage|sessionStorage|indexedDB)\s*[.[]/;

@@ -22,6 +22,8 @@ export function usePlayerSheets({ state, ready }: { state: PlayerState; ready: b
   const [chaptersOpen, setChaptersOpen] = useState(false);
   const [showTotal, setShowTotal] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  // The player’s list of TVs (ADR-0068).
+  const [castOpen, setCastOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   // The stream being opened from the switcher, or why it couldn't be.
@@ -35,7 +37,7 @@ export function usePlayerSheets({ state, ready }: { state: PlayerState; ready: b
   const episodeAbortRef = useRef<AbortController>(null);
   useEffect(() => () => episodeAbortRef.current?.abort(), []);
   // A menu the dock no longer shows (the mini player, a failure) is closed.
-  const dockMenuOpen = (speedOpen || moreOpen || chaptersOpen) && ready && !mini;
+  const dockMenuOpen = (speedOpen || moreOpen || chaptersOpen || castOpen) && ready && !mini;
   const [partyOpen, setPartyOpen] = useState(false);
   // "Keep open": the party panel is a sidebar the picture makes room for,
   // not a sheet over it. The mini player hides it without changing either.
@@ -131,6 +133,8 @@ export function usePlayerSheets({ state, ready }: { state: PlayerState; ready: b
     helpOpen,
     setHelpOpen,
     speedOpen,
+    castOpen,
+    setCastOpen,
     setSpeedOpen,
     chaptersOpen,
     setChaptersOpen,

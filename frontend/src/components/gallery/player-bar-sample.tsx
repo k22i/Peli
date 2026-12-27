@@ -26,7 +26,7 @@ const segments = [
 ];
 
 // A round button as the player's bar draws it: bare, white, a faint wash on
-// hover. The real ones are `ControlButton` in player-page.tsx.
+// hover. The real ones are `ControlButton` in control-button.tsx.
 function BarButton({
   label,
   icon: Icon,

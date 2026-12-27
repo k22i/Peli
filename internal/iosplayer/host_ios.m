@@ -568,6 +568,9 @@ int peli_audio_session(void) {
 // keeps .playback active is not allowed to do). The next peli_audio_session,
 // at the next play, takes it again.
 int peli_audio_release(void) {
+	// An AirPlay cast holds the session (cast/airplay_ios.m, the only user of
+	// this policy): deactivating it as the player closes would pause the TV.
+	if (AVAudioSession.sharedInstance.routeSharingPolicy == AVAudioSessionRouteSharingPolicyLongFormVideo) return 0;
 	NSError *err = nil;
 	if (![AVAudioSession.sharedInstance setActive:NO
 	                                 withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation

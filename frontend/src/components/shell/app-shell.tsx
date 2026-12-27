@@ -4,6 +4,7 @@ import { useMatches, useNavigate, useRouter } from "@tanstack/react-router";
 import { Events } from "@wailsio/runtime";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { CastBar } from "@/components/cast/cast-bar";
 import { lastOpenPane } from "@/components/settings/panes";
 import { PullToRefresh } from "@/components/shell/pull-to-refresh";
 import { TabBar } from "@/components/shell/tab-bar";
@@ -319,6 +320,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </main>
       {compact && !nativeTabs && <TabBar model={tabBar} />}
       {ipadTabs && <TabBar model={tabBar} centred />}
+      {!locked && <CastBar />}
     </div>
   );
 }

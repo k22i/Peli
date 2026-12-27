@@ -5,10 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { isIOS } from "@/lib/platform";
 
-// The player's keys (#67), as the help overlay lists them; player-page.tsx
+// The player's keys (#67), as the help overlay lists them; use-player-keys.ts
 // handles them. Space, F, M, Z and X are mpv's, K, C and I YouTube's.
 // `desktop` marks the keys the iOS player leaves alone (iosKeysOff in
-// player-page.tsx, #138): the overlay doesn't list them on an iPad.
+// use-player-keys.ts, #138): the overlay doesn't list them on an iPad.
 export const playerShortcuts: {
   group: string;
   items: { keys: string[]; action: string; desktop?: true }[];

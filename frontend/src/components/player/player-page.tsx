@@ -25,6 +25,7 @@ import { usePictureAndSound } from "@/components/player/use-picture-and-sound";
 import { usePlaybackControls, useNotice, skip } from "@/components/player/use-playback-controls";
 import { usePlayerKeys } from "@/components/player/use-player-keys";
 import { usePlayerParty, useDockInset } from "@/components/player/use-player-party";
+import { CastButton } from "@/components/cast/cast-button";
 import { usePlayerSheets } from "@/components/player/use-player-sheets";
 import { useStartOver, useSegmentSkip, useTapSkip } from "@/components/player/use-skips";
 import { useSleepTimer } from "@/components/player/use-sleep-timer";
@@ -40,6 +41,8 @@ import { VideoSurface } from "@/components/player/video-surface";
 import { feature, useFeature } from "@/lib/features";
 import { useHardwareKeyboard, usePointerAttached } from "@/lib/input-devices";
 import { Party } from "@/lib/party";
+import { castMedia } from "@/lib/cast";
+import type { Meta } from "@/lib/addon-protocol";
 import { isIOS, isTouch } from "@/lib/platform";
 import { isDownloadSource } from "@/lib/playback";
 import { Player, useIdle, usePlayerState, type Ended, type Track } from "@/lib/player";
@@ -177,6 +180,7 @@ function PlayerFile({
   const canGoBack = useCanGoBack();
   const playing = useLocation({ select: (location) => location.state.player });
   const watching = playing?.watching;
+  const queryClient = useQueryClient();
   const state = usePlayerState();
   const [error, setError] = useState<Ended>();
   // The source now playing, and where a failed file stopped.
@@ -444,6 +448,40 @@ function PlayerFile({
     panel,
     layout: { mini, touch, touchLayout, bottomRow, reactionRow },
   });
+  // Read when the list opens and when a TV is picked. Once the TV has it,
+  // leaving stops the player here (PlayerPage's cleanup).
+  const castMediaNow = () => {
+    const source = sourceRef.current;
+    if (!source) return undefined;
+    // Only a series' details are asked for here: a film's poster is the one
+    // its page left in the cache.
+    const cached = watching
+      ? queryClient
+          .getQueriesData<{ meta?: Meta }>({ queryKey: ["addon-meta"] })
+          .find(([key]) => key[3] === watching.contentId && key[2] === watching.contentType)
+      : undefined;
+    return castMedia({
+      source,
+      stream: playing?.stream,
+      state,
+      target: playing?.subtitles,
+      watching,
+      title: playing?.title ?? "",
+      episode: playing?.episode,
+      poster: meta?.poster ?? cached?.[1]?.meta?.poster,
+      subtitles: subtitles.addonSubtitles.subtitles,
+      showing: subtitles.addonKey,
+      position,
+    });
+  };
+  const castButton = ready && !mini && (
+    <CastButton
+      touch={touchLayout}
+      media={castMediaNow}
+      onStarted={leave}
+      onOpenChange={sheets.setCastOpen}
+    />
+  );
   const hold = { onPointerEnter: () => setOver(true), onPointerLeave: () => setOver(false) };
   // Hours show once the file is that long; the times keep one width so the
   // seek bar between them doesn't shift as they count.
@@ -557,6 +595,7 @@ function PlayerFile({
             onLock={gestures.lock}
             onBack={leave}
             setNotice={setNotice}
+            castButton={castButton}
           />
         ) : (
           <DesktopControls
@@ -576,6 +615,7 @@ function PlayerFile({
             previews={previews}
             torrentStatus={torrentStatus}
             onBack={leave}
+            castButton={castButton}
           />
         )}
       </div>

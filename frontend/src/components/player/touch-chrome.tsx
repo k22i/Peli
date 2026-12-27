@@ -56,7 +56,7 @@ import { cn } from "@/lib/utils";
 // The touch player's chrome (#130), after YouTube, Netflix and Infuse: a
 // small top row, the transport in the middle of the picture, a thin seek row
 // and, for a series, one row of text buttons under it. These are its pieces;
-// player-page.tsx lays them out and owns the state. Desktop and the mini
+// touch-controls.tsx lays them out. Desktop and the mini
 // player don't use any of this.
 
 // How much of the bottom the touch chrome covers, in rem, with a gap above

@@ -1,8 +1,10 @@
 import { act, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { CancellablePromise } from "@wailsio/runtime";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 
 import type * as Runtime from "@wailsio/runtime";
+import { Service as Cast } from "@bindings/cast";
 import type { Ended, State } from "@bindings/player";
 import type { Track, Watching } from "@bindings/playback";
 import type { Segment, Title } from "@bindings/markers";
@@ -410,6 +412,28 @@ describe("player", () => {
     emit("player:ended", { reason: "eof" } satisfies Ended);
     await waitFor(() => expect(router.state.location.pathname).toBe("/library"));
     await waitFor(() => expect(mocks.stop).toHaveBeenCalledTimes(2));
+  });
+
+  it("hands the file to a TV from where it got to, and leaves", async () => {
+    vi.mocked(Cast.Devices).mockReturnValue(
+      CancellablePromise.resolve({
+        looking: true,
+        devices: [{ id: "tv", kind: "chromecast", name: "Living room", model: "" }],
+      }),
+    );
+    const { router } = await openPlayer();
+    emit("player:state", { ...playing, position: 125 });
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Play on a TV" }));
+    await user.click(await screen.findByRole("button", { name: /Living room/ }));
+
+    expect(Cast.Play).toHaveBeenCalledWith(
+      "tv",
+      expect.objectContaining({ url: source.url, startAt: 125, title: "The Film" }),
+    );
+    await waitFor(() => expect(router.state.location.pathname).toBe("/library"));
+    await waitFor(() => expect(mocks.stop).toHaveBeenCalledOnce());
   });
 
   it("asks for an expired link again and plays on from where it stopped", async () => {

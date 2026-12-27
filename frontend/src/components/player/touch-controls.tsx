@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { HistoryState } from "@tanstack/react-router";
 import {
   Layers,
@@ -68,6 +69,7 @@ export function TouchControls({
   onLock: lock,
   onBack: leave,
   setNotice,
+  castButton,
 }: {
   playing: HistoryState["player"];
   state: PlayerState;
@@ -99,6 +101,8 @@ export function TouchControls({
   onLock: () => void;
   onBack: () => void;
   setNotice: (notice: { text: string }) => void;
+  // The way to a TV (ADR-0068).
+  castButton: ReactNode;
 }) {
   const watching = playing?.watching;
   const {
@@ -199,56 +203,57 @@ export function TouchControls({
             : undefined
         }
         party={touchParty}
-        // A <CastButton …/> goes in this slot, before the More menu (the two in
-        // a fragment).
         more={
-          ready && (
-            <TouchMoreMenu
-              open={moreOpen}
-              onOpenChange={setMoreOpen}
-              speed={bottomRow ? undefined : { speed, onChange: changeSpeed }}
-              chapters={
-                roomy
-                  ? undefined
-                  : {
-                      chapters,
-                      current: chapterAt(chapters, position),
-                      onPick: (index) =>
-                        goToChapter(chapters[index] && { index, chapter: chapters[index] }),
-                    }
-              }
-              fill={bottomRow ? undefined : { active: fill, onToggle: () => changeFill(!fill) }}
-              loop={{
-                loop,
-                onNext: stepLoop,
-                onClear: () => changeLoop({}, "A–B loop off"),
-              }}
-              onScreenshot={takeScreenshot}
-              sleep={{
-                choice: sleepChoiceOf(sleep),
-                hint: sleepHint(sleep, sleepFor),
-                episodeKnown: known,
-                onChange: changeSleep,
-              }}
-              stats={{ open: statsOpen, onToggle: () => setStatsOpen(!statsOpen) }}
-              // The sheet's way in on touch: on iPad (roomy) Picture & sound
-              // and Streams live directly in the bottom row.
-              onPicture={ready && !roomy ? openPicture : undefined}
-              onStreams={watching && !roomy ? openSwitcher : undefined}
-              shortcuts={
-                desktopControls
-                  ? {
-                      open: helpOpen,
-                      onToggle: () => {
-                        setPanel(undefined);
-                        setHelpOpen(!helpOpen);
-                      },
-                    }
-                  : undefined
-              }
-              onReport={isIOS() ? reportProblem : undefined}
-            />
-          )
+          <>
+            {castButton}
+            {ready && (
+              <TouchMoreMenu
+                open={moreOpen}
+                onOpenChange={setMoreOpen}
+                speed={bottomRow ? undefined : { speed, onChange: changeSpeed }}
+                chapters={
+                  roomy
+                    ? undefined
+                    : {
+                        chapters,
+                        current: chapterAt(chapters, position),
+                        onPick: (index) =>
+                          goToChapter(chapters[index] && { index, chapter: chapters[index] }),
+                      }
+                }
+                fill={bottomRow ? undefined : { active: fill, onToggle: () => changeFill(!fill) }}
+                loop={{
+                  loop,
+                  onNext: stepLoop,
+                  onClear: () => changeLoop({}, "A–B loop off"),
+                }}
+                onScreenshot={takeScreenshot}
+                sleep={{
+                  choice: sleepChoiceOf(sleep),
+                  hint: sleepHint(sleep, sleepFor),
+                  episodeKnown: known,
+                  onChange: changeSleep,
+                }}
+                stats={{ open: statsOpen, onToggle: () => setStatsOpen(!statsOpen) }}
+                // The sheet's way in on touch: on iPad (roomy) Picture & sound
+                // and Streams live directly in the bottom row.
+                onPicture={ready && !roomy ? openPicture : undefined}
+                onStreams={watching && !roomy ? openSwitcher : undefined}
+                shortcuts={
+                  desktopControls
+                    ? {
+                        open: helpOpen,
+                        onToggle: () => {
+                          setPanel(undefined);
+                          setHelpOpen(!helpOpen);
+                        },
+                      }
+                    : undefined
+                }
+                onReport={isIOS() ? reportProblem : undefined}
+              />
+            )}
+          </>
         }
       />
       <div

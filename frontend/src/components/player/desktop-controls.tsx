@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { HistoryState } from "@tanstack/react-router";
 import {
   AudioLines,
@@ -57,6 +58,7 @@ export function DesktopControls({
   previews,
   torrentStatus,
   onBack: leave,
+  castButton,
 }: {
   playing: HistoryState["player"];
   state: PlayerState;
@@ -74,6 +76,8 @@ export function DesktopControls({
   previews: ReturnType<typeof useSeekPreviews>;
   torrentStatus: ReturnType<typeof useTorrentStatus>;
   onBack: () => void;
+  // The way to a TV (ADR-0068).
+  castButton: ReactNode;
 }) {
   const watching = playing?.watching;
   const {
@@ -399,7 +403,7 @@ export function DesktopControls({
                 touch ? "justify-center" : "justify-self-end",
               )}
             >
-              {/* A <CastButton …/> goes here, first of the right-hand buttons. */}
+              {castButton}
               {ready && (
                 <SpeedMenu
                   speed={speed}
