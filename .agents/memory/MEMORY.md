@@ -123,3 +123,11 @@
 - [UI snapshot rig](ui-snapshot-rig.md) — see a component with no browser tool: .shot scene + vp dev + swiftc WKWebView PNG; stacked translucent surfaces and popup-under-trigger ghosts
 - [Releasing](releasing.md) — bump the 7 build files, chore(release) + annotated tag, push main then tag; release.yml drafts get published ~8 min later, tag push leaves ci/ios cancelled, re-run ios:sideload
 - [iPad black screen](ipad-black-screen.md) — WebKit present-path wedge (live-run diagnosis 2026-11-27): JS/rAF/offscreen all alive, only the panel goes dark; watchdog blind; ranked causes + discriminating experiments
+- [Player page layout](player-page-layout.md) — player-page.tsx split 2026-12-27 (4,184 → ~700 lines): which hook or component owns what; older player memories still say player-page.tsx
+- [Casting](casting.md) — ADR-0068 internal/cast: Cast v2 by hand, dns_sd discovery, tokenised LAN server, AirPlay through AVPlayer, CastButton/CastBar; never run against a real TV
+- [Episode notifications](episode-notifications.md) — ADR-0069 internal/notify + lib/reminders.ts: system schedule on Apple, timer on Windows, 60 at most, removed profiles dropped in Go
+- [Links and going back to a party](links-and-party-return.md) — ADR-0070 internal/links Parse/Open, peli:// per OS, party.last in the keychain and what forgets it
+- [Profile backup](profile-backup.md) — ADR-0072 internal/backup + store/backup.go: what a .pelibackup holds and leaves out, merge rules, iOS document picker
+- [Windows packaging](windows-packaging.md) — #77/ADR-0073 per-user NSIS, updates run the new installer silently (not Wails' swap), windows.yml by hand only; untested on a PC
+- [Translations](translations.md) — ADR-0074 t/tn/tx (English is the key), main.tsx → app.tsx so the catalogue loads first, pnpm i18n; run tests with LANG=en_US.UTF-8, LANG=C fails Intl ones
+- [Swarm in one tree](swarm-one-tree.md) — how the 2026-12-27 P2/P3 swarm ran without worktrees: contract commit first, one owner per file, bindings generated aside, commits by path

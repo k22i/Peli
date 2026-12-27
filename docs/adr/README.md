@@ -71,5 +71,12 @@ Decisions that are hard to reverse, surprising without context, and the result o
 | [0065](0065-subtitle-autosync.md) | Subtitle AutoSync: addon subtitles lined up with the video's own subtitle timing from its Matroska index | 2026-11-24 |
 | [0066](0066-live-tv.md) | Live TV: IPTV channels from M3U playlists with an XMLTV guide, parsed and kept in Go per profile, URLs in the keychain, its own live player | 2026-11-25 |
 | [0067](0067-party-announcement-in-synced-data.md) | Announcing a live watch party in the account's synced data: a small row under a platform key Peli owns, listed on the Join page and confirmed by the code's preview | 2026-11-26 |
+| [0068](0068-casting.md) | Casting: Chromecast and AirPlay, with a small server on the local network for files and links that need headers | 2026-12-27 |
+| [0069](0069-episode-notifications.md) | Episode notifications: the system's own schedule on macOS and iOS, a timer on Windows | 2026-12-27 |
+| [0070](0070-links-and-going-back-to-a-party.md) | peli:// links that never act by themselves, and going back to a party after a quit or a crash, its code kept in the keychain | 2026-12-27 |
+| [0071](0071-xtream-catch-up-and-addon-channels.md) | Live TV: Xtream logins, catch-up and addons' channels | 2026-12-27 |
+| [0072](0072-profile-backup.md) | Backup: a profile saved to a file, with no keys in it unless asked, and merged back into a local profile | 2026-12-27 |
+| [0073](0073-windows-packaging.md) | Windows packaging: a per-user NSIS installer, and updates that run it silently | 2026-12-27 |
+| [0074](0074-translations.md) | Translations: a small runtime, English as the key, a reload to change language | 2026-12-27 |
 
 0001–0005 came out of the M0 gate review ([`../m0-gate-review.md`](../m0-gate-review.md), #8).
