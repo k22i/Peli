@@ -19,10 +19,14 @@ vi.mock("@/lib/home", () => ({
   useLoadedAddons: () => ({ addons: addons.list, loading: false }),
 }));
 
+const cache = vi.hoisted(() => new Map<string, string>());
 vi.mock("@bindings/store", () => ({
   Service: {
     ProfileSettings: () => new Promise(() => {}),
     Library: () => new Promise(() => {}),
+    CacheGet: async (key: string) => cache.get(key) ?? "",
+    CacheSet: async (key: string, value: string) => void cache.set(key, value),
+    CacheDelete: async (key: string) => void cache.delete(key),
     Profiles: () => Promise.resolve([{ id: 1 }]),
     Watched: () => Promise.resolve([]),
     FinishedProgress: () => Promise.resolve([]),
@@ -115,6 +119,7 @@ describe("ReminderSync", () => {
 
   beforeEach(() => {
     vi.useFakeTimers({ now });
+    cache.clear();
     addons.list = [{ url, manifest: parseManifest(cinemetaManifest) }];
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     vi.mocked(Notify.Permission).mockImplementation(() => CancellablePromise.resolve("granted"));
@@ -161,12 +166,12 @@ describe("ReminderSync", () => {
   });
 
   it("clears the reminders of a profile that is gone", async () => {
-    localStorage.setItem("peli.reminders.1", "{}");
-    localStorage.setItem("peli.reminders.7", "{}");
+    const kept = { spoilers: false, locked: false, checked: {}, reminders: [] };
+    cache.set("reminders", JSON.stringify({ 1: kept, 7: kept }));
     settings(false);
     await start();
     expect(scheduled()).toContainEqual([7, []]);
-    expect(localStorage.getItem("peli.reminders.7")).toBeNull();
+    expect(cache.get("reminders") ?? "").not.toContain('"7"');
   });
 
   it("leaves the schedule alone while details haven't loaded", async () => {

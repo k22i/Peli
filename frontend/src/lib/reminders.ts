@@ -2,7 +2,12 @@ import { useQuery, useQueryClient, queryOptions, type QueryClient } from "@tanst
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { Service as Notify, type Reminder } from "@bindings/notify";
-import type { LibraryItem, Progress, WatchedItem } from "@bindings/store";
+import {
+  Service as Store,
+  type LibraryItem,
+  type Progress,
+  type WatchedItem,
+} from "@bindings/store";
 import { profilesQuery } from "@/lib/account";
 import type { LoadedAddon } from "@/lib/addon-protocol";
 import {
@@ -133,42 +138,70 @@ const bySoonest = (a: Reminder, b: Reminder) => a.at - b.at || a.id.localeCompar
 // What is kept between launches, per profile: the list last built, and when
 // each show's details were last known. A show whose details aren't at hand
 // (offline, dropped from the cache) keeps its reminders from here instead of
-// losing them.
+// losing them. It names shows, so it lives in the store, not localStorage.
 type Kept = Wording & { checked: Record<string, number>; reminders: Reminder[] };
+type KeptByProfile = Record<string, Kept | undefined>;
 
-const keptPrefix = "peli.reminders.";
-const keptKey = (profileId: number) => `${keptPrefix}${profileId}`;
+const keptCacheKey = "reminders";
 
-// A profile that was deleted or signed out is never synced again, so its
-// reminders would go on arriving: what was kept says whom to clear.
-function useClearRemovedProfiles() {
-  const profiles = useQuery(profilesQuery).data;
-  useEffect(() => {
-    if (!profiles) return;
-    const kept = new Set(profiles.map((profile) => keptKey(profile.id)));
-    for (const key of Object.keys(localStorage)) {
-      if (!key.startsWith(keptPrefix) || kept.has(key)) continue;
-      // The key stays if Go refuses, to be tried again.
-      Notify.Schedule(Number(key.slice(keptPrefix.length)), [])
-        .then(() => localStorage.removeItem(key))
-        .catch(() => {});
+// Read once, then held here. A cache that can't be read keeps nothing.
+const keptQuery = queryOptions({
+  queryKey: ["reminders-kept"],
+  queryFn: async (): Promise<KeptByProfile> => {
+    try {
+      return JSON.parse((await Store.CacheGet(keptCacheKey)) || "{}");
+    } catch {
+      return {};
     }
-  }, [profiles]);
+  },
+  staleTime: Number.POSITIVE_INFINITY,
+  gcTime: Number.POSITIVE_INFINITY,
+});
+
+async function storeKept(all: string) {
+  try {
+    if (all === "{}") await Store.CacheDelete(keptCacheKey);
+    else await Store.CacheSet(keptCacheKey, all);
+  } catch {
+    // Still held in memory for this run.
+  }
+}
+
+// Puts, or with undefined drops, a profile's entry; written only on a change.
+// Nothing before the read is done, or it would overwrite the other profiles'.
+function writeKept(client: QueryClient, profileId: number, kept: Kept | undefined) {
+  const all = client.getQueryData(keptQuery.queryKey);
+  if (!all) return;
+  const next = { ...all, [profileId]: kept };
+  const json = JSON.stringify(next);
+  if (json === JSON.stringify(all)) return;
+  client.setQueryData(keptQuery.queryKey, next);
+  void storeKept(json);
 }
 
 // Reminders worded under other settings are of no use, so they're ignored.
-function readKept(profileId: number, wording: Wording): Kept {
-  try {
-    const kept: Kept = JSON.parse(localStorage.getItem(keptKey(profileId)) ?? "");
-    if (kept.spoilers === wording.spoilers && kept.locked === wording.locked) return kept;
-  } catch {
-    // Nothing kept yet.
-  }
+function readKept(client: QueryClient, profileId: number, wording: Wording): Kept {
+  const kept = client.getQueryData(keptQuery.queryKey)?.[profileId];
+  if (kept?.spoilers === wording.spoilers && kept.locked === wording.locked) return kept;
   return { ...wording, checked: {}, reminders: [] };
 }
 
-function writeKept(profileId: number, kept: Kept) {
-  localStorage.setItem(keptKey(profileId), JSON.stringify(kept));
+// A profile that was deleted or signed out is never synced again, so its
+// reminders would go on arriving: what was kept says whom to clear.
+function useClearRemovedProfiles(keptRead: boolean) {
+  const client = useQueryClient();
+  const profiles = useQuery(profilesQuery).data;
+  useEffect(() => {
+    if (!profiles || !keptRead) return;
+    const known = new Set(profiles.map((profile) => String(profile.id)));
+    for (const [id, kept] of Object.entries(client.getQueryData(keptQuery.queryKey) ?? {})) {
+      if (!kept || known.has(id)) continue;
+      // The entry stays if Go refuses, to be tried again.
+      Notify.Schedule(Number(id), [])
+        .then(() => writeKept(client, Number(id), undefined))
+        .catch(() => {});
+    }
+  }, [client, profiles, keptRead]);
 }
 
 const cached = (client: QueryClient, addons: readonly LoadedAddon[], item: LibraryItem) =>
@@ -178,7 +211,8 @@ const cached = (client: QueryClient, addons: readonly LoadedAddon[], item: Libra
 // library (ADR-0069). Renders nothing; mounted per profile.
 export function ReminderSync({ profileId, locked }: { profileId: number; locked: boolean }) {
   const client = useQueryClient();
-  useClearRemovedProfiles();
+  const keptRead = useQuery(keptQuery).data !== undefined;
+  useClearRemovedProfiles(keptRead);
   const settings = useQuery(profileSettingsQuery(profileId)).data;
   const enabled = settings?.episodeNotifications === true;
   const permission = useQuery({ ...notifyPermissionQuery, enabled }).data;
@@ -233,13 +267,13 @@ export function ReminderSync({ profileId, locked }: { profileId: number; locked:
 
   const sync = useEffectEvent(() => {
     if (settings && !enabled) {
-      localStorage.removeItem(keptKey(profileId));
+      writeKept(client, profileId, undefined);
       send([]);
       return;
     }
-    if (!ready || !library || !watched || !finished) return;
+    if (!ready || !keptRead || !library || !watched || !finished) return;
     const wording = { spoilers, locked };
-    const kept = readKept(profileId, wording);
+    const kept = readKept(client, profileId, wording);
     const checked: Kept["checked"] = {};
     const loaded: CalendarShow[] = [];
     const missing = new Set<string>();
@@ -265,7 +299,7 @@ export function ReminderSync({ profileId, locked }: { profileId: number; locked:
     // Nothing to show only because details aren't in yet: leave what the
     // system has.
     if (reminders.length === 0 && unknown) return;
-    writeKept(profileId, { ...wording, checked, reminders });
+    writeKept(client, profileId, { ...wording, checked, reminders });
     send(reminders);
   });
 
@@ -293,7 +327,7 @@ export function ReminderSync({ profileId, locked }: { profileId: number; locked:
       const wording = { spoilers, locked };
       const last =
         cached(client, addons, item).initialDataUpdatedAt ??
-        readKept(profileId, wording).checked[item.contentId] ??
+        readKept(client, profileId, wording).checked[item.contentId] ??
         0;
       if (Date.now() - last < staleAfterMs) continue;
       try {
@@ -302,9 +336,9 @@ export function ReminderSync({ profileId, locked }: { profileId: number; locked:
         await client.fetchQuery(titleMetaQuery(addons, item.contentType, item.contentId));
       } catch {
         // No addon answered for it: known to be unavailable, for now.
-        const kept = readKept(profileId, wording);
-        kept.checked[item.contentId] = Date.now();
-        writeKept(profileId, kept);
+        const kept = readKept(client, profileId, wording);
+        const checked = { ...kept.checked, [item.contentId]: Date.now() };
+        writeKept(client, profileId, { ...kept, checked });
         failed = true;
       }
       // oxlint-disable-next-line no-await-in-loop
@@ -315,7 +349,7 @@ export function ReminderSync({ profileId, locked }: { profileId: number; locked:
   });
 
   // Starts over when what there is to fetch changes.
-  const fetchKey = ready ? [profileId, hour, showsKey, addonsKey].join("\n") : "";
+  const fetchKey = ready && keptRead ? [profileId, hour, showsKey, addonsKey].join("\n") : "";
   useEffect(() => {
     if (!fetchKey) return undefined;
     const controller = new AbortController();
