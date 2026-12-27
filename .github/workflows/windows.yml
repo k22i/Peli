@@ -1,0 +1,92 @@
+# #77, ADR-0073: the Windows installer. Run by hand only (Actions minutes are
+# few); ci.yml and release.yml stay macOS-only.
+name: windows
+
+on:
+  workflow_dispatch:
+
+env:
+  GO_VERSION: "1.27.x"
+  NODE_VERSION: "26"
+  WAILS3: github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+
+permissions:
+  contents: read
+
+jobs:
+  # #92: our libmpv, cross-built (build.sh doesn't run on Windows) and cached
+  # by the hash of build/libmpv.
+  libmpv:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/libmpv/.work/libmpv-windows-x86_64.tar.xz
+            build/libmpv/.work/libmpv-windows-x86_64.tar.xz.sha256
+          key: libmpv-windows-x86_64-${{ hashFiles('build/libmpv/**') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends meson ninja-build nasm pkg-config
+          build/libmpv/build.sh windows-x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libmpv-windows-x86_64
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            build/libmpv/.work/libmpv-windows-x86_64.tar.xz
+            build/libmpv/.work/libmpv-windows-x86_64.tar.xz.sha256
+
+  package:
+    needs: libmpv
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: npm install -g "$(node -p "require('./frontend/package.json').packageManager")"
+      - run: go install "$WAILS3"
+      - uses: actions/download-artifact@v4
+        with:
+          name: libmpv-windows-x86_64
+          path: build/libmpv/.work
+      - name: Unpack libmpv
+        run: |
+          cd build/libmpv/.work
+          sha256sum -c libmpv-windows-x86_64.tar.xz.sha256
+          tar -xJf libmpv-windows-x86_64.tar.xz
+          # The tests load it too.
+          cygpath -w "$PWD/libmpv-windows-x86_64/bin" >> "$GITHUB_PATH"
+      - name: Install NSIS
+        run: |
+          command -v makensis >/dev/null || choco install nsis -y --no-progress
+          echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
+      # Builds the frontend and the app, then the installer and the update zip.
+      - run: wails3 task windows:package
+      - name: Test
+        run: |
+          lib=$(cygpath -m "$PWD/build/libmpv/.work/libmpv-windows-x86_64")
+          CGO_ENABLED=1 CGO_CFLAGS="-I$lib/include" CGO_LDFLAGS="-L$lib/lib" go test ./internal/...
+      # #18: no GPL-only or non-free libmpv/FFmpeg in what we ship.
+      - run: go run ./tools/notices -audit -bundle bin/windows-stage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: peli-windows-x86_64
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            bin/Peli-*-windows-x86_64-setup.exe
+            bin/Peli-*-windows-x86_64.zip

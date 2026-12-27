@@ -4,6 +4,7 @@ import { useEffect } from "react";
 
 import { toastManager } from "@/components/ui/toast";
 import { feature } from "@/lib/features";
+import { currentPlatform } from "@/lib/platform";
 import { Reason, Service as Updates, State, type Status } from "@bindings/updates";
 
 // Updates (#83, ADR-0054): internal/updates looks for a new release by
@@ -112,7 +113,9 @@ export function updateSummary(status: Status | undefined): string {
         case Reason.Development:
           return "Development builds don’t update.";
         case Reason.NotInstalled:
-          return "Move Peli to your Applications folder to get updates.";
+          return currentPlatform() === "windows"
+            ? "Install Peli with its installer to get updates."
+            : "Move Peli to your Applications folder to get updates.";
         case Reason.ReadOnly:
           return "Peli can’t replace itself in the folder it’s in. Download new versions instead.";
         default:

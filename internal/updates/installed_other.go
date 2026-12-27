@@ -1,11 +1,10 @@
-//go:build !darwin
+//go:build !darwin && !windows
 
 package updates
 
 import "fmt"
 
-// installed: macOS first (#83). Windows gets its install strategy with its
-// installer (#77); Linux is deferred until after v1.0 (#103).
+// installed: Linux is deferred until after v1.0 (#103).
 type installed struct{}
 
 func (installed) Where() (string, Reason) { return "", Unsupported }

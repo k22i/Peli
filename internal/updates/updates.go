@@ -3,11 +3,12 @@
 // says when it's ready. Peli only restarts into it when the user says so,
 // and never while something is playing.
 //
-// The work is Wails' updater's (download, signature check, the helper that
-// swaps the app and relaunches it). This package adds Peli's rules: every
-// release must be signed, the new app must be the version the feed named and
-// signed by the same team, and updates only run from a copy of Peli that can
-// replace itself.
+// The work is Wails' updater's (download, signature check and, on macOS, the
+// helper that swaps the app and relaunches it; Windows runs the release's
+// installer instead, ADR-0073). This package adds Peli's rules: every release
+// must be signed, the new app must be the version the feed named and signed by
+// the same publisher, and updates only run from a copy of Peli that can replace
+// itself.
 package updates
 
 import (
@@ -58,12 +59,13 @@ const (
 	// Development: a build without a release version (go run, wails dev).
 	Development Reason = "development"
 	// NotInstalled: Peli runs from the disk image, a download folder macOS
-	// moved it out of (App Translocation), or outside an app bundle.
+	// moved it out of (App Translocation), or outside an app bundle; on Windows,
+	// a copy the installer didn't put there.
 	NotInstalled Reason = "not-installed"
 	// ReadOnly: Peli can't write to the folder it's in.
 	ReadOnly Reason = "read-only"
-	// Unsupported: this OS doesn't have an install strategy yet (Windows
-	// waits for its installer, #77; Linux is deferred, #103).
+	// Unsupported: this OS doesn't have an install strategy yet (Linux is
+	// deferred, #103).
 	Unsupported Reason = "unsupported"
 )
 
@@ -216,7 +218,10 @@ func (s *Service) wailsEngine(url string) (Engine, error) {
 	if app == nil || app.Updater == nil {
 		return nil, errors.New("updates: no app")
 	}
-	return s.configure(app.Updater, url)
+	if _, err := s.configure(app.Updater, url); err != nil {
+		return nil, err
+	}
+	return engineFor(app.Updater), nil
 }
 
 // configure points u at the feed at url, trusting only s.key.

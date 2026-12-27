@@ -43,7 +43,8 @@ type Feed struct {
 	Artifacts     []Artifact `json:"artifacts"`
 }
 
-// Artifact is one platform's download: on macOS, a zip holding Peli.app.
+// Artifact is one platform's download: a zip holding Peli.app on macOS, or the
+// installer on Windows.
 type Artifact struct {
 	URL           string `json:"url"`
 	Platform      string `json:"platform"`

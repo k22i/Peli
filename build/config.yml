@@ -62,6 +62,12 @@ dev_mode:
       type: primary
       exit_policy: shutdown
 
+# peli:// links (ADR-0070). build/windows/nsis/project.nsi registers the
+# scheme itself, so its uninstaller only removes its own.
+protocols:
+  - scheme: peli
+    description: Peli link
+
 # File Associations
 # More information at: https://v3.wails.io/noit/done/yet
 fileAssociations:

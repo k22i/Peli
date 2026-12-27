@@ -11,6 +11,8 @@
 //	    darwin/arm64=bin/Peli-0.2.0-arm64.zip darwin/amd64=bin/Peli-0.2.0-x86_64.zip
 //	    Signs each artifact and writes the feed. -base is where the artifacts
 //	    will be: each one's URL is -base plus its file name.
+//	    Windows' artifact is windows/amd64=bin/Peli-0.2.0-windows-x86_64.zip,
+//	    the zipped installer (ADR-0073).
 //
 //	go run ./tools/updates verify bin/peli-update.json [platform/arch=file ...]
 //	    Checks the feed's signatures against internal/updates.PublicKey, with

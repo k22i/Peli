@@ -4,36 +4,29 @@ includes:
   common: ../Taskfile.yml
 
 vars:
-  # Signing configuration - edit these values for your project
-  # SIGN_CERTIFICATE: "path/to/certificate.pfx"
-  # SIGN_THUMBPRINT: "certificate-thumbprint"  # Alternative to SIGN_CERTIFICATE
-  # TIMESTAMP_SERVER: "http://timestamp.digicert.com"
+  # #77, ADR-0073. `wails3 task windows:package` on Windows (or on a Mac or
+  # Linux with mingw-w64 as CC and makensis) makes
+  # bin/Peli-<version>-windows-x86_64-setup.exe and, for updates,
+  # bin/Peli-<version>-windows-x86_64.zip.
   #
-  # Password is stored securely in system keychain. Run: wails3 setup signing
-
-  # Docker image for cross-compilation with CGO (used when CGO_ENABLED=1 on non-Windows)
-  CROSS_IMAGE: wails-cross
+  # LIBMPV is our own libmpv (ADR-0003), as `build/libmpv/build.sh
+  # windows-x86_64` leaves it (it runs on macOS or Linux): an absolute path.
+  LIBMPV: '{{.LIBMPV | default (print .ROOT_DIR "/build/libmpv/.work/libmpv-windows-x86_64")}}'
+  STAGE: '{{.BIN_DIR}}/windows-stage'
+  # Authenticode, with `wails3 tool sign`: set one of these to sign peli.exe,
+  # libmpv-2.dll, the uninstaller and the installer. The password is in the
+  # keychain (wails3 setup signing). Unset, nothing is signed.
+  #   SIGN_CERTIFICATE: path/to/certificate.pfx
+  #   SIGN_THUMBPRINT: the certificate's thumbprint, from the Windows store
+  #   TIMESTAMP_SERVER: http://timestamp.digicert.com
+  # The packaging helper, built for the machine running Task.
+  DIST: 'GOOS= GOARCH= CGO_ENABLED=0 go run ./build/windows/dist'
 
 tasks:
   build:
     summary: Builds the application for Windows
-    cmds:
-      # Auto-detect CGO: if CGO_ENABLED=1, use Docker; otherwise use native Go cross-compile
-      - task: '{{if and (ne OS "windows") (eq .CGO_ENABLED "1")}}build:docker{{else}}build:native{{end}}'
-        vars:
-          ARCH: '{{.ARCH}}'
-          DEV: '{{.DEV}}'
-          EXTRA_TAGS: '{{.EXTRA_TAGS}}'
-          OBFUSCATED: '{{.OBFUSCATED}}'
-          GARBLE_ARGS: '{{.GARBLE_ARGS}}'
-    vars:
-      # libmpv needs cgo (#60): gcc (mingw-w64) builds it natively on Windows.
-      CGO_ENABLED: '{{.CGO_ENABLED | default "1"}}'
-
-  build:native:
-    summary: Builds the application using native Go cross-compilation
-    internal: true
     deps:
+      - task: preflight
       - task: common:go:mod:tidy
       - task: common:build:frontend
         vars:
@@ -50,59 +43,94 @@ tasks:
     cmds:
       - task: generate:syso
         vars:
-          ARCH: '{{.ARCH}}'
+          ARCH: amd64
       - '{{if eq .OBFUSCATED "true"}}garble {{.GARBLE_ARGS}} build{{else}}go build{{end}} {{.BUILD_FLAGS}} -o "{{.BIN_DIR}}/{{.APP_NAME}}.exe"'
       - cmd: powershell Remove-item *.syso
         platforms: [windows]
       - cmd: rm -f *.syso
         platforms: [linux, darwin]
     vars:
-      BUILD_FLAGS: '{{if eq .DEV "true"}}{{if or .EXTRA_TAGS (eq .OBFUSCATED "true")}}-tags {{if eq .OBFUSCATED "true"}}wails_obfuscated{{if .EXTRA_TAGS}},{{end}}{{end}}{{.EXTRA_TAGS}} {{end}}-buildvcs=false -gcflags=all="-l"{{else}}-tags production,nosqlite{{if eq .OBFUSCATED "true"}},wails_obfuscated{{end}}{{if .EXTRA_TAGS}},{{.EXTRA_TAGS}}{{end}} -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui"{{end}}'
+      # info.json's version, which updates compare. Before BUILD_FLAGS, which
+      # uses it: Task reads vars in order. A dev build stays 0.0.0-dev and
+      # never updates.
+      VERSION:
+        sh: '{{.DIST}} version'
+      BUILD_FLAGS: '{{if eq .DEV "true"}}{{if or .EXTRA_TAGS (eq .OBFUSCATED "true")}}-tags {{if eq .OBFUSCATED "true"}}wails_obfuscated{{if .EXTRA_TAGS}},{{end}}{{end}}{{.EXTRA_TAGS}} {{end}}-buildvcs=false -gcflags=all="-l"{{else}}-tags production,nosqlite{{if eq .OBFUSCATED "true"}},wails_obfuscated{{end}}{{if .EXTRA_TAGS}},{{.EXTRA_TAGS}}{{end}} -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui -X github.com/k22i/Peli/internal/appinfo.Version={{.VERSION}}"{{end}}'
     env:
       GOOS: windows
-      CGO_ENABLED: '{{.CGO_ENABLED | default "1"}}'
-      GOARCH: '{{.ARCH | default ARCH}}'
+      # libmpv needs cgo (#60): gcc (mingw-w64).
+      CGO_ENABLED: 1
+      GOARCH: amd64
+      CGO_CFLAGS: '"-I{{toSlash .LIBMPV}}/include"'
+      CGO_LDFLAGS: '"-L{{toSlash .LIBMPV}}/lib"'
 
-  build:docker:
-    summary: Cross-compiles for Windows using Docker with Zig (for CGO builds on non-Windows)
+  preflight:
+    summary: Fails early without our libmpv
     internal: true
-    deps:
-      - task: common:build:frontend
-        vars:
-          OBFUSCATED:
-            ref: .OBFUSCATED
-      - task: common:generate:icons
     preconditions:
-      - sh: docker info > /dev/null 2>&1
-        msg: "Docker is required for CGO cross-compilation. Please install Docker."
-      - sh: docker image inspect {{.CROSS_IMAGE}} > /dev/null 2>&1
-        msg: |
-          Docker image '{{.CROSS_IMAGE}}' not found.
-          Build it first: wails3 task setup:docker
-    cmds:
-      - task: generate:syso
-        vars:
-          ARCH: '{{.ARCH}}'
-      - docker run --rm -v "{{.ROOT_DIR}}:/app" {{.DOCKER_MOUNTS}} -e APP_NAME="{{.APP_NAME}}" {{if .EXTRA_TAGS}}-e EXTRA_TAGS="{{.EXTRA_TAGS}}"{{end}} {{if eq .OBFUSCATED "true"}}-e OBFUSCATED=true{{end}} {{if .GARBLE_ARGS}}-e GARBLE_ARGS="{{.GARBLE_ARGS}}"{{end}} {{.CROSS_IMAGE}} windows {{.DOCKER_ARCH}}
-      - cmd: docker run --rm -v "{{.ROOT_DIR}}:/app" alpine chown -R $(id -u):$(id -g) /app/bin
-        platforms: [linux, darwin]
-      - rm -f *.syso
-    vars:
-      DOCKER_ARCH: '{{.ARCH | default "amd64"}}'
-      # Generate Docker volume mounts: Go module cache + go.mod replace directives
-      # Uses wails3 tool docker-mounts for cross-platform compatibility (Windows/Linux/macOS)
-      DOCKER_MOUNTS:
-        sh: 'wails3 tool docker-mounts'
+      - sh: '[ -f "{{toSlash .LIBMPV}}/bin/libmpv-2.dll" ] && [ -f "{{toSlash .LIBMPV}}/lib/libmpv.dll.a" ] && [ -f "{{toSlash .LIBMPV}}/include/mpv/client.h" ]'
+        msg: "No libmpv at {{.LIBMPV}}: run build/libmpv/build.sh windows-x86_64 on macOS or Linux (or unpack its .tar.xz into build/libmpv/.work), or pass LIBMPV=<absolute dir>"
 
   package:
-    summary: Packages the application
+    summary: Builds the installer and the update zip
+    preconditions:
+      - sh: command -v makensis >/dev/null 2>&1
+        msg: "makensis isn't on PATH: install NSIS (https://nsis.sourceforge.io)"
     cmds:
-      - task: '{{if eq (.FORMAT | default "nsis") "msix"}}create:msix:package{{else}}create:nsis:installer{{end}}'
+      - task: build
+      - '{{.DIST}} stage "{{.BIN_DIR}}/{{.APP_NAME}}.exe" "{{toSlash .LIBMPV}}" "{{.STAGE}}" "{{.BIN_DIR}}/windows-files.nsh"'
+      # Signed in the staging folder: build/libmpv's copy stays as built.
+      - for: [peli.exe, libmpv-2.dll]
+        task: sign
         vars:
-          INSTALL_SCOPE: '{{.INSTALL_SCOPE | default "machine"}}'
+          FILE: '{{.STAGE}}/{{.ITEM}}'
+      - wails3 generate webview2bootstrapper -dir "{{.ROOT_DIR}}/build/windows/nsis"
+      - task: create:nsis:installer
+      - task: sign
+        vars:
+          FILE: '{{.BIN_DIR}}/{{.SETUP}}'
+      - '{{.DIST}} zip "{{.BIN_DIR}}/{{.SETUP}}" "{{.BIN_DIR}}/{{.ZIP}}"'
+      - '{{.DIST}} size "{{.BIN_DIR}}/{{.SETUP}}" "{{.BIN_DIR}}/{{.ZIP}}"'
     vars:
-      FORMAT: '{{.FORMAT | default "nsis"}}'
-      INSTALL_SCOPE: '{{.INSTALL_SCOPE | default "machine"}}'
+      VERSION:
+        sh: '{{.DIST}} version'
+      SETUP: 'Peli-{{.VERSION}}-windows-x86_64-setup.exe'
+      ZIP: 'Peli-{{.VERSION}}-windows-x86_64.zip'
+
+  create:nsis:installer:
+    summary: Compiles the NSIS installer from the staged files
+    internal: true
+    dir: build/windows/nsis
+    cmds:
+      - >-
+        makensis
+        "-DINFO_PRODUCTVERSION={{.VERSION}}"
+        "-DVERSION_NUMERIC={{.NUMERIC}}"
+        "-DOUTFILE={{.OUT}}/Peli-{{.VERSION}}-windows-x86_64-setup.exe"
+        "-DFILES_NSH={{.OUT}}/windows-files.nsh"
+        "-DARG_WAILS_AMD64_BINARY={{.OUT}}/windows-stage/{{.APP_NAME}}.exe"
+        {{if .SIGN}}-DPELI_SIGN{{end}}
+        project.nsi
+    env:
+      PELI_SIGN_ARGS: '{{.SIGN_ARGS}}'
+    vars:
+      SIGN_ARGS: '{{if .SIGN_CERTIFICATE}}--certificate "{{.SIGN_CERTIFICATE}}"{{else if .SIGN_THUMBPRINT}}--thumbprint "{{.SIGN_THUMBPRINT}}"{{end}}{{if .TIMESTAMP_SERVER}} --timestamp "{{.TIMESTAMP_SERVER}}"{{end}}'
+      SIGN: '{{if or .SIGN_CERTIFICATE .SIGN_THUMBPRINT}}true{{end}}'
+      VERSION:
+        sh: 'cd "{{.ROOT_DIR}}" && {{.DIST}} version'
+      NUMERIC:
+        sh: 'cd "{{.ROOT_DIR}}" && {{.DIST}} version-numeric'
+      # makensis on Windows wants backslashes in the paths it reads.
+      OUT: '{{if eq OS "windows"}}{{fromSlash (print .ROOT_DIR "/" .BIN_DIR)}}{{else}}{{.ROOT_DIR}}/{{.BIN_DIR}}{{end}}'
+
+  sign:
+    summary: Authenticode-signs FILE, when a certificate is configured
+    internal: true
+    vars:
+      SIGN_ARGS: '{{if .SIGN_CERTIFICATE}}--certificate "{{.SIGN_CERTIFICATE}}"{{else if .SIGN_THUMBPRINT}}--thumbprint "{{.SIGN_THUMBPRINT}}"{{end}}{{if .TIMESTAMP_SERVER}} --timestamp "{{.TIMESTAMP_SERVER}}"{{end}}'
+      SIGN: '{{if or .SIGN_CERTIFICATE .SIGN_THUMBPRINT}}true{{end}}'
+    cmds:
+      - cmd: '{{if .SIGN}}wails3 tool sign --input "{{.FILE}}" {{.SIGN_ARGS}}{{end}}'
 
   generate:syso:
     summary: Generates Windows `.syso` file
@@ -112,84 +140,15 @@ tasks:
     vars:
       ARCH: '{{.ARCH | default ARCH}}'
 
-  create:nsis:installer:
-    summary: Creates an NSIS installer
-    dir: build/windows/nsis
-    deps:
-      - task: build
-    preconditions:
-      - sh: '[ "{{.INSTALL_SCOPE}}" = "user" ] || [ "{{.INSTALL_SCOPE}}" = "machine" ]'
-        msg: "INSTALL_SCOPE must be 'user' or 'machine', got '{{.INSTALL_SCOPE}}'"
-    cmds:
-      # Create the Microsoft WebView2 bootstrapper if it doesn't exist
-      - wails3 generate webview2bootstrapper -dir "{{.ROOT_DIR}}/build/windows/nsis"
-      - |
-        {{if eq OS "windows"}}
-        makensis {{if eq .INSTALL_SCOPE "user"}}-DWAILS_INSTALL_SCOPE=user -DREQUEST_EXECUTION_LEVEL=user {{end}}-DARG_WAILS_{{.ARG_FLAG}}_BINARY="{{.ROOT_DIR}}\{{.BIN_DIR}}\{{.APP_NAME}}.exe" project.nsi
-        {{else}}
-        makensis {{if eq .INSTALL_SCOPE "user"}}-DWAILS_INSTALL_SCOPE=user -DREQUEST_EXECUTION_LEVEL=user {{end}}-DARG_WAILS_{{.ARG_FLAG}}_BINARY="{{.ROOT_DIR}}/{{.BIN_DIR}}/{{.APP_NAME}}.exe" project.nsi
-        {{end}}
-    vars:
-      ARCH: '{{.ARCH | default ARCH}}'
-      ARG_FLAG: '{{if eq .ARCH "amd64"}}AMD64{{else}}ARM64{{end}}'
-      INSTALL_SCOPE: '{{.INSTALL_SCOPE | default "machine"}}'
-
-  create:msix:package:
-    summary: Creates an MSIX package
-    deps:
-      - task: build
-    cmds:
-      - |-
-        wails3 tool msix \
-          --config "{{.ROOT_DIR}}/build/config.yml" \
-          --name "{{.APP_NAME}}.exe" \
-          --executable "{{.ROOT_DIR}}/{{.BIN_DIR}}/{{.APP_NAME}}.exe" \
-          --arch "{{.ARCH}}" \
-          --out "{{.ROOT_DIR}}/{{.BIN_DIR}}/{{.APP_NAME}}-{{.ARCH}}.msix" \
-          {{if .CERT_PATH}}--cert "{{.CERT_PATH}}"{{end}} \
-          {{if .PUBLISHER}}--publisher "{{.PUBLISHER}}"{{end}} \
-          {{if eq .USE_MSIX_TOOL "true"}}--use-msix-tool{{else}}--use-makeappx{{end}}
-    vars:
-      ARCH: '{{.ARCH | default ARCH}}'
-      CERT_PATH: '{{.CERT_PATH | default ""}}'
-      PUBLISHER: '{{.PUBLISHER | default ""}}'
-      USE_MSIX_TOOL: '{{.USE_MSIX_TOOL | default "false"}}'
-
   install:msix:tools:
     summary: Installs tools required for MSIX packaging
     cmds:
       - wails3 tool msix-install-tools
 
   run:
+    deps:
+      - task: preflight
     cmds:
+      # Windows looks for libmpv-2.dll beside the executable.
+      - cp "{{toSlash .LIBMPV}}/bin/libmpv-2.dll" "{{.BIN_DIR}}/"
       - '{{.BIN_DIR}}/{{.APP_NAME}}.exe'
-
-  sign:
-    summary: Signs the Windows executable
-    desc: |
-      Signs the .exe with an Authenticode certificate.
-      Set SIGN_CERTIFICATE or SIGN_THUMBPRINT to override the certificate
-      configured globally via `wails3 setup` (~/.config/wails/defaults.yaml).
-      Password is retrieved from system keychain (run: wails3 setup signing)
-    deps:
-      - task: build
-    cmds:
-      # Certificate vars are optional: if unset, `wails3 tool sign` falls back to
-      # the certificate configured globally via `wails3 setup`.
-      - wails3 tool sign --input "{{.BIN_DIR}}/{{.APP_NAME}}.exe" {{if .SIGN_CERTIFICATE}}--certificate "{{.SIGN_CERTIFICATE}}"{{end}} {{if .SIGN_THUMBPRINT}}--thumbprint "{{.SIGN_THUMBPRINT}}"{{end}} {{if .TIMESTAMP_SERVER}}--timestamp "{{.TIMESTAMP_SERVER}}"{{end}}
-
-  sign:installer:
-    summary: Signs the NSIS installer
-    desc: |
-      Creates and signs the NSIS installer.
-      Set SIGN_CERTIFICATE or SIGN_THUMBPRINT to override the certificate
-      configured globally via `wails3 setup` (~/.config/wails/defaults.yaml).
-      Password is retrieved from system keychain (run: wails3 setup signing)
-    deps:
-      - task: create:nsis:installer
-        vars:
-          INSTALL_SCOPE: '{{.INSTALL_SCOPE | default "machine"}}'
-    vars:
-      INSTALL_SCOPE: '{{.INSTALL_SCOPE | default "machine"}}'
-    cmds:
-      - wails3 tool sign --input "build/windows/nsis/{{.APP_NAME}}-installer.exe" {{if .SIGN_CERTIFICATE}}--certificate "{{.SIGN_CERTIFICATE}}"{{end}} {{if .SIGN_THUMBPRINT}}--thumbprint "{{.SIGN_THUMBPRINT}}"{{end}} {{if .TIMESTAMP_SERVER}}--timestamp "{{.TIMESTAMP_SERVER}}"{{end}}
