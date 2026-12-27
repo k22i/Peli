@@ -13,18 +13,24 @@ import {
 import { viaProxy } from "@/lib/artwork-url";
 import { clockLabel, type Channel, type Programme } from "@/lib/livetv";
 
-// What a click on a guide block that isn't on now opens (W6): the programme's
-// times, its episode, what it's about, its categories and its still. A
-// finished programme reads the same way as one still to come.
+// What a click on a guide block opens (W6), unless it simply plays: the
+// programme's times, its episode, what it's about, its categories and its
+// still, and on a channel with catch-up the ways to watch it.
 export function GuideDetails({
   programme,
   channel,
   onClose,
+  onWatchLive,
+  onReplay,
 }: {
   // undefined: closed.
   programme: Programme | undefined;
   channel: Channel | undefined;
   onClose: () => void;
+  // Given when the programme is on now.
+  onWatchLive?: (() => void) | undefined;
+  // Given when the channel can still play it from its start.
+  onReplay?: (() => void) | undefined;
 }) {
   return (
     <Dialog
@@ -34,13 +40,30 @@ export function GuideDetails({
       }}
     >
       <DialogPopup sheet className="sm:max-w-md">
-        {programme && channel ? <Details programme={programme} channel={channel} /> : null}
+        {programme && channel ? (
+          <Details
+            programme={programme}
+            channel={channel}
+            onWatchLive={onWatchLive}
+            onReplay={onReplay}
+          />
+        ) : null}
       </DialogPopup>
     </Dialog>
   );
 }
 
-function Details({ programme, channel }: { programme: Programme; channel: Channel }) {
+function Details({
+  programme,
+  channel,
+  onWatchLive,
+  onReplay,
+}: {
+  programme: Programme;
+  channel: Channel;
+  onWatchLive: (() => void) | undefined;
+  onReplay: (() => void) | undefined;
+}) {
   // The day it airs, as the reader's locale writes it: "Tue".
   const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(programme.start);
   const line = [programme.episode, programme.subTitle].filter(Boolean).join(" · ");
@@ -80,6 +103,12 @@ function Details({ programme, channel }: { programme: Programme; channel: Channe
       </DialogPanel>
       <DialogFooter>
         <DialogClose render={<Button variant="outline" />}>Close</DialogClose>
+        {onReplay ? (
+          <Button variant={onWatchLive ? "outline" : "default"} onClick={onReplay}>
+            {onWatchLive ? "Watch from the start" : "Watch"}
+          </Button>
+        ) : null}
+        {onWatchLive ? <Button onClick={onWatchLive}>Watch live</Button> : null}
       </DialogFooter>
     </>
   );

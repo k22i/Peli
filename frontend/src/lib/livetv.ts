@@ -14,6 +14,8 @@ import {
   type Updated,
 } from "@bindings/livetv";
 import { toastManager } from "@/components/ui/toast";
+import { useHasAddonChannels } from "@/lib/addon-channels";
+import { errorCode } from "@/lib/error-code";
 import { loadOptions, Player } from "@/lib/player";
 import { isIOS } from "@/lib/platform";
 import { currentProfileQuery, useCurrentProfile } from "@/lib/profile";
@@ -30,8 +32,16 @@ export type { Channel, ChannelGuide, NowNext, Programme, Source, SourceInput, Up
 
 // What the live player is playing, in the player's history state
 // (router.ts): the channel, and the group (a groupKey, favouritesGroup, or
-// "" for every channel) that Page Up and Page Down move through.
-export type LivePlay = { channelId: string; group: string };
+// "" for every channel) that Page Up and Page Down move through. `catchUp`
+// marks a programme that has already begun, played from its start (unix ms).
+// `addon` is a channel from an addon's catalog: it has no channelId here, and
+// the screen takes its name from the player state's title.
+export type LivePlay = {
+  channelId: string;
+  group: string;
+  catchUp?: { start: number; stop: number };
+  addon?: true;
+};
 
 // livetv.EventUpdated: a source was added, renamed, removed, or its refresh
 // started or ended.
@@ -117,8 +127,8 @@ export function useFavourites(profileId: number): string[] {
   return useQuery(favouritesQuery(profileId)).data ?? [];
 }
 
-// Whether the profile gets Live TV: not a kids profile, and a source added.
-// The nav entry and the /live page follow it.
+// Whether the profile gets Live TV: not a kids profile, and a source added or
+// an addon with channels. The nav entry and the /live page follow it.
 //
 // It only reads the profile the shell has already asked for, never asks
 // itself: the nav mounts on the welcome and sign-in screens too, and on first
@@ -126,7 +136,8 @@ export function useFavourites(profileId: number): string[] {
 export function useLiveTVAvailable(): boolean {
   const profile = useQuery({ ...currentProfileQuery, enabled: false }).data;
   const id = !profile || profile.kids === true ? 0 : profile.id;
-  return useLiveSources(id).length > 0;
+  const addons = useHasAddonChannels(id);
+  return useLiveSources(id).length > 0 || addons;
 }
 
 // --- Events -------------------------------------------------------------------
@@ -157,6 +168,8 @@ export function useSourceActions(profileId: number) {
     mutationFn: (input: Omit<SourceInput, "profileId">) =>
       LiveTV.AddSource({ ...input, profileId }),
     onSettled: settled,
+    // The input can hold a password: forget it with the form.
+    gcTime: 0,
   });
   const rename = useMutation({
     mutationFn: ({ id, name }: { id: string; name: string }) =>
@@ -191,14 +204,34 @@ export function useToggleFavourite(profileId: number) {
 
 export const unavailableMessage = "Channel unavailable";
 
-// Plays a channel: asks Go for its stream, loads it with no Watching (live
-// TV keeps no progress), and opens the player with `live` in its state.
-// `replace` swaps the player's history entry, for channel up and down. A
-// failure toasts "Channel unavailable" and resolves false.
-export function usePlayChannel() {
+type LiveStream = Awaited<ReturnType<typeof LiveTV.Stream>>;
+
+// Loads a channel's stream with no Watching (live TV keeps no progress) and
+// opens the player with `live` in its state. `replace` swaps the player's
+// history entry, for channel up and down and for Go live.
+function useOpenLive(profileId: number) {
   const navigate = useNavigate();
   const client = useQueryClient();
+  return async (source: LiveStream, title: string, live: LivePlay, replace: boolean) => {
+    const [settings, device] = await Promise.all([
+      client.fetchQuery(profileSettingsQuery(profileId)).catch(() => undefined),
+      client.fetchQuery(deviceSettingsQuery).catch(() => undefined),
+    ]);
+    await Player.Load(source, loadOptions(0, settings, [], undefined, device));
+    void client.invalidateQueries({ queryKey: recentQuery(profileId).queryKey });
+    await navigate({
+      to: "/player",
+      replace,
+      state: (state) => ({ ...state, player: { title, source, live } }),
+    });
+  };
+}
+
+// Plays a channel: asks Go for its stream and opens the live player. A failure
+// toasts "Channel unavailable" and resolves false.
+export function usePlayChannel() {
   const profileId = useCurrentProfile().id ?? 0;
+  const open = useOpenLive(profileId);
   return async (
     channel: Channel,
     group: string,
@@ -206,23 +239,46 @@ export function usePlayChannel() {
   ): Promise<boolean> => {
     try {
       const source = await LiveTV.Stream(profileId, channel.id);
-      const [settings, device] = await Promise.all([
-        client.fetchQuery(profileSettingsQuery(profileId)).catch(() => undefined),
-        client.fetchQuery(deviceSettingsQuery).catch(() => undefined),
-      ]);
-      await Player.Load(source, loadOptions(0, settings, [], undefined, device));
-      void client.invalidateQueries({ queryKey: recentQuery(profileId).queryKey });
-      await navigate({
-        to: "/player",
-        replace,
-        state: (state) => ({
-          ...state,
-          player: { title: channel.name, source, live: { channelId: channel.id, group } },
-        }),
-      });
+      await open(source, channel.name, { channelId: channel.id, group }, replace);
       return true;
     } catch {
       toastManager.add({ type: "error", title: unavailableMessage, description: channel.name });
+      return false;
+    }
+  };
+}
+
+// Plays a programme the channel has already begun, from its start (catch-up).
+// The player is titled with the programme. A failure toasts and resolves
+// false.
+export function usePlayCatchUp() {
+  const profileId = useCurrentProfile().id ?? 0;
+  const open = useOpenLive(profileId);
+  return async (
+    channel: Channel,
+    programme: Pick<Programme, "start" | "stop" | "title">,
+    group: string,
+    { replace = false }: { replace?: boolean } = {},
+  ): Promise<boolean> => {
+    const { start, stop, title } = programme;
+    try {
+      const source = await LiveTV.CatchUp(profileId, channel.id, start, stop);
+      await open(
+        source,
+        title,
+        { channelId: channel.id, group, catchUp: { start, stop } },
+        replace,
+      );
+      return true;
+    } catch (error) {
+      toastManager.add({
+        type: "error",
+        title:
+          errorCode(error) === "no_catch_up"
+            ? "This programme can’t be replayed"
+            : unavailableMessage,
+        description: channel.name,
+      });
       return false;
     }
   };
@@ -363,13 +419,49 @@ export function progressOf(programme: Programme, now: number): number {
 // The guide's columns are half hours.
 export const slotMs = 30 * 60_000;
 
-// The span the guide shows: from the half hour before the current one to 36
-// hours after the current one starts (Go keeps 2 h back to 36 h ahead). The
+const dayMs = 24 * 60 * 60_000;
+// The furthest back the guide reaches for catch-up, whatever a channel keeps.
+export const maxCatchUpDays = 7;
+
+// How many days back the guide of these channels goes: the longest any keeps.
+export function catchUpDaysOf(channels: readonly Channel[]): number {
+  let days = 0;
+  for (const channel of channels) days = Math.max(days, channel.catchUpDays);
+  return Math.min(days, maxCatchUpDays);
+}
+
+// Whether a programme that has begun can still be played from its start.
+export function canCatchUp(channel: Channel, programme: Programme, now: number): boolean {
+  return (
+    channel.catchUpDays > 0 &&
+    programme.start < now &&
+    programme.start >= now - channel.catchUpDays * dayMs
+  );
+}
+
+// The span the guide shows: from the half hour before the current one (or
+// `days` back, for catch-up) to 36 hours after the current one starts. The
 // slot before is there so a programme that began earlier has somewhere to
 // start, and the axis never moves while it is read.
-export function guideRange(now: number): { from: number; to: number } {
+export function guideRange(now: number, days = 0): { from: number; to: number } {
   const slot = Math.floor(now / slotMs) * slotMs;
-  return { from: slot - slotMs, to: slot + 36 * 60 * 60_000 };
+  const back = days > 0 ? Math.floor((now - days * dayMs) / slotMs) * slotMs : slot - slotMs;
+  return { from: back, to: slot + 36 * 60 * 60_000 };
+}
+
+// [from, to) cut at local midnights, oldest first: the steps the guide loads
+// its past in, so a week isn't asked for at once.
+export function daySpans(from: number, to: number): { from: number; to: number }[] {
+  const spans: { from: number; to: number }[] = [];
+  let start = from;
+  while (start < to) {
+    const midnight = new Date(start);
+    midnight.setHours(24, 0, 0, 0);
+    const end = Math.min(midnight.getTime(), to);
+    spans.push({ from: start, to: end });
+    start = end;
+  }
+  return spans;
 }
 
 // The start of each half hour in [from, to), ascending: the guide's columns.

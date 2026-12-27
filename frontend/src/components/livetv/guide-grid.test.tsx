@@ -6,7 +6,7 @@ import {
   createRoute,
   createRouter,
 } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -33,13 +33,14 @@ import { createQueryClient } from "@/lib/query";
 // The profile in use and its settings; no addons, which the guide never asks
 // for. The settings come from the shared fixture, so a new field breaks there.
 vi.mock("@bindings/store", async () => {
-  const { profileSettings } = await import("@/test/fixtures");
+  const { deviceSettings, profileSettings } = await import("@/test/fixtures");
   const profile = { id: 1, name: "Kevin" };
   return {
     Service: {
       CurrentProfile: () => Promise.resolve(profile),
       Profiles: () => Promise.resolve([profile]),
       ProfileSettings: () => Promise.resolve(profileSettings()),
+      DeviceSettings: () => Promise.resolve(deviceSettings()),
       Addons: () => Promise.resolve([]),
       VisibleAddons: () => Promise.resolve([]),
     },
@@ -154,6 +155,36 @@ function renderGuide(channels: Channel[]) {
   );
 }
 
+const keeping = channel({ catchUpDays: 2 });
+const ago = (days: number, hour: number, title: string) =>
+  programme({
+    title,
+    start: at(hour, 0) - days * 24 * 60 * 60_000,
+    stop: at(hour + 1, 0) - days * 24 * 60 * 60_000,
+  });
+const earlier = ago(0, 18, "Teatime");
+// On the guide of a channel that keeps two days, but older than that.
+const gone = ago(2, 20, "Long Gone");
+const stream: Source = {
+  url: "https://cdn.example/timeshift/1.ts",
+  origin: `livetv:${bbc.id}`,
+  headers: {},
+  userAgent: "",
+  contentType: "",
+  size: 0,
+};
+const pointer = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+const grid = () => screen.getByRole("region", { name: "Programme guide" });
+const scrollTo = (left: number) => {
+  grid().scrollLeft = left;
+  fireEvent.scroll(grid());
+};
+// Where a time sits on the axis of a channel that keeps two days.
+const leftOf = (time: number) => ((time - guideRange(now, 2).from) / 60_000) * 6;
+
+// The start of each guide ask so far.
+const asked = () => vi.mocked(LiveTV.Guide).mock.calls.map((call) => call[2]);
+
 describe("GuideGrid", () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -238,6 +269,74 @@ describe("GuideGrid", () => {
     await waitFor(() =>
       expect(LiveTV.Guide).toHaveBeenCalledWith(1, [bbc.id, itv.id, four.id], range.from, range.to),
     );
+  });
+
+  it("replays a past programme inside the channel's window, not an older one", async () => {
+    serving([guideOf(bbc, [earlier, gone])]);
+    vi.mocked(LiveTV.CatchUp).mockImplementation(() => CancellablePromise.resolve<Source>(stream));
+    renderGuide([keeping]);
+
+    await screen.findByRole("button", { name: `${blockName(earlier)}, replay` });
+    scrollTo(leftOf(gone.start));
+    await pointer().click(await screen.findByRole("button", { name: blockName(gone) }));
+    let dialog = await screen.findByRole("dialog", { name: "Long Gone" });
+    expect(within(dialog).queryByRole("button", { name: /^Watch/ })).not.toBeInTheDocument();
+    await pointer().click(within(dialog).getAllByRole("button", { name: "Close" })[0]!);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    scrollTo(leftOf(earlier.start));
+    await pointer().click(
+      await screen.findByRole("button", { name: `${blockName(earlier)}, replay` }),
+    );
+    dialog = await screen.findByRole("dialog", { name: "Teatime" });
+    await pointer().click(within(dialog).getByRole("button", { name: "Watch" }));
+
+    await waitFor(() =>
+      expect(LiveTV.CatchUp).toHaveBeenCalledWith(1, bbc.id, earlier.start, earlier.stop),
+    );
+    await waitFor(() => expect(Player.Load).toHaveBeenCalledWith(stream, expect.anything()));
+  });
+
+  it("offers the programme on now from its start, beside live", async () => {
+    serving([guideOf(bbc, [news])]);
+    vi.mocked(LiveTV.CatchUp).mockImplementation(() => CancellablePromise.resolve<Source>(stream));
+    renderGuide([keeping]);
+
+    await pointer().click(await screen.findByRole("button", { name: blockName(news, true) }));
+    const dialog = await screen.findByRole("dialog", { name: news.title });
+    expect(within(dialog).getByRole("button", { name: "Watch live" })).toBeInTheDocument();
+    await pointer().click(within(dialog).getByRole("button", { name: "Watch from the start" }));
+
+    await waitFor(() =>
+      expect(LiveTV.CatchUp).toHaveBeenCalledWith(1, bbc.id, news.start, news.stop),
+    );
+    expect(LiveTV.Stream).not.toHaveBeenCalled();
+  });
+
+  it("asks for a past day only once it scrolls into view", async () => {
+    serving([guideOf(bbc, [news])]);
+    renderGuide([keeping]);
+    await screen.findByRole("button", { name: blockName(news, true) });
+
+    const oldest = guideRange(now, 2).from;
+    expect(asked()).not.toContain(oldest);
+    expect(screen.getByRole("button", { name: "Yesterday" })).toBeInTheDocument();
+
+    scrollTo(0);
+    await waitFor(() => expect(asked()).toContain(oldest));
+  });
+
+  it("keeps a title clear of the channel column once its start has scrolled under", async () => {
+    serving([guideOf(bbc, [news])]);
+    renderGuide([bbc]);
+    const block = await screen.findByRole("button", { name: blockName(news, true) });
+
+    scrollTo(300);
+
+    // The padding that moves the title along is worked out from these two.
+    expect(grid().style.getPropertyValue("--guide-scroll")).toBe("300px");
+    expect(block.style.getPropertyValue("--block-left")).toBe(block.style.left);
+    expect(block).not.toHaveClass("overflow-hidden");
   });
 
   it("says a channel has no guide", async () => {

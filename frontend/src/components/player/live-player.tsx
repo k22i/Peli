@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useCanGoBack, useNavigate, useRouter } from "@tanstack/react-router";
+import { useCanGoBack, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import {
   ChevronDown,
   ChevronLeft,
@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
+import { AddonStreamMenu } from "@/components/livetv/addon-channels";
 import { SeekBar } from "@/components/player/seek-bar";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -24,6 +25,7 @@ import {
   nowNextQuery,
   useFavourites,
   useLiveChannels,
+  usePlayCatchUp,
   usePlayChannel,
   type LivePlay,
 } from "@/lib/livetv";
@@ -48,6 +50,10 @@ import { cn } from "@/lib/utils";
 //
 // The stream was already loaded (Player.Load) by usePlayChannel before this
 // screen opened, so nothing here loads a channel except a channel change.
+// A programme played from its start (catch-up) is titled with the programme,
+// has no LIVE badge, and offers Go live. A channel from an addon (live.addon)
+// is known only by the player state's title, with no guide and no neighbours.
+//
 // A channel change replaces the history entry; PlayerPage keys this screen on
 // the channel id, so a new one mounts with its own state.
 
@@ -77,9 +83,14 @@ export function LivePlayer({ live }: { live: LivePlay }) {
   // The channels Page Up and Page Down move through: the group the /live page
   // opened this channel from (all of them for "").
   const strip = useMemo(
-    () => channelsIn(channels, live.group, favourites, ""),
-    [channels, live.group, favourites],
+    () => (live.addon ? [] : channelsIn(channels, live.group, favourites, "")),
+    [channels, live.addon, live.group, favourites],
   );
+  const stateTitle = useRouterState({ select: (at) => at.location.state.player?.title });
+  const sourceUrl = useRouterState({
+    select: (at) => at.location.state.player?.source?.url,
+  });
+  const catchUp = live.catchUp;
   const previous = useMemo(
     () => neighbourChannel(strip, live.channelId, -1),
     [strip, live.channelId],
@@ -87,22 +98,34 @@ export function LivePlayer({ live }: { live: LivePlay }) {
   const next = useMemo(() => neighbourChannel(strip, live.channelId, 1), [strip, live.channelId]);
 
   const nowNext = nowNextFor(
-    useQuery(nowNextQuery(profileId, [live.channelId])).data,
+    useQuery(nowNextQuery(profileId, catchUp || live.addon ? [] : [live.channelId])).data,
     live.channelId,
   );
   const now = nowNext?.now ?? undefined;
   const upcoming = nowNext?.next ?? undefined;
-  // The guide's title when there is a programme, the channel without one.
-  const heading = now?.title || channel?.name || "Live TV";
+  // The programme being replayed, else the guide's title when there is one,
+  // else the channel. An addon channel's name is the state's title.
+  const heading = (catchUp || live.addon ? stateTitle : now?.title || channel?.name) || "Live TV";
   const channelName = channel?.name ?? "";
 
   const state = usePlayerState();
   const play = usePlayChannel();
+  const replay = usePlayCatchUp();
+  const goLive = () => {
+    if (channel) void play(channel, live.group, { replace: true });
+  };
 
   // A live stream that ends — eof or error — has stopped playing: the channel
   // went away. It is never the film player's error screen.
-  const [failed, setFailed] = useState(false);
-  usePlayerEnded(() => setFailed(true));
+  // Kept with the stream it happened to, so another one (Go live, an addon's
+  // other stream) starts clean.
+  const [failure, setFailure] = useState<{ url: string | undefined }>();
+  const failed = failure !== undefined && failure.url === sourceUrl;
+  usePlayerEnded(({ reason }) => {
+    // A replay that runs out carries on with what the channel shows now.
+    if (catchUp && reason === "eof" && channel) goLive();
+    else setFailure({ url: sourceUrl });
+  });
 
   const [idle, wake, hideControls] = useIdle(idleAfter);
   // The controls show while the pointer is about, and stay up while paused or
@@ -111,6 +134,7 @@ export function LivePlayer({ live }: { live: LivePlay }) {
 
   const touch = isTouch();
   const ios = isIOS();
+  const seekable = state.seekable && state.duration > 0;
 
   // The volume the user just set, shown until the player's own catches up.
   const [volume, setVolume] = useAhead(state.volume, (a, b) => Math.abs(a - b) < 1.5);
@@ -244,25 +268,31 @@ export function LivePlayer({ live }: { live: LivePlay }) {
             <p className="mt-1 text-white/70">
               {channelName || heading} isn&rsquo;t playing right now.
             </p>
-            <div className="mt-4 flex justify-center gap-2">
-              <Button
-                variant="light"
-                onClick={() => {
-                  // The same channel again is the same history entry, so this
-                  // screen stays: its failure has to be cleared here.
-                  setFailed(false);
-                  if (channel) void play(channel, live.group, { replace: true });
-                }}
-                disabled={channel === undefined}
-              >
-                Try again
-              </Button>
-              {next && (
-                <Button variant="outline" onClick={() => playNeighbour(1)}>
-                  Next channel
+            {!live.addon && (
+              <div className="mt-4 flex justify-center gap-2">
+                <Button
+                  variant="light"
+                  onClick={() => {
+                    // The same channel again can be the same link, so the
+                    // failure has to be cleared here.
+                    setFailure(undefined);
+                    if (!catchUp) goLive();
+                    else if (channel)
+                      void replay(channel, { ...catchUp, title: heading }, live.group, {
+                        replace: true,
+                      });
+                  }}
+                  disabled={channel === undefined}
+                >
+                  Try again
                 </Button>
-              )}
-            </div>
+                {next && (
+                  <Button variant="outline" onClick={() => playNeighbour(1)}>
+                    Next channel
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -289,9 +319,11 @@ export function LivePlayer({ live }: { live: LivePlay }) {
           </Button>
           <div className="flex min-w-0 flex-col gap-1">
             <p className="flex items-center gap-2 text-small font-medium">
-              <span className="rounded-sm bg-red-600 px-1.5 py-0.5 text-[0.6875rem] font-bold tracking-wide">
-                LIVE
-              </span>
+              {!catchUp && (
+                <span className="rounded-sm bg-red-600 px-1.5 py-0.5 text-[0.6875rem] font-bold tracking-wide">
+                  LIVE
+                </span>
+              )}
               {channel && (
                 <>
                   <span className="tnum">{channel.number}</span>
@@ -300,6 +332,12 @@ export function LivePlayer({ live }: { live: LivePlay }) {
               )}
             </p>
             <h1 className="truncate text-xl font-semibold">{heading}</h1>
+            {catchUp && (
+              <p className="text-small text-white/70 tnum">
+                {weekday.format(catchUp.start)} {clockLabel(catchUp.start)}–
+                {clockLabel(catchUp.stop)}
+              </p>
+            )}
             {now && (
               <p className="text-small text-white/70 tnum">
                 {clockLabel(now.start)}–{clockLabel(now.stop)}
@@ -310,7 +348,7 @@ export function LivePlayer({ live }: { live: LivePlay }) {
         </div>
 
         <div className="absolute inset-x-0 bottom-0 flex flex-col gap-3 p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-          {touch && (
+          {touch && !live.addon && (
             <nav
               aria-label="Channels"
               className="mx-auto flex items-center gap-3 rounded-full bg-black/50 px-4 py-2 backdrop-blur"
@@ -331,28 +369,34 @@ export function LivePlayer({ live }: { live: LivePlay }) {
             </nav>
           )}
 
-          {/* A DVR window: mpv can seek, so the picture can go back and catch
-          up. A plain live stream has nothing to seek through. */}
-          {state.seekable && state.duration > 0 && (
-            <div className="flex items-center gap-4">
-              <div className="min-w-0 flex-1">
-                <SeekBar
-                  position={state.position}
-                  duration={state.duration}
-                  buffered={state.buffered}
-                  segments={[]}
-                  playing={!state.paused}
-                  onScrub={scrub}
-                  onSeek={seek}
-                  onDraggingChange={noDragging}
-                  touch={touch}
-                />
-              </div>
-              {state.duration - state.position > liveEdge && (
+          {/* A DVR window or a replay: mpv can seek, so the picture can go back
+          and catch up. A plain live stream has nothing to seek through. */}
+          {(seekable || catchUp) && (
+            <div className="flex items-center justify-end gap-4">
+              {seekable && (
+                <div className="min-w-0 flex-1">
+                  <SeekBar
+                    position={state.position}
+                    duration={state.duration}
+                    buffered={state.buffered}
+                    segments={[]}
+                    playing={!state.paused}
+                    onScrub={scrub}
+                    onSeek={seek}
+                    onDraggingChange={noDragging}
+                    touch={touch}
+                  />
+                </div>
+              )}
+              {/* A replay's live is the channel; a DVR window's is its end. */}
+              {(catchUp || state.duration - state.position > liveEdge) && (
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => void Player.Seek(state.duration).catch(() => {})}
+                  disabled={catchUp !== undefined && channel === undefined}
+                  onClick={() =>
+                    catchUp ? goLive() : void Player.Seek(state.duration).catch(() => {})
+                  }
                 >
                   Go live
                 </Button>
@@ -369,24 +413,28 @@ export function LivePlayer({ live }: { live: LivePlay }) {
             >
               {state.paused ? <Play /> : <Pause />}
             </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Previous channel"
-              onClick={() => playNeighbour(-1)}
-              disabled={previous === undefined}
-            >
-              <ChevronUp />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Next channel"
-              onClick={() => playNeighbour(1)}
-              disabled={next === undefined}
-            >
-              <ChevronDown />
-            </Button>
+            {!live.addon && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Previous channel"
+                onClick={() => playNeighbour(-1)}
+                disabled={previous === undefined}
+              >
+                <ChevronUp />
+              </Button>
+            )}
+            {!live.addon && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Next channel"
+                onClick={() => playNeighbour(1)}
+                disabled={next === undefined}
+              >
+                <ChevronDown />
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="icon"
@@ -410,6 +458,7 @@ export function LivePlayer({ live }: { live: LivePlay }) {
               />
             )}
             <div className="flex-1" />
+            {live.addon && <AddonStreamMenu />}
             {!ios && (
               <Button
                 variant="ghost"
@@ -426,6 +475,8 @@ export function LivePlayer({ live }: { live: LivePlay }) {
     </div>
   );
 }
+
+const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" });
 
 // The seek bar asks when a drag begins and ends; nothing here fades for a
 // scrub.

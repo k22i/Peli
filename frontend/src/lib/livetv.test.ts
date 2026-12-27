@@ -10,6 +10,8 @@ import {
   groupKeys,
   groupLabel,
   groupsOf,
+  canCatchUp,
+  daySpans,
   guideRange,
   neighbourChannel,
   offsetOf,
@@ -235,6 +237,56 @@ describe("guideRange", () => {
       from: at(21, 0),
       to: at(21, 30) + 36 * 60 * 60_000,
     });
+  });
+});
+
+describe("guideRange with catch-up", () => {
+  it("reaches back the days asked for", () => {
+    expect(guideRange(at(21, 47), 2).from).toBe(at(21, 30) - 2 * 24 * 60 * 60_000);
+  });
+});
+
+describe("canCatchUp", () => {
+  const day = 24 * 60 * 60_000;
+  const now = at(21, 0);
+  const kept = (catchUpDays: number, start: number) =>
+    canCatchUp(
+      { ...channel({ id: "s1:a", name: "A" }), catchUpDays },
+      {
+        channelId: "s1:a",
+        start,
+        stop: start + 60_000,
+        title: "Past",
+        subTitle: "",
+        description: "",
+        categories: [],
+        episode: "",
+        icon: "",
+      },
+      now,
+    );
+
+  it("holds a programme that began within the channel's days, and no other", () => {
+    expect(kept(1, now - day)).toBe(true);
+    expect(kept(1, now - day - 1)).toBe(false);
+    // Not begun yet, and a channel that keeps nothing.
+    expect(kept(1, now + 1)).toBe(false);
+    expect(kept(0, now - 60_000)).toBe(false);
+  });
+});
+
+describe("daySpans", () => {
+  it("cuts a span at local midnights, leaving no gap", () => {
+    const from = new Date(2026, 10, 23, 18).getTime();
+    const to = new Date(2026, 10, 25, 6).getTime();
+    const first = new Date(2026, 10, 24).getTime();
+    const second = new Date(2026, 10, 25).getTime();
+
+    expect(daySpans(from, to)).toEqual([
+      { from, to: first },
+      { from: first, to: second },
+      { from: second, to },
+    ]);
   });
 });
 

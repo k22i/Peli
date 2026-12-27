@@ -216,6 +216,30 @@ const playing: State = {
   duration: 3600,
 };
 
+const replayed: StreamSource = { ...live, url: "https://iptv.example/timeshift/K3V/news.ts" };
+const earlier = { start: 1_799_990_000_000, stop: 1_799_993_600_000 };
+
+async function openCatchUp() {
+  const app = await renderApp("/library", { shell: false });
+  await act(() =>
+    app.router.navigate({
+      to: "/player",
+      state: (state) => ({
+        ...state,
+        player: {
+          title: "Yesterday's Match",
+          source: replayed,
+          live: { channelId: "src:aaa", group: "", catchUp: earlier },
+        },
+      }),
+    }),
+  );
+  await screen.findByRole("heading", { name: "Yesterday's Match" });
+  // The channel is known once the playlist has answered.
+  await screen.findByText("News One");
+  return app;
+}
+
 async function openChannel(channelId: ChannelId = "src:aaa") {
   const app = await renderApp("/library", { shell: false });
   await act(() =>
@@ -371,6 +395,62 @@ describe("live player", () => {
     ]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
+  });
+
+  it("titles a replay with its programme, without LIVE, and seeks it", async () => {
+    await openCatchUp();
+    emit("player:state", { ...playing, position: 3595 });
+
+    expect(screen.queryByText("LIVE")).toBeNull();
+    expect(await screen.findByRole("slider", { name: "Seek" })).toBeInTheDocument();
+    // Near the end of the programme is still not live.
+    expect(screen.getByRole("button", { name: "Go live" })).toBeEnabled();
+  });
+
+  it("goes from a replay to the channel on Go live", async () => {
+    const { router } = await openCatchUp();
+    const before = router.history.length;
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Go live" }));
+
+    await waitFor(() => expect(LiveTV.Stream).toHaveBeenCalledWith(1, "src:aaa"));
+    expect(await screen.findByText("LIVE")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Breakfast News" })).toBeInTheDocument();
+    expect(mocks.seek).not.toHaveBeenCalled();
+    expect(router.history.length).toBe(before);
+  });
+
+  it("carries on live when a replay runs out", async () => {
+    await openCatchUp();
+    emit("player:ended", { reason: "eof", code: "" } satisfies Ended);
+
+    await waitFor(() => expect(LiveTV.Stream).toHaveBeenCalledWith(1, "src:aaa"));
+    expect(screen.queryByRole("heading", { name: "Channel unavailable" })).toBeNull();
+  });
+
+  it("names an addon channel from the player state, with no channel to step to", async () => {
+    const app = await renderApp("/library", { shell: false });
+    await act(() =>
+      app.router.navigate({
+        to: "/player",
+        state: (state) => ({
+          ...state,
+          player: {
+            title: "Addon News",
+            source: live,
+            live: { channelId: "", group: "", addon: true as const },
+          },
+        }),
+      }),
+    );
+    expect(await screen.findByRole("heading", { name: "Addon News" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Next channel" })).toBeNull();
+
+    await userEvent.setup().keyboard("{PageDown}");
+    expect(LiveTV.Stream).not.toHaveBeenCalled();
+    emit("player:ended", { reason: "error", code: "failed" } satisfies Ended);
+    expect(await screen.findByRole("heading", { name: "Channel unavailable" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
   it("leaves the screen on Back", async () => {

@@ -1,3 +1,4 @@
+import { Eye, EyeOff } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import {
@@ -22,6 +23,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { toastManager } from "@/components/ui/toast";
 import { errorCode } from "@/lib/error-code";
 import { useSourceActions, type Source } from "@/lib/livetv";
@@ -29,11 +31,11 @@ import { useSourceActions, type Source } from "@/lib/livetv";
 // The Live TV pane's three dialogs (ADR-0066): adding a source, renaming one,
 // and removing one. A source's playlist and guide links are the keychain's,
 // so no dialog ever shows them again; Go owns the fetching and the parsing,
-// and answers a bad link with a code (addErrorText).
+// and answers a bad link or login with a code (addErrorText).
 
-// Adding a source: a playlist link, an optional name and an optional guide.
-// The two links are the only place a user name and password can be, so they
-// are never repeated in a toast, an error or anywhere else.
+// Adding a source: a playlist link or an Xtream login (ADR-0071), with an
+// optional name and guide. Links and logins hold a user name and password, so
+// they are never repeated in a toast, an error or anywhere else.
 export function AddSourceDialog({
   open,
   onOpenChange,
@@ -56,26 +58,40 @@ export function AddSourceDialog({
 
 function AddSourceForm({ profileId, onDone }: { profileId: number; onDone: () => void }) {
   const { add } = useSourceActions(profileId);
+  const [kind, setKind] = useState<"m3u" | "xtream">("m3u");
   const [name, setName] = useState("");
   const [playlistUrl, setPlaylistUrl] = useState("");
   const [guideUrl, setGuideUrl] = useState("");
+  const [server, setServer] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [revealed, setRevealed] = useState(false);
   const [error, setError] = useState<string>();
+
+  const xtream = kind === "xtream";
+  // A password may begin or end with a space, so it is sent as typed.
+  const ready = xtream
+    ? server.trim() !== "" && username.trim() !== "" && password !== ""
+    : playlistUrl.trim() !== "";
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (playlistUrl.trim() === "") return;
+    if (!ready) return;
+    setError(undefined);
     add.mutate(
       {
-        kind: "m3u",
+        kind,
         name: name.trim(),
-        playlistUrl: playlistUrl.trim(),
+        playlistUrl: xtream ? "" : playlistUrl.trim(),
         guideUrl: guideUrl.trim(),
-        server: "",
-        username: "",
-        password: "",
+        server: xtream ? server.trim() : "",
+        username: xtream ? username.trim() : "",
+        password: xtream ? password : "",
       },
       {
         onSuccess: () => {
+          setPassword("");
+          add.reset();
           onDone();
           // What changed, never how: the links stay where they were put.
           toastManager.add({
@@ -83,7 +99,7 @@ function AddSourceForm({ profileId, onDone }: { profileId: number; onDone: () =>
             description: "Its channels will show in Live TV in a moment.",
           });
         },
-        onError: (failure: Error) => setError(addErrorText(errorCode(failure))),
+        onError: (failure: Error) => setError(addErrorText(errorCode(failure), kind)),
       },
     );
   };
@@ -93,40 +109,102 @@ function AddSourceForm({ profileId, onDone }: { profileId: number; onDone: () =>
       <DialogHeader>
         <DialogTitle>Add a Live TV source</DialogTitle>
         <DialogDescription>
-          Peli reads the channels from the playlist and the programme guide from the guide link.
+          Channels come from a playlist or an Xtream account, with a programme guide.
         </DialogDescription>
       </DialogHeader>
       <DialogPanel className="flex flex-col gap-5">
+        <Tabs
+          value={kind}
+          onValueChange={(next: "m3u" | "xtream") => {
+            setKind(next);
+            setError(undefined);
+          }}
+        >
+          <TabsList aria-label="Kind of source" className="grid w-full grid-cols-2">
+            <TabsTab value="m3u">Playlist link</TabsTab>
+            <TabsTab value="xtream">Xtream login</TabsTab>
+          </TabsList>
+        </Tabs>
         <Field name="name" className="items-stretch">
           <FieldLabel>Name</FieldLabel>
           <Input
             value={name}
             onValueChange={setName}
-            placeholder="Taken from the link"
+            placeholder={xtream ? "Taken from the server" : "Taken from the link"}
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
           />
         </Field>
-        <Field name="playlist" className="items-stretch">
-          <FieldLabel>Playlist link</FieldLabel>
-          <Input
-            value={playlistUrl}
-            onValueChange={setPlaylistUrl}
-            inputMode="url"
-            placeholder="https://… or a file path"
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-          />
-        </Field>
+        {xtream ? (
+          <>
+            <Field name="server" className="items-stretch">
+              <FieldLabel>Server</FieldLabel>
+              <Input
+                value={server}
+                onValueChange={setServer}
+                inputMode="url"
+                placeholder="http://host:port"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+              />
+            </Field>
+            <Field name="username" className="items-stretch">
+              <FieldLabel>Username</FieldLabel>
+              <Input
+                value={username}
+                onValueChange={setUsername}
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+              />
+            </Field>
+            <Field name="password" className="items-stretch">
+              <FieldLabel>Password</FieldLabel>
+              <div className="flex gap-2">
+                <Input
+                  type={revealed ? "text" : "password"}
+                  value={password}
+                  onValueChange={setPassword}
+                  className="min-w-0 flex-1"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  aria-label={revealed ? "Hide password" : "Show password"}
+                  onClick={() => setRevealed(!revealed)}
+                >
+                  {revealed ? <EyeOff /> : <Eye />}
+                </Button>
+              </div>
+            </Field>
+          </>
+        ) : (
+          <Field name="playlist" className="items-stretch">
+            <FieldLabel>Playlist link</FieldLabel>
+            <Input
+              value={playlistUrl}
+              onValueChange={setPlaylistUrl}
+              inputMode="url"
+              placeholder="https://… or a file path"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+            />
+          </Field>
+        )}
         <Field name="guide" className="items-stretch">
           <FieldLabel>Guide link</FieldLabel>
           <Input
             value={guideUrl}
             onValueChange={setGuideUrl}
             inputMode="url"
-            placeholder="From the playlist, if it names one"
+            placeholder={xtream ? "The server’s own" : "From the playlist, if it names one"}
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
@@ -140,7 +218,7 @@ function AddSourceForm({ profileId, onDone }: { profileId: number; onDone: () =>
       </DialogPanel>
       <DialogFooter>
         <DialogClose render={<Button type="button" variant="ghost" />}>Cancel</DialogClose>
-        <Button type="submit" loading={add.isPending} disabled={playlistUrl.trim() === ""}>
+        <Button type="submit" loading={add.isPending} disabled={!ready}>
           Add
         </Button>
       </DialogFooter>
@@ -149,12 +227,25 @@ function AddSourceForm({ profileId, onDone }: { profileId: number; onDone: () =>
 }
 
 // What AddSource refused with, as a sentence.
-export function addErrorText(code: string | undefined): string {
+export function addErrorText(code: string | undefined, kind: "m3u" | "xtream" = "m3u"): string {
+  const xtream = kind === "xtream";
   switch (code) {
     case "invalid":
-      return "Enter an http(s) link, a file:// link or a file path.";
+      return xtream
+        ? "Enter the server as http://host:port, with your username and password."
+        : "Enter an http(s) link, a file:// link or a file path.";
+    case "denied":
+      return "The server refused that username and password.";
+    case "unreachable":
+      return xtream ? "The server didn’t answer." : "The link didn’t answer.";
+    case "timeout":
+      return xtream ? "The server took too long." : "The link took too long.";
+    case "not_playlist":
+      return xtream ? "That account has no live channels." : "There are no channels in it.";
     case "keychain":
-      return "Peli couldn’t keep the link in the keychain.";
+      return xtream
+        ? "Peli couldn’t keep the login in the keychain."
+        : "Peli couldn’t keep the link in the keychain.";
     case "kids_profile":
       return "Kids profiles don’t have Live TV.";
     default:

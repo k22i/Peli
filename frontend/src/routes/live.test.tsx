@@ -87,6 +87,15 @@ vi.mock("@/components/livetv/guide-grid", () => ({
   ),
 }));
 
+// Addons' channels are another module's: whether there are any, and its
+// section.
+const addonChannels = vi.hoisted(() => ({ any: false }));
+vi.mock("@/lib/addon-channels", () => ({ useHasAddonChannels: () => addonChannels.any }));
+vi.mock("@/components/livetv/addon-channels", () => ({
+  AddonChannels: () => (addonChannels.any ? <p>Addon channels here</p> : null),
+  AddonStreamMenu: () => null,
+}));
+
 const minute = 60_000;
 
 const source: Source = {
@@ -209,6 +218,7 @@ const rail = () => screen.findByRole("group", { name: "Group" });
 
 beforeEach(() => {
   backend.kids = false;
+  addonChannels.any = false;
   // Nothing of any test's answers left behind: no sources, no channels, no
   // guide, no favourites, and Stream refusing.
   livetv({});
@@ -347,11 +357,26 @@ describe("live page", () => {
     await renderApp("/live");
 
     expect(await screen.findByRole("heading", { name: "No Live TV yet" })).toBeInTheDocument();
-    expect(screen.getByText("Add an M3U playlist in Settings › Live TV.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Add a playlist or an Xtream login in Settings › Live TV."),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open Settings" })).toHaveAttribute(
       "href",
       "/settings?section=livetv",
     );
+  });
+
+  it("shows addons’ channels with no playlist at all", async () => {
+    addonChannels.any = true;
+    await renderApp("/live");
+
+    expect(await screen.findByText("Addon channels here")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "No Live TV yet" })).not.toBeInTheDocument();
+    // Nothing of the playlists' to switch or filter.
+    expect(screen.queryByRole("tablist", { name: "View" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("searchbox", { name: "Filter channels" })).not.toBeInTheDocument();
+    // And Live TV is in the nav for them.
+    expect(screen.getAllByRole("link", { name: "Live TV" }).length).toBeGreaterThan(0);
   });
 
   it("keeps Live TV from a kids profile", async () => {

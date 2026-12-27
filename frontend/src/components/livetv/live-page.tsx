@@ -4,6 +4,7 @@ import { RadioTower } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
 import { BrowseFrame, Notice } from "@/components/browse/browse-page";
+import { AddonChannels } from "@/components/livetv/addon-channels";
 import { ChannelList } from "@/components/livetv/channel-list";
 import { GuideGrid } from "@/components/livetv/guide-grid";
 import { CompactLibraryFrame } from "@/components/library/compact-frame";
@@ -12,6 +13,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
+import { useHasAddonChannels } from "@/lib/addon-channels";
 import {
   channelsIn,
   favouritesGroup,
@@ -28,8 +30,8 @@ import { useCompactShell } from "@/lib/shell-mode";
 // Live TV (ADR-0066): a profile's IPTV channels, by group, or the guide of
 // what they show. The group chip is in the address (?group=), so Back from a
 // channel returns to the same list; the filter field is not, since it is
-// about finding a channel now rather than about where you are. A profile
-// with no playlist is sent to Settings to add one, and kids profiles never
+// about finding a channel now rather than about where you are. Channels from
+// the profile's addons sit above the playlists'. A profile with neither is sent to Settings to add one, and kids profiles never
 // see the page at all (Go refuses the sources as well).
 export function LivePage() {
   const profile = useCurrentProfile();
@@ -37,6 +39,7 @@ export function LivePage() {
   const sources = useQuery(sourcesQuery(profileId));
   const { channels, loading } = useLiveChannels(profileId);
   const favourites = useFavourites(profileId);
+  const addons = useHasAddonChannels(profile.kids ? 0 : profileId);
   const search = useSearch({ from: "/live" });
   const navigate = useNavigate({ from: "/live" });
   const [filter, setFilter] = useState("");
@@ -53,12 +56,20 @@ export function LivePage() {
   const field = <FilterField value={filter} onChange={setFilter} />;
 
   if (sources.data?.length === 0) {
+    // Addons' channels alone: no guide, groups or filter to offer.
+    if (addons) {
+      return (
+        <LiveFrame>
+          <AddonChannels profileId={profileId} />
+        </LiveFrame>
+      );
+    }
     return (
       <LiveFrame field={field}>
         <Notice
           icon={RadioTower}
           title="No Live TV yet"
-          description="Add an M3U playlist in Settings › Live TV."
+          description="Add a playlist or an Xtream login in Settings › Live TV."
           action={
             <Link to="/settings" search={{ section: "livetv" }} className={buttonVariants()}>
               Open Settings
@@ -97,8 +108,16 @@ export function LivePage() {
     </ChipRail>
   );
 
+  // With a group or a filter on, the list is what was asked for and nothing
+  // else.
+  // Not before the sources answer: with none, the section belongs to the other
+  // frame, and mounting it twice would ask every catalog twice.
+  const withAddons =
+    sources.data !== undefined && search.view !== "guide" && group === "" && filter.trim() === "";
+
   return (
     <LiveFrame chips={chips} field={field}>
+      {withAddons && <AddonChannels profileId={profileId} />}
       {loading ? (
         <div aria-hidden className="flex flex-col gap-3 px-page">
           {Array.from({ length: 8 }, (_, index) => (
@@ -126,14 +145,19 @@ function LiveFrame({
   children,
 }: {
   chips?: ReactNode;
-  field: ReactNode;
+  // Left out with no playlist: then there is no view to switch either.
+  field?: ReactNode;
   children: ReactNode;
 }) {
   const compact = useCompactShell();
   if (compact) {
     return (
-      <CompactLibraryFrame title="Live TV" switcher={<ViewSwitch compact />} rail={chips}>
-        <div className="px-page pb-3">{field}</div>
+      <CompactLibraryFrame
+        title="Live TV"
+        switcher={field ? <ViewSwitch compact /> : undefined}
+        rail={chips}
+      >
+        {field ? <div className="px-page pb-3">{field}</div> : null}
         {children}
       </CompactLibraryFrame>
     );
@@ -142,10 +166,12 @@ function LiveFrame({
     <BrowseFrame
       title="Live TV"
       filter={
-        <>
-          <ViewSwitch />
-          {field}
-        </>
+        field ? (
+          <>
+            <ViewSwitch />
+            {field}
+          </>
+        ) : undefined
       }
       rail={chips}
     >

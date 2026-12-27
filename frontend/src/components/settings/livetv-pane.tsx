@@ -18,7 +18,7 @@ import { sourcesQuery, useLiveSources, useSourceActions, type Source } from "@/l
 import { useCurrentProfile } from "@/lib/profile";
 
 // Settings › Live TV (ADR-0066): the profile's IPTV sources, each an M3U
-// playlist with the XMLTV guide it came with or was given. A row says what
+// playlist or an Xtream login, with the XMLTV guide it came with or was given. A row says what
 // the source's last refresh found and when, and the buttons beside it refresh
 // it now, rename it or remove it; the last row adds another.
 //
@@ -31,7 +31,7 @@ import { useCurrentProfile } from "@/lib/profile";
 // and the nav entry is gone with the sources (lib/livetv).
 
 const lead =
-  "Channels from an IPTV playlist (M3U) and a programme guide (XMLTV). Links stay in the keychain, as they can hold a password.";
+  "Channels from an IPTV playlist or Xtream account. Links and logins stay in the keychain.";
 
 const kidsLead = "Kids profiles don’t have Live TV.";
 
@@ -118,7 +118,7 @@ function Sources({ profileId }: { profileId: number }) {
             <SettingRow
               id="livetv-add"
               label="Add a source"
-              description="An M3U or M3U8 link, a file:// link or a file on this device."
+              description="An M3U playlist link or file, or an Xtream login."
             >
               <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
                 Add…
@@ -168,6 +168,8 @@ function playlistErrorText(code: string): string {
   switch (code) {
     case "unreachable":
       return "Playlist didn’t load: the link didn’t answer.";
+    case "denied":
+      return "Playlist didn’t load: the server refused the username and password.";
     case "timeout":
       return "Playlist didn’t load: it took too long.";
     case "too_large":

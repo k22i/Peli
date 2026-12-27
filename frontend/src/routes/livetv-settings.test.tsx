@@ -102,6 +102,14 @@ async function openLive() {
   return result;
 }
 
+async function openXtream(user: ReturnType<typeof userEvent.setup>) {
+  await openLive();
+  await user.click(await screen.findByRole("button", { name: "Add…" }));
+  const dialog = await screen.findByRole("dialog", { name: "Add a Live TV source" });
+  await user.click(within(dialog).getByRole("tab", { name: "Xtream login" }));
+  return dialog;
+}
+
 describe("settings › live tv", () => {
   it("says what each source loaded and how long ago", async () => {
     const at = Date.now() - 5 * 60_000;
@@ -119,7 +127,7 @@ describe("settings › live tv", () => {
 
     expect(
       screen.getByText(
-        "Channels from an IPTV playlist (M3U) and a programme guide (XMLTV). Links stay in the keychain, as they can hold a password.",
+        "Channels from an IPTV playlist or Xtream account. Links and logins stay in the keychain.",
       ),
     ).toBeVisible();
     expect(screen.getByRole("heading", { level: 3, name: "Sources" })).toBeVisible();
@@ -170,9 +178,7 @@ describe("settings › live tv", () => {
     await openLive();
 
     expect(await screen.findByText("Add a source")).toBeVisible();
-    expect(
-      screen.getByText("An M3U or M3U8 link, a file:// link or a file on this device."),
-    ).toBeVisible();
+    expect(screen.getByText("An M3U playlist link or file, or an Xtream login.")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Add…" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Add a Live TV source" });
@@ -200,6 +206,55 @@ describe("settings › live tv", () => {
       ).not.toBeInTheDocument(),
     );
     expect(await screen.findByText("Source added")).toBeVisible();
+  });
+
+  it("adds a source from an Xtream login, once all of it is filled in", async () => {
+    const user = userEvent.setup();
+    const dialog = await openXtream(user);
+    const add = within(dialog).getByRole("button", { name: "Add" });
+    const password = within(dialog).getByLabelText("Password");
+
+    await user.type(within(dialog).getByLabelText("Server"), "http://tv.example:8080");
+    await user.type(within(dialog).getByLabelText("Username"), "ben");
+    expect(add).toBeDisabled();
+    await user.type(password, "s3cret ");
+
+    expect(password).toHaveAttribute("type", "password");
+    await user.click(within(dialog).getByRole("button", { name: "Show password" }));
+    expect(password).toHaveAttribute("type", "text");
+    await user.click(add);
+
+    // The password goes as typed, spaces and all.
+    await waitFor(() =>
+      expect(LiveTV.AddSource).toHaveBeenCalledExactlyOnceWith({
+        profileId: 2,
+        kind: "xtream",
+        name: "",
+        playlistUrl: "",
+        guideUrl: "",
+        server: "http://tv.example:8080",
+        username: "ben",
+        password: "s3cret ",
+      }),
+    );
+  });
+
+  it.each([
+    ["denied", "The server refused that username and password."],
+    ["unreachable", "The server didn’t answer."],
+    ["invalid", "Enter the server as http://host:port, with your username and password."],
+  ])("says why an Xtream login was refused: %s", async (code, sentence) => {
+    const user = userEvent.setup();
+    vi.mocked(LiveTV.AddSource).mockImplementation(() =>
+      CancellablePromise.reject<Source>(new Error("x", { cause: { code } })),
+    );
+    const dialog = await openXtream(user);
+    await user.type(within(dialog).getByLabelText("Server"), "http://tv.example");
+    await user.type(within(dialog).getByLabelText("Username"), "ben");
+    await user.type(within(dialog).getByLabelText("Password"), "wrong");
+    await user.click(within(dialog).getByRole("button", { name: "Add" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(sentence);
   });
 
   it("says what a refused link needs, and keeps the dialog open", async () => {

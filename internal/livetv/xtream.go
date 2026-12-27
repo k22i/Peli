@@ -71,13 +71,13 @@ func (t xtreamText) number() int64 {
 	return n
 }
 
-// checkLogin tidies what was typed into a server, username and password. A
+// checkLogin tidies what was typed into a server and username; a password is
+// kept as it is, since it may begin or end with a space. A
 // server without a scheme is taken as http, and a pasted get.php or
 // player_api.php link is cut back to the server.
 func checkLogin(server, username, password string) (xtreamLogin, error) {
 	server = strings.TrimSpace(server)
 	username = strings.TrimSpace(username)
-	password = strings.TrimSpace(password)
 	if server == "" || username == "" || password == "" {
 		return xtreamLogin{}, fail(CodeInvalid)
 	}
