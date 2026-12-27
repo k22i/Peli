@@ -286,7 +286,7 @@ unpacked=$(du -sk "$dist/bin/libmpv-2.dll" | cut -f1)
 	echo "Sources:"
 	awk '!/^#/ && NF { printf "  %-16s %-12s %s %s\n", $1, $2, $3, $4 }' "$here/sources.txt"
 	echo
-	echo "Licence: LGPL 2.1 or later. mpv is built with -Dgpl=false; FFmpeg without its GPL, version 3 or non-free options."
+	echo "Licence: LGPL 3 or later as a whole, because of shaderc (Apache 2.0). mpv (-Dgpl=false) and FFmpeg (without its GPL, version 3 or non-free options) are LGPL 2.1 or later."
 	echo "Minimum Windows: 10 (x86_64, UCRT)"
 	echo "Compiler: $("$bin-clang" --version | head -1) ($toolchain)"
 	echo "Size: libmpv-2.dll $unpacked KiB unpacked"
